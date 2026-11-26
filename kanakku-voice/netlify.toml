@@ -1,0 +1,8 @@
+# Kanakku — Netlify configuration
+[build]
+  publish = "public"          # only this folder is served to visitors
+  functions = "netlify/functions"
+  command = "npm install"
+
+[functions]
+  node_bundler = "esbuild"

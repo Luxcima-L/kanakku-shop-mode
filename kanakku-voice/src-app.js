@@ -1,0 +1,329 @@
+/*! Kanakku (கணக்கு) © 2026 Luxcima L. All rights reserved. */
+const NUMW={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90,hundred:100,thousand:1000,
+onnu:1,oru:1,onru:1,rendu:2,irandu:2,randu:2,moonu:3,munu:3,moondru:3,naalu:4,nalu:4,anju:5,ainthu:5,aaru:6,ezhu:7,elu:7,ettu:8,onbadhu:9,onbathu:9,pathu:10,padhu:10,irupathu:20,irubadhu:20,muppadhu:30,muppathu:30,naappadhu:40,narpadhu:40,ambadhu:50,aimbadhu:50,ambathu:50,arubadhu:60,arupathu:60,ezhubadhu:70,enbadhu:80,thonnooru:90,nooru:100,noothi:'H',irunooru:200,erunooru:200,munnooru:300,naanooru:400,nanooru:400,ainooru:500,arunooru:600,ezhunooru:700,ennooru:800,aayiram:1000,ayiram:1000,
+'ஒன்று':1,'ஒன்னு':1,'ஒரு':1,'இரண்டு':2,'ரெண்டு':2,'இரெண்டு':2,'மூன்று':3,'மூணு':3,'நான்கு':4,'நாலு':4,'ஐந்து':5,'அஞ்சு':5,'ஆறு':6,'ஏழு':7,'எட்டு':8,'ஒன்பது':9,'பத்து':10,'இருபது':20,'முப்பது':30,'நாற்பது':40,'நாப்பது':40,'ஐம்பது':50,'அம்பது':50,'அறுபது':60,'எழுபது':70,'எண்பது':80,'தொண்ணூறு':90,'நூறு':100,'நூத்தி':'H','இருநூறு':200,'முன்னூறு':300,'நானூறு':400,'நாநூறு':400,'ஐநூறு':500,'ஆயிரம்':1000,
+'ஒன்':1,'டூ':2,'த்ரீ':3,'திரீ':3,'போர்':4,'பைவ்':5,'சிக்ஸ்':6,'செவன்':7,'எய்ட்':8,'எயிட்':8,'நைன்':9,'டென்':10,'லெவன்':11,'ட்வெல்வ்':12,'பிப்டீன்':15,'ட்வென்டி':20,'டுவென்டி':20,'தர்ட்டி':30,'தர்டி':30,'போர்ட்டி':40,'பார்ட்டி':40,'போர்டி':40,'பிப்டி':50,'பிஃப்டி':50,'சிக்ஸ்டி':60,'செவன்டி':70,'எய்ட்டி':80,'நைன்டி':90,'ஹண்ட்ரட்':100,'அண்ட்ரட்':100,'தவுசண்ட்':1000,'தௌசண்ட்':1000};
+const KW={
+ sale:['vith','vitt','sold','sell','sale','kuduth','koduth','order','வித்','விற்ற','குடுத்','கொடுத்','விற்பனை','ஆர்டர்','சேல்','சேல்ஸ்','செல்'],
+ exp:['selav','spent','spend','expens','vaangin','vangin','bought','kattin','paid','செலவ','வாங்கினே','கட்டின'],
+ ret:['return','ritan','rto','ரிட்டர்ன்','ரிடர்ன்','ரிட்டன்','திரும்ப'],
+ each:['ovvon','ovon','ovoru','each','per','ஒவ்வொ'],
+ courier:['courier','curier','kuriyar','koriyar','shipping','delivery','கொரியர்','கூரியர்','குரியர்','கொரியர்','டெலிவரி','ஷிப்பிங்','கூரியர்'],
+ packing:['packing','packag','cover','பேக்கிங்','கவர்'],
+ rupee:['rupee','rupa','rs','ரூபா','ரூபாய்','ரூ','ருபீ','ருப்பீ','ருபாய்'],
+ cost:['cost','vaangina','vangina','வாங்கின','அடக்க','காஸ்ட்','கோஸ்ட்'],
+ price:['vikkura','vikira','vikkara','selling','vikkum','விக்கிற','விக்கும்','விற்கும்','விக்கற','செல்லிங்','ப்ரைஸ்','பிரைஸ்'],
+ vilai:['vilai','விலை','price','cost','காஸ்ட்','ப்ரைஸ்','பிரைஸ்'],
+ comm:['commission','kamishan','கமிஷன்'],
+ total:['total','mottham','motham','மொத்தம்'],
+ yes:['sari','சரி','ok','okay','yes','aama','ஆமா','save'],
+ no:['illa','இல்ல','no','venam','வேண்டாம்','வேணாம்']};
+const FILL=['innaikku','inniki','inneki','innaiku','innaikki','today','so','vandhu','vanthu','naan','na','i','ku','ka','for','and','um','the','a','sir','then','also','apram','hi','hello','am','is','are','my','today','இன்னைக்கு','இன்று','நான்','வந்து','சோ','ஸோ','அப்புறம்','ஒரு','பண்ணேன்','பண்ணினேன்','பண்ணது','அது','இது'];
+const has=(tok,list)=>list.some(k=>tok.startsWith(k));
+function tokenize(text){
+  let t=String(text).toLowerCase().replace(/₹/g,' rupees ')
+   .replace(/(\d),(\d)/g,'$1$2').replace(/(\d)([^\d\s.])/g,'$1 $2').replace(/([^\d\s.])(\d)/g,'$1 $2')
+   .replace(/ஃப/g,'ப').replace(/ஃ/g,'').replace(/(நூத்தி|நூற்றி|நூற்று)/g,' நூத்தி ').replace(/noothi/g,' noothi ')
+   .replace(/[,!?;:()"'“”‘’\-–—\/]/g,' ').replace(/\.(?!\d)/g,' ');
+  return t.split(/\s+/).filter(Boolean);
+}
+const SUF=/(க்கு|கு|ஓட|ோட|உம்|ும்|ஆ|ா)$/;
+function numVal(tok){
+  if(/^\d+(\.\d+)?$/.test(tok))return {d:+tok};
+  if(tok in NUMW)return {w:NUMW[tok]};
+  const s=tok.replace(SUF,'');if(s!==tok&&s in NUMW)return {w:NUMW[s]};
+  return null;
+}
+function parseNums(toks){
+  const out=[];let i=0;
+  while(i<toks.length){
+    const n=numVal(toks[i]);
+    if(!n){i++;continue}
+    if(n.d!==undefined){out.push({v:n.d,i,j:i});i++;continue}
+    let cur=0,tot=0,start=i,j=i;
+    while(j<toks.length){
+      const m=numVal(toks[j]);if(!m||m.d!==undefined)break;
+      const w=m.w;
+      if(w==='H'){if(cur%100!==0||cur>=1000)break;cur+=100}
+      else if(w===100){cur=(cur||1)*100}
+      else if(w===1000){tot+=(cur||1)*1000;cur=0}
+      else if(w>=200&&w<1000){if(cur%1000!==0&&cur!==0)break;cur+=w}
+      else if(j===start||(cur===0&&tot>0)){cur=w}
+      else if(cur>=100&&cur%100===0){cur+=w}
+      else if(cur>0&&cur<10&&w>=10&&w<100){cur=cur*100+w}
+      else if(cur%10===0&&cur%100>=20&&w<10){cur+=w}
+      else break;
+      j++;
+    }
+    out.push({v:tot+cur,i:start,j:j-1});i=j;
+  }
+  return out;
+}
+const cap=s=>s?s.charAt(0).toUpperCase()+s.slice(1):s;
+function findProduct(toks,products){
+  let best=null;
+  for(const p of products){
+    const al=[p.name.toLowerCase(),...(p.aliases||[])];
+    for(const a of al){
+      const aw=a.split(' ');
+      for(let i=0;i<toks.length;i++){
+        if(toks[i].startsWith(aw[0])&&(aw.length===1||(toks[i+1]||'').startsWith(aw[1]))){
+          if(!best||aw.length>best.len)best={p,i,len:aw.length};
+        }
+      }
+    }
+  }
+  return best;
+}
+function parse(text,products){
+  const raw=String(text||'').trim();if(!raw)return null;
+  const toks=tokenize(raw),nums=parseNums(toks),used=new Set();
+  const idx=list=>toks.findIndex(t=>has(t,list));
+  const free=n=>!used.has(n);
+  const near=(k,after=3,before=2)=>{if(k<0)return null;
+    let c=nums.filter(n=>free(n)&&n.i>k&&n.i<=k+after).sort((a,b)=>a.i-b.i)[0];
+    if(!c)c=nums.filter(n=>free(n)&&n.j<k&&n.j>=k-before).sort((a,b)=>b.j-a.j)[0];
+    if(c)used.add(c);return c?c.v:null};
+  const rupeeTagged=n=>has(toks[n.j+1]||'',KW.rupee)||has(toks[n.i-1]||'',KW.rupee);
+  const isKw=t=>Object.values(KW).some(l=>has(t,l))||FILL.includes(t)||numVal(t)||/^\d/.test(t);
+  const found=findProduct(toks,products);
+  const ci=idx(KW.cost),pi=idx(KW.price),vil=toks.some(t=>has(t,KW.vilai));
+  const d={note:raw};
+  // product setup
+  if((ci>=0||pi>=0)&&vil&&idx(KW.sale)<0){
+    d.type='product';
+    d.cost=near(ci,4,0);d.price=near(pi,4,0);
+    const mi=idx(KW.comm);if(mi>=0)d.comm=near(mi,3,2);
+    if(found){d.product=found.p.name}
+    else{const stop=Math.min(...[ci,pi].filter(x=>x>=0));const w=toks.slice(0,stop).filter(t=>!isKw(t)).slice(-2);d.product=cap(w.join(' '))||''}
+    if(d.cost==null||d.price==null){const rest=nums.filter(free).map(n=>n.v);if(d.cost==null&&rest.length)d.cost=rest.shift();if(d.price==null&&rest.length)d.price=rest.shift()}
+    if(!d.product)d.need='product';
+    return d;
+  }
+  const si=idx(KW.sale),ei=idx(KW.exp),ri=idx(KW.ret);
+  d.type=ri>=0?'return':(ei>=0&&si<0)?'expense':'sale';
+  const cI=idx(KW.courier),kI=idx(KW.packing);
+  let courier=near(cI,3,2),packing=near(kI,3,2);
+  if(d.type==='expense'&&!found){
+    const rn=nums.filter(free);
+    if(courier!=null&&!rn.length){d.label='Courier';d.amount=courier;return d}
+    if(packing!=null&&!rn.length){d.label='Packing';d.amount=packing;return d}
+    const tag=rn.find(rupeeTagged)||rn.sort((a,b)=>b.v-a.v)[0];
+    d.amount=tag?tag.v:(courier??packing??null);
+    const words=toks.filter(t=>!isKw(t)).map(t=>t.replace(/(க்கு|ku)$/,''));
+    d.label=cap(words.slice(0,2).join(' '))||(courier!=null?'Courier':packing!=null?'Packing':'Expense');
+    if(d.amount==null)d.need='amount';
+    return d;
+  }
+  const eaI=idx(KW.each);
+  if(d.type==='expense'&&found){
+    const q=nums.filter(n=>free(n)&&n.j<found.i&&n.j>=found.i-2&&!rupeeTagged(n))[0];if(q)used.add(q);
+    const each=eaI>=0?near(eaI,5,1):null,rest=nums.filter(free),tag=rest.find(rupeeTagged)||rest.sort((a,b)=>b.v-a.v)[0];
+    d.label=found.p.name+' stock';d.amount=each!=null?each*(q?q.v:1):tag?tag.v*(q&&tag.v<q.v?q.v:1):null;
+    if(d.amount==null)d.need='amount';return d;
+  }
+  let price=eaI>=0?near(eaI,5,1):null;
+  // 'bought for X' inside a sale sentence -> update cost price
+  if(si>=0&&ci>=0&&d.newCost==null){const cv=near(ci,4,1);if(cv!=null)d.newCost=cv}
+  if(si>=0&&ei>=0&&d.newCost==null){const cv=near(ei,3,4);if(cv!=null)d.newCost=cv}
+  let qty=null,pname=null;
+  if(found){
+    pname=found.p.name;
+    const before=nums.filter(n=>free(n)&&n.j<found.i&&n.j>=found.i-2&&!rupeeTagged(n)).sort((a,b)=>b.j-a.j)[0];
+    const after=nums.filter(n=>free(n)&&n.i===found.i+found.len&&!rupeeTagged(n))[0];
+    const q=before||after;if(q){qty=q.v;used.add(q)}
+  }else{
+    for(const n of nums){if(!free(n)||rupeeTagged(n)||n.v>100)continue;const w=toks[n.j+1];if(w&&!isKw(w)){qty=n.v;used.add(n);pname=cap(w);break}}
+    if(!pname){const w=toks.filter(t=>!isKw(t));if(w.length)pname=cap(w[0])}
+  }
+  if(price==null){const saleAt=toks.map((t,i)=>has(t,KW.sale)?i:-1).filter(i=>i>=0);
+    const c=nums.filter(n=>free(n)&&rupeeTagged(n)&&saleAt.some(k=>k>n.j&&k-n.j<=3))[0];if(c){used.add(c);price=c.v}}
+  const ti=idx(KW.total);let total=ti>=0?near(ti,3,1):null;
+  if(found)for(const n of nums)if(free(n)&&n.v===qty&&findProduct(toks.slice(n.j+1,n.j+3),products))used.add(n);
+  if(price==null){const rest=nums.filter(free);const tag=rest.find(rupeeTagged)||rest.sort((a,b)=>b.v-a.v)[0];if(tag){used.add(tag);if(ti<0&&!(eaI>=0))price=tag.v;else if(total==null)total=tag.v}}
+  if(qty==null)qty=1;
+  if(total!=null&&price==null)price=total/qty;
+  if(price==null&&found)price=d.type==='return'?found.p.price:found.p.price;
+  if(price==null&&found==null&&d.type==='return')price=0;
+  d.product=pname||'';d.qty=qty;d.price=price;
+  if(d.type==='return'){d.charge=courier??packing??0}
+  else{d.courier=courier||0;d.packing=packing||0}
+  if(!d.product&&!nums.length)return null;
+  if(d.price==null)d.need='price';
+  if(!d.product)d.need='product';
+  return d;
+}
+function parseYesNo(text){const t=tokenize(text);if(t.some(x=>has(x,KW.no)))return 'no';if(t.some(x=>has(x,KW.yes)))return 'yes';return null}
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rs=n=>(n<0?'−':'')+'₹'+Math.abs(Math.round(n)).toLocaleString('en-IN');
+const num=(x,min=0,max=1e7)=>{if(x===null||x===undefined||x==='')return null;x=Number(x);return Number.isFinite(x)?Math.min(max,Math.max(min,x)):null};
+const str=(x,n=60)=>typeof x==='string'?x.replace(/[\u0000-\u001f\u007f<>]/g,'').trim().slice(0,n):'';
+const KEY='kanakku-voice-v1',MAX_SEC=25;
+
+/* ---------- local data (this device only) ---------- */
+const DEFAULT_PRODUCTS=[{name:'Diary',ta:'டைரி',aliases:['dairy','diar','டைரி','டயரி'],cost:60,price:150,comm:10},
+ {name:'Sticker book',ta:'ஸ்டிக்கர் புக்',aliases:['sticker','ஸ்டிக்கர்'],cost:70,price:99,comm:10},
+ {name:'Journal',ta:'ஜர்னல்',aliases:['ஜர்னல்'],cost:90,price:220,comm:10},
+ {name:'Bookmark set',ta:'புக்மார்க் செட்',aliases:['bookmark','புக்மார்க்'],cost:15,price:49,comm:10}];
+function load(){try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&Array.isArray(v.products)&&Array.isArray(v.entries)){
+  return {products:v.products.slice(0,200).filter(p=>p&&str(p.name)).map(p=>({name:str(p.name,40),ta:str(p.ta,40),aliases:Array.isArray(p.aliases)?p.aliases.slice(0,10).map(a=>str(a,40)):[],cost:num(p.cost)||0,price:num(p.price)||0,comm:num(p.comm,0,100)||0})),
+    entries:v.entries.slice(-5000).filter(e=>e&&Number.isFinite(+e.ts)).map(e=>({ts:+e.ts,net:num(e.net,-1e7,1e7)||0,text:str(e.text,120)}))}}}catch(e){}
+  return {products:DEFAULT_PRODUCTS.map(p=>({...p})),entries:[]}}
+let S=load();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const findProd=(name,ta)=>{const n=String(name||'').toLowerCase(),t=String(ta||'');
+  return S.products.find(p=>p.name.toLowerCase()===n||(n&&(n.startsWith(p.name.toLowerCase())||p.name.toLowerCase().startsWith(n)))||(t&&(p.ta===t||p.aliases.includes(t))))};
+
+/* ---------- Tamil numbers for the voice reply ---------- */
+const U=['','ஒன்னு','ரெண்டு','மூணு','நாலு','அஞ்சு','ஆறு','ஏழு','எட்டு','ஒம்பது'];
+const TEEN=['பத்து','பதினொன்னு','பன்னெண்டு','பதிமூணு','பதினாலு','பதினஞ்சு','பதினாறு','பதினேழு','பதினெட்டு','பத்தொம்பது'];
+const TT=['','','இருபது','முப்பது','நாப்பது','அம்பது','அறுபது','எழுபது','எம்பது','தொண்ணூறு'];
+const TP=['','','இருபத்தி','முப்பத்தி','நாப்பத்தி','அம்பத்தி','அறுபத்தி','எழுபத்தி','எம்பத்தி','தொண்ணூத்தி'];
+const HH=['','நூறு','இருநூறு','முன்னூறு','நானூறு','ஐநூறு','அறுநூறு','எழுநூறு','எண்ணூறு','தொள்ளாயிரம்'];
+const HP=['','நூத்தி','இருநூத்தி','முன்னூத்தி','நானூத்தி','ஐநூத்தி','அறுநூத்தி','எழுநூத்தி','எண்ணூத்தி','தொள்ளாயிரத்தி'];
+const t99=n=>n<10?U[n]:n<20?TEEN[n-10]:(n%10?TP[Math.floor(n/10)]+' '+U[n%10]:TT[n/10]);
+const t999=n=>{const h=Math.floor(n/100),r=n%100;return !h?t99(r):(r?HP[h]+' '+t99(r):HH[h])};
+function taNum(x){let n=Math.round(Math.abs(x));if(!n)return 'பூஜ்ஜியம்';const o=[];const l=Math.floor(n/1e5);n%=1e5;const k=Math.floor(n/1e3);n%=1e3;
+  if(l)o.push((l===1?'ஒரு':t999(l))+(k||n?' லட்சத்தி':' லட்சம்'));if(k)o.push((k===1?'':t999(k)+' ')+(n?'ஆயிரத்தி':'ஆயிரம்'));if(n)o.push(t999(n));return o.join(' ').trim()}
+const taRs=n=>taNum(n)+' ரூபா';const taQty=n=>Math.round(n)===1?'ஒரு':taNum(n);
+
+/* ---------- server calls (our own secure endpoints) ---------- */
+async function post(path,body,isForm){
+  const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),30000);
+  try{const r=await fetch(path,{method:'POST',body:isForm?body:JSON.stringify(body),headers:isForm?{}:{'content-type':'application/json'},signal:ctrl.signal,credentials:'same-origin'});
+    let d=null;try{d=await r.json()}catch(e){}
+    if(!r.ok)throw new Error((d&&typeof d.error==='string'?d.error:'Server error').slice(0,120));return d}
+  finally{clearTimeout(t)}
+}
+
+/* ---------- UI helpers ---------- */
+const status=(m,err)=>{const s=$('#status');s.textContent=m||'';s.classList.toggle('err',!!err)};
+const dbg={};const showDbg=()=>{$('#debug').textContent=JSON.stringify(dbg,null,2)};
+function renderToday(){const t0=new Date();t0.setHours(0,0,0,0);const v=S.entries.filter(e=>e.ts>=t0.getTime()).reduce((a,e)=>a+e.net,0);
+  $('#today').textContent=S.entries.length?`இன்றைய லாபம் · Today's profit ${rs(v)}`:''}
+renderToday();
+
+/* ---------- recording ---------- */
+let rec=null,chunks=[],stream=null,tick=null,startAt=0,busy=false;
+function setRec(on){$('#mic').classList.toggle('rec',on);$('#mic').setAttribute('aria-label',on?'Tap to finish':'Tap to start speaking');
+  $('#lab').innerHTML=on?'கேட்கிறேன்… முழுசா சொல்லுங்க<span>Listening. Tap again when you finish</span>':'தட்டி பேசுங்கள்<span>Tap, speak your sale fully, then tap again</span>'}
+async function startRec(){
+  if(!navigator.mediaDevices||!window.MediaRecorder){status('This browser cannot record. Please use Chrome, or type below.',true);return}
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}})}
+  catch(e){status('மைக் அனுமதி தேவை · Please allow the microphone.',true);return}
+  const type=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+  chunks=[];rec=new MediaRecorder(stream,type?{mimeType:type,audioBitsPerSecond:32000}:{});
+  rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  rec.onstop=()=>{stream.getTracks().forEach(t=>t.stop());clearInterval(tick);$('#timer').textContent='';setRec(false);
+    const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});if(blob.size<1500){status('கேட்கவில்லை · Too short. Please try again.',true);return}handleAudio(blob)};
+  rec.start();startAt=Date.now();setRec(true);status('');
+  tick=setInterval(()=>{const s=Math.floor((Date.now()-startAt)/1000);$('#timer').textContent=`0:${String(s).padStart(2,'0')} / 0:${MAX_SEC}`;if(s>=MAX_SEC)stopRec()},250);
+}
+function stopRec(){if(rec&&rec.state==='recording')rec.stop()}
+
+/* ---------- pipeline ---------- */
+async function handleAudio(blob){
+  busy=true;$('#mic').disabled=true;status('கேட்டதை எழுதுகிறேன்… · Listening to your recording…');
+  const fd=new FormData();fd.append('file',blob,blob.type.includes('mp4')?'a.m4a':'a.webm');
+  const t0=performance.now();
+  try{const d=await post('/api/stt',fd,true);dbg.stt_ms=Math.round(performance.now()-t0);dbg.transcript=d.text;await handleText(d.text)}
+  catch(e){status(`${e.message} · கொஞ்சம் திரும்ப சொல்லுங்க`,true);dbg.stt_error=e.message;showDbg()}
+  finally{busy=false;$('#mic').disabled=false}
+}
+async function handleText(text){
+  text=str(text,600);if(!text){status('கொஞ்சம் திரும்ப சொல்லுங்க · Please say it again',true);return}
+  // answering "how much each?" with just a number completes the pending sale
+  if(current&&current.type==='need_price'){const n=parseNums(tokenize(text));if(n.length&&!findProduct(tokenize(text),S.products)){
+    const p=current;const d=toDraft({type:'sale',product:p.name,product_ta:p.ta,qty:p.qty,price_each:n[n.length-1].v},p.text+' · '+text);if(d){$('#said').textContent=d.text;status('');showResult(d);return}}}
+  $('#saidBox').hidden=false;$('#said').textContent=text;$('#fixBox').hidden=true;
+  status('புரிஞ்சுக்கிறேன்… · Understanding…');
+  const t0=performance.now();let x=null;
+  try{x=await post('/api/understand',{text,products:S.products.map(p=>({name:p.name}))});dbg.ai_ms=Math.round(performance.now()-t0);dbg.ai=x;dbg.engine='Sarvam AI'}
+  catch(e){dbg.ai_error=e.message;x=fromLocal(text);dbg.engine='local backup parser';dbg.ai=x}
+  showDbg();
+  const d=toDraft(x,text);
+  if(!d){status('புரியவில்லை · I could not find a sale in that. Please say it again, or fix the text.',true);showFix(text);$('#result').innerHTML='';return}
+  status('');showResult(d);
+}
+/* backup: the on-device parser if the AI is unavailable */
+function fromLocal(text){const p=parse(text,S.products);if(!p)return null;
+  return {type:p.type==='product'?'product_price':p.type,product:p.product||p.label||null,qty:p.qty??null,price_each:p.price??null,cost_each:p.type==='product'?p.cost:(p.newCost??null),
+    total:null,courier:p.courier??null,packing:p.packing??null,return_charge:p.charge??null,expense_amount:p.amount??null,expense_label:p.label??null}}
+
+function toDraft(x,text){
+  if(!x||x.type==='unknown')return null;
+  const known=findProd(x.product,x.product_ta);
+  const name=known?known.name:(str(x.product,40)||'');
+  const ta=known?known.ta:(str(x.product_ta,40)||name);
+  if(x.type==='expense'){const amt=num(x.expense_amount)??(num(x.qty)&&num(x.cost_each)?x.qty*x.cost_each:null);if(amt==null)return null;
+    return {type:'expense',label:str(x.expense_label,40)||(name?name+' stock':'Expense'),amount:amt,text}}
+  if(!name)return null;
+  const qty=num(x.qty,0,1e5)||1;
+  const price=num(x.price_each)??(num(x.total)!=null?x.total/qty:null)??(known?known.price:null);
+  if(x.type==='product_price')return {type:'product_price',name,ta,cost:num(x.cost_each)??(known?known.cost:0),price:price??0,comm:known?known.comm:0,isNew:!known,text};
+  if(price==null)return {type:'need_price',name,ta,qty,text};
+  const cost=num(x.cost_each)??(known?known.cost:0);
+  const comm=known?known.comm:0;
+  if(x.type==='return'){const lost=qty*(price-cost-price*comm/100),charge=num(x.return_charge)??num(x.courier)??0;
+    return {type:'return',name,ta,qty,price,charge,net:-(lost+charge),text}}
+  const rev=qty*price,cogs=qty*cost,commission=rev*comm/100,courier=num(x.courier)||0,packing=num(x.packing)||0;
+  return {type:'sale',name,ta,qty,price,cost,comm,rev,cogs,commission,courier,packing,net:rev-cogs-commission-courier-packing,
+    costChanged:num(x.cost_each)!=null&&(!known||known.cost!==x.cost_each),costKnown:num(x.cost_each)!=null||!!(known&&known.cost),isNew:!known,text};
+}
+
+let current=null,lastAudio=null;
+function replyText(d){
+  if(d.type==='sale')return `${taQty(d.qty)} ${d.ta}. மொத்தம் ${taRs(d.rev)}. ${d.net<0?'நஷ்டம்':'லாபம்'} ${taRs(d.net)}. சரியா?`;
+  if(d.type==='return')return `${taQty(d.qty)} ${d.ta} ரிட்டர்ன். நஷ்டம் ${taRs(d.net)}. சரியா?`;
+  if(d.type==='expense')return `செலவு ${taRs(d.amount)}. சரியா?`;
+  if(d.type==='product_price')return `${d.ta}. வாங்கின விலை ${taRs(d.cost)}. விக்கிற விலை ${taRs(d.price)}. சரியா?`;
+  if(d.type==='need_price')return `${taQty(d.qty)} ${d.ta}. ஒன்னுக்கு எவ்வளவு ரூபா?`;
+  return '';
+}
+function showResult(d){
+  current=d;let rows='',title='',tag='';
+  if(d.type==='sale'){tag='விற்பனை · SALE';title=d.name;
+    rows=`<div class="row"><span>${d.qty} × ${rs(d.price)}</span><b>${rs(d.rev)}</b></div>
+    <div class="row"><span>வாங்கின விலை · Cost (${rs(d.cost)} each)</span><b>−${rs(d.cogs).replace('−','')}</b></div>
+    ${d.commission?`<div class="row"><span>Commission ${d.comm}%</span><b>−${rs(d.commission)}</b></div>`:''}
+    ${d.courier?`<div class="row"><span>Courier</span><b>−${rs(d.courier)}</b></div>`:''}${d.packing?`<div class="row"><span>Packing</span><b>−${rs(d.packing)}</b></div>`:''}
+    <div class="row total"><span>${d.net<0?'நஷ்டம் · Loss':'லாபம் · Profit'}</span><b class="${d.net<0?'neg':'pos'}">${rs(d.net)}</b></div>
+    ${d.costChanged?`<div class="note">✓ ${esc(d.name)} cost price will be saved as ${rs(d.cost)}</div>`:''}${!d.costKnown?`<div class="note">Cost price not known yet. Say it next time, e.g. "vaangina vilai 60".</div>`:''}`}
+  else if(d.type==='return'){tag='ரிட்டர்ன் · RETURN';title=d.name;rows=`<div class="row"><span>${d.qty} returned · return courier ${rs(d.charge)}</span><b></b></div><div class="row total"><span>நஷ்டம் · Loss</span><b class="neg">${rs(d.net)}</b></div>`}
+  else if(d.type==='expense'){tag='செலவு · EXPENSE';title=d.label;rows=`<div class="row total"><span>${esc(d.label)}</span><b class="neg">${rs(-d.amount)}</b></div>`}
+  else if(d.type==='product_price'){tag='பொருள் விலை · PRICES';title=d.name;rows=`<div class="row"><span>Cost price</span><b>${rs(d.cost)}</b></div><div class="row"><span>Selling price</span><b>${rs(d.price)}</b></div><div class="row total"><span>Margin / piece</span><b>${rs(d.price-d.cost)}</b></div>`}
+  else if(d.type==='need_price'){tag='விலை தேவை · PRICE NEEDED';title=d.name;rows=`<div class="note">How much for each ${esc(d.name)}? Tap the mic and say the price, or type it below.</div>`}
+  const reply=replyText(d);
+  $('#result').innerHTML=`<div class="slip"><div class="tag">${tag}</div><h2>${esc(title)}</h2>${rows}<div class="reply">🔊 ${esc(reply)}</div>
+    <div class="btns">${d.type==='need_price'?'':'<button class="pri" id="okBtn">✓ சரி · Save</button>'}<button id="fixBtn">✎ திருத்து · Fix text</button><button id="againBtn">🔁 Hear again</button></div></div>`;
+  speak(reply);
+}
+async function speak(text){
+  if(!text)return;lastAudio=null;const t0=performance.now();
+  try{const d=await post('/api/tts',{text});dbg.tts_ms=Math.round(performance.now()-t0);showDbg();lastAudio=`data:${d.mime||'audio/mpeg'};base64,${d.audio}`;await play()}
+  catch(e){dbg.tts_error=e.message;showDbg();
+    try{const v=speechSynthesis.getVoices().find(v=>/^ta/i.test(v.lang));if(v){const u=new SpeechSynthesisUtterance(text);u.voice=v;u.lang=v.lang;speechSynthesis.speak(u)}}catch(e2){}}
+}
+async function play(){if(!lastAudio)return;try{const a=new Audio(lastAudio);await a.play()}catch(e){status('Tap 🔁 Hear again to play the voice.')}}
+function showFix(text){$('#fixBox').hidden=false;$('#fixText').value=text||'';$('#fixText').focus()}
+function commit(){
+  const d=current;if(!d)return;
+  if(d.type==='product_price'||(d.type==='sale'&&(d.costChanged||d.isNew))){let p=findProd(d.name);
+    if(!p){p={name:d.name,ta:d.ta,aliases:[d.ta].filter(Boolean),cost:0,price:0,comm:0};S.products.push(p)}
+    if(d.type==='product_price'){p.cost=d.cost;p.price=d.price}else{if(d.costChanged)p.cost=d.cost;if(!p.price)p.price=d.price}}
+  if(d.type!=='product_price')S.entries.push({ts:Date.now(),net:d.type==='expense'?-d.amount:d.net,text:str(d.text,120)});
+  save();renderToday();$('#result').innerHTML='';$('#saidBox').hidden=true;status('சேமிக்கப்பட்டது ✓ · Saved');current=null;
+}
+
+/* ---------- events ---------- */
+$('#mic').addEventListener('click',()=>{if(busy)return;if(rec&&rec.state==='recording')stopRec();else startRec()});
+$('#typeForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#typeIn').value;if(v.trim()){$('#typeIn').value='';handleText(v)}});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.id==='okBtn')commit();
+  else if(b.id==='fixBtn')showFix($('#said').textContent);
+  else if(b.id==='againBtn')lastAudio?play():speak(current?replyText(current):'');
+  else if(b.id==='fixGo'){const v=$('#fixText').value;if(v.trim())handleText(v)}
+  else if(b.id==='fixCancel')$('#fixBox').hidden=true;});
+}

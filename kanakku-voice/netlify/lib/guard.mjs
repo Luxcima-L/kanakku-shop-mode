@@ -1,0 +1,91 @@
+// Shared security checks for every Kanakku server function.
+// The Sarvam key lives only in the SARVAM_API_KEY environment variable on Netlify.
+import { getStore } from "@netlify/blobs";
+
+const json = (status, body) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+
+export const fail = (status, message) => json(status, { error: message });
+export const ok = (body) => json(200, body);
+
+export function apiKey() {
+  const k = (globalThis.Netlify?.env?.get("SARVAM_API_KEY") ?? process.env.SARVAM_API_KEY) || "";
+  return k.trim();
+}
+
+const envNum = (name, dflt) => {
+  const v = Number(globalThis.Netlify?.env?.get(name) ?? process.env[name]);
+  return Number.isFinite(v) && v > 0 ? v : dflt;
+};
+
+// Only our own website may call these endpoints.
+function sameOrigin(req) {
+  const origin = req.headers.get("origin");
+  if (!origin) return false;
+  try {
+    const o = new URL(origin), self = new URL(req.url);
+    if (o.host === self.host) return true;
+    const extra = (globalThis.Netlify?.env?.get("ALLOWED_ORIGINS") ?? process.env.ALLOWED_ORIGINS ?? "")
+      .split(",").map((s) => s.trim()).filter(Boolean);
+    return extra.includes(o.origin);
+  } catch {
+    return false;
+  }
+}
+
+// Daily spending cap per kind of call (stt, ai, tts). Stops anyone draining the credits.
+async function underDailyCap(kind, limit) {
+  const store = getStore({ name: "kanakku-usage", consistency: "strong" });
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `${day}-${kind}`;
+  const used = (await store.get(key, { type: "json" })) || 0;
+  if (used >= limit) return false;
+  await store.setJSON(key, used + 1);
+  return true;
+}
+
+// Runs every check. Returns a Response if the request must be refused, otherwise null.
+export async function guard(req, kind, defaultCap) {
+  if (req.method !== "POST") return fail(405, "Method not allowed");
+  if (!sameOrigin(req)) return fail(403, "Forbidden");
+  if (!apiKey()) return fail(503, "Voice service is not set up yet");
+  const cap = envNum(`DAILY_CAP_${kind.toUpperCase()}`, defaultCap);
+  try {
+    if (!(await underDailyCap(kind, cap))) return fail(429, "Daily limit reached. Please try again tomorrow.");
+  } catch {
+    return fail(503, "Usage check unavailable");
+  }
+  return null;
+}
+
+// Calls Sarvam with a time limit. Never forwards Sarvam's raw error text to the browser.
+export async function sarvam(path, init) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 25000);
+  try {
+    const res = await fetch(`https://api.sarvam.ai${path}`, {
+      ...init,
+      signal: ctrl.signal,
+      headers: { ...(init.headers || {}), "api-subscription-key": apiKey() },
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch {}
+    return { status: res.status, data };
+  } catch {
+    return { status: 504, data: null };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+export const clampNum = (x, min = 0, max = 1e7) => {
+  if (x === null || x === undefined || x === "") return null;
+  const n = Number(x);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : null;
+};
+export const cleanStr = (x, n = 60) =>
+  typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, n) : "";

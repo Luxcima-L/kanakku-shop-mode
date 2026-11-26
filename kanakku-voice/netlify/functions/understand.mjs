@@ -1,0 +1,83 @@
+// POST /api/understand — spoken text -> structured entry (sale / expense / return / product price).
+// The AI only extracts numbers and names. Profit is calculated in the app, never by the AI.
+import { guard, sarvam, fail, ok, clampNum, cleanStr } from "../lib/guard.mjs";
+
+const SYSTEM = `You read one spoken bookkeeping sentence from a small seller in Tamil Nadu.
+It may be Tamil, English or Tanglish, in Tamil or Latin script, with filler words (vandhu, so, apram, naan).
+Return ONLY a JSON object with these keys:
+{"type":"sale"|"expense"|"return"|"product_price"|"unknown",
+ "product":"English singular Title Case name, e.g. Diary, Sticker book, or null",
+ "product_ta":"the product name in Tamil script, e.g. டைரி, or null",
+ "qty":number|null,
+ "price_each":number|null,   // SELLING price for one piece (vithen, sold, sale, vikkura vilai, விற்றேன், சேல்)
+ "cost_each":number|null,    // COST/BUYING price for one piece (vaangina, cost, original cost, வாங்கின, காஸ்ட்)
+ "total":number|null,        // only if the speaker gives a total amount instead of a per-piece price
+ "courier":number|null, "packing":number|null,
+ "return_charge":number|null,
+ "expense_amount":number|null, "expense_label":"short English label or null"}
+Rules:
+- Convert every number word to digits: "one fifty" = 150, "நூத்தி அம்பது" = 150, "ஃபிஃப்டி" = 50, "rendu" = 2, "moonu" = 3.
+- "ovvonnum", "each", "per piece", "ஒவ்வொன்னும்", "ஒவ்வொரு" mean the amount is per piece.
+- If the speaker repeats the same quantity twice, it is still one quantity.
+- Buying stock (e.g. "50 diary vaanginen, 5 rupees each") with no selling is type "expense" with expense_amount = qty x cost and expense_label like "Diary stock".
+- "return", "ரிட்டர்ன்", "திரும்ப வந்துச்சு" = type "return".
+- If the speaker says they SOLD something (sale pannen, sale பண்ணேன், vithen, வித்தேன், விற்றேன், sold, kuduthen), the type is ALWAYS "sale", even if they also mention the original/buying cost. Put the buying cost in cost_each and the selling price in price_each. "oru dress" / "ஒரு dress" means qty 1.
+- "product_price" is ONLY for setting prices when nothing was sold (e.g. "diary vaangina vilai 60, vikkura vilai 150").
+- Use the known products list to match names. Never invent numbers that were not said; use null.`;
+
+const TYPES = ["sale", "expense", "return", "product_price", "unknown"];
+
+export default async (req) => {
+  const refused = await guard(req, "ai", 400);
+  if (refused) return refused;
+
+  let body;
+  try { body = await req.json(); } catch { return fail(400, "Bad request"); }
+  const text = cleanStr(body?.text, 600);
+  if (!text) return fail(400, "No text");
+  const known = Array.isArray(body?.products)
+    ? body.products.slice(0, 30).map((p) => cleanStr(p?.name, 40)).filter(Boolean)
+    : [];
+
+  const r = await sarvam("/v1/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      model: "sarvam-105b",
+      temperature: 0,
+      max_tokens: 400,
+      reasoning_effort: null,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: SYSTEM },
+        { role: "user", content: `Known products: ${known.join(", ") || "none"}\nSentence: ${text}` },
+      ],
+    }),
+  });
+
+  const content = r.data?.choices?.[0]?.message?.content;
+  if (r.status !== 200 || typeof content !== "string") return fail(502, "AI not available");
+  let x;
+  try { x = JSON.parse(content.replace(/^```(json)?|```$/g, "").trim()); } catch { return fail(502, "AI not available"); }
+
+  // Whitelist and clamp everything the AI returns.
+  return ok({
+    type: TYPES.includes(x.type) ? x.type : "unknown",
+    product: cleanStr(x.product, 40) || null,
+    product_ta: cleanStr(x.product_ta, 40) || null,
+    qty: clampNum(x.qty, 0, 100000),
+    price_each: clampNum(x.price_each),
+    cost_each: clampNum(x.cost_each),
+    total: clampNum(x.total),
+    courier: clampNum(x.courier),
+    packing: clampNum(x.packing),
+    return_charge: clampNum(x.return_charge),
+    expense_amount: clampNum(x.expense_amount),
+    expense_label: cleanStr(x.expense_label, 40) || null,
+  });
+};
+
+export const config = {
+  path: "/api/understand",
+  rateLimit: { windowLimit: 20, windowSize: 60, aggregateBy: ["ip", "domain"] },
+};
