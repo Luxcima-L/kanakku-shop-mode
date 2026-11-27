@@ -1,5 +1,5 @@
 /*! Kanakku (கணக்கு) © 2026 Luxcima L. All rights reserved. */
-const NUMW={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90,hundred:100,thousand:1000,
+const NUMW={both:2,zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90,hundred:100,thousand:1000,
 onnu:1,oru:1,onru:1,rendu:2,irandu:2,randu:2,moonu:3,munu:3,moondru:3,naalu:4,nalu:4,anju:5,ainthu:5,aaru:6,ezhu:7,elu:7,ettu:8,onbadhu:9,onbathu:9,pathu:10,padhu:10,irupathu:20,irubadhu:20,muppadhu:30,muppathu:30,naappadhu:40,narpadhu:40,ambadhu:50,aimbadhu:50,ambathu:50,arubadhu:60,arupathu:60,ezhubadhu:70,enbadhu:80,thonnooru:90,nooru:100,noothi:'H',irunooru:200,erunooru:200,munnooru:300,naanooru:400,nanooru:400,ainooru:500,arunooru:600,ezhunooru:700,ennooru:800,aayiram:1000,ayiram:1000,
 'ஒன்று':1,'ஒன்னு':1,'ஒரு':1,'இரண்டு':2,'ரெண்டு':2,'இரெண்டு':2,'மூன்று':3,'மூணு':3,'நான்கு':4,'நாலு':4,'ஐந்து':5,'அஞ்சு':5,'ஆறு':6,'ஏழு':7,'எட்டு':8,'ஒன்பது':9,'பத்து':10,'இருபது':20,'முப்பது':30,'நாற்பது':40,'நாப்பது':40,'ஐம்பது':50,'அம்பது':50,'அறுபது':60,'எழுபது':70,'எண்பது':80,'தொண்ணூறு':90,'நூறு':100,'நூத்தி':'H','இருநூறு':200,'முன்னூறு':300,'நானூறு':400,'நாநூறு':400,'ஐநூறு':500,'ஆயிரம்':1000,
 'ஒன்':1,'டூ':2,'த்ரீ':3,'திரீ':3,'போர்':4,'பைவ்':5,'சிக்ஸ்':6,'செவன்':7,'எய்ட்':8,'எயிட்':8,'நைன்':9,'டென்':10,'லெவன்':11,'ட்வெல்வ்':12,'பிப்டீன்':15,'ட்வென்டி':20,'டுவென்டி':20,'தர்ட்டி':30,'தர்டி':30,'போர்ட்டி':40,'பார்ட்டி':40,'போர்டி':40,'பிப்டி':50,'பிஃப்டி':50,'சிக்ஸ்டி':60,'செவன்டி':70,'எய்ட்டி':80,'நைன்டி':90,'ஹண்ட்ரட்':100,'அண்ட்ரட்':100,'தவுசண்ட்':1000,'தௌசண்ட்':1000};
@@ -243,9 +243,11 @@ async function handleAudio(blob){
 async function handleText(text){
   text=str(text,600);if(!text){status('கொஞ்சம் திரும்ப சொல்லுங்க · Please say it again',true);return}
   // answering "how much each?" with just a number completes the pending sale
-  if(current&&current.type==='sale'&&!current.costKnown){const n=parseNums(tokenize(text));if(n.length&&!findProduct(tokenize(text),S.products)){
+  // a follow-up answer is just a number; a sentence with a sale/expense/return word is a NEW entry
+  const isNew=tokenize(text).some(t=>has(t,KW.sale)||has(t,KW.exp)||has(t,KW.ret));
+  if(!isNew&&current&&current.type==='sale'&&!current.costKnown){const n=parseNums(tokenize(text));if(n.length&&!findProduct(tokenize(text),S.products)){
     const p=current;const d=toDraft({type:'sale',product:p.name,product_ta:p.ta,qty:p.qty,price_each:p.price,cost_each:n[n.length-1].v,courier:p.courier||null,packing:p.packing||null},p.text+' · '+text);if(d){$('#said').textContent=d.text;status('');showResult(d);return}}}
-  if(current&&current.type==='need_price'){const n=parseNums(tokenize(text));if(n.length&&!findProduct(tokenize(text),S.products)){
+  if(!isNew&&current&&current.type==='need_price'){const n=parseNums(tokenize(text));if(n.length&&!findProduct(tokenize(text),S.products)){
     const p=current;const d=toDraft({type:'sale',product:p.name,product_ta:p.ta,qty:p.qty,price_each:n[n.length-1].v},p.text+' · '+text);if(d){$('#said').textContent=d.text;status('');showResult(d);return}}}
   $('#saidBox').hidden=false;$('#said').textContent=text;$('#fixBox').hidden=true;
   {const per=askPeriod(text);if(per){const f=askFocus(text);status('');dbg.engine='summary (on device)';dbg.ai={type:'summary',period:per,focus:f};showDbg();showSummary(per,f);return}}
@@ -255,7 +257,8 @@ async function handleText(text){
   catch(e){dbg.ai_error=e.message;x=fromLocal(text);dbg.engine='local backup parser';dbg.ai=x}
   showDbg();
   if(x&&x.type==='summary'){status('');showSummary(['today','yesterday','week','month'].includes(x.period)?x.period:'today',['profit','loss'].includes(x.focus)?x.focus:askFocus(text));return}
-  const d=toDraft(x,text);
+  let d=toDraft(x,text);
+  if(!d&&dbg.engine==='Sarvam AI'){const y=fromLocal(text);const d2=toDraft(y,text);if(d2){d=d2;dbg.engine='Sarvam AI → local backup parser';dbg.local=y;showDbg()}}
   if(!d){status('புரியவில்லை · I could not find a sale in that. Please say it again, or fix the text.',true);showFix(text);$('#result').innerHTML='';return}
   status('');showResult(d);
 }
@@ -334,8 +337,18 @@ function fromLocal(text){const p=parse(text,S.products);if(!p)return null;
   return {type:p.type==='product'?'product_price':p.type,product:p.product||p.label||null,qty:p.qty??null,price_each:p.price??null,cost_each:p.type==='product'?p.cost:(p.newCost??null),
     total:null,courier:p.courier??null,packing:p.packing??null,return_charge:p.charge??null,expense_amount:p.amount??null,expense_label:p.label??null}}
 
+// "ரெண்டும் / bag-உமே / rendum / both / total" -> the price said is for all pieces together
+const TOGETHER=/(ரெண்டும்|ரெண்டுமே|இரண்டும்|மூணும்|மூன்றும்|நாலும்|அஞ்சும்|எல்லாம்|எல்லாமே|சேர்த்து|சேத்து|மொத்தம்|[a-z஀-௿]-?உமே|\brendum|\brendume|\bmoonum|\bellam|\bellame|\bserthu|\bsethu|\bmotham|\bmottham|\btotal|\bboth|\btogether|\ball of them)/i;
+function fixTotal(x,text){
+  if(!x||x.type!=='sale'&&x.type!=='return')return x;
+  const qty=num(x.qty,0,1e5)||1,pe=num(x.price_each);
+  if(qty<2||pe==null||num(x.total)!=null||!TOGETHER.test(text)||tokenize(text).some(t=>has(t,KW.each)))return x;
+  const said=(String(text).replace(/(\d),(\d)/g,'$1$2').match(/\d+(\.\d+)?/g)||[]).map(Number);
+  if(said.includes(pe)&&!said.includes(qty*pe))return {...x,price_each:null,total:pe};   // the AI took the total as "each"
+  return x}
 function toDraft(x,text){
   if(!x||x.type==='unknown')return null;
+  x=fixTotal(x,text);
   // safety net: a sentence with a sale word is a sale, not just price setting
   if(x.type==='product_price'&&tokenize(text).some(t=>has(t,KW.sale)))x={...x,type:'sale',qty:x.qty??1};
   const known=findProd(x.product,x.product_ta);

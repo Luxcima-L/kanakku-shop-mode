@@ -21,6 +21,8 @@ Rules:
 - Convert every number word to digits: "one fifty" = 150, "நூத்தி அம்பது" = 150, "ஃபிஃப்டி" = 50, "rendu" = 2, "moonu" = 3.
 - "ovvonnum", "each", "per piece", "ஒவ்வொன்னும்", "ஒவ்வொரு" mean the amount is per piece.
 - If the speaker repeats the same quantity twice, it is still one quantity.
+- Filler like "ஒரு 2 bag" or "oru 2 bag" means qty 2 (ignore the "oru"). Repeating the product ("2 bag ... 2 bag-um") is still one sale.
+- "ரெண்டும் / bag-உமே / rendum / ellam / serthu / both / total / மொத்தம்" with an amount means the amount is for ALL pieces together: put it in "total", not "price_each". Example: "2 bag-உமே 10,000-க்கு sale பண்ணேன்" = qty 2, total 10000, price_each null.
 - Buying stock (e.g. "50 diary vaanginen, 5 rupees each") with no selling is type "expense" with expense_amount = qty x cost and expense_label like "Diary stock".
 - "return", "ரிட்டர்ன்", "திரும்ப வந்துச்சு" = type "return".
 - If the speaker says they SOLD something (sale pannen, sale பண்ணேன், vithen, வித்தேன், விற்றேன், sold, kuduthen), the type is ALWAYS "sale", even if they also mention the original/buying cost. Put the buying cost in cost_each and the selling price in price_each. "oru dress" / "ஒரு dress" means qty 1.
