@@ -18,7 +18,7 @@ const KW={
  total:['total','mottham','motham','மொத்தம்'],
  yes:['sari','சரி','ok','okay','yes','aama','ஆமா','save'],
  no:['illa','இல்ல','no','venam','வேண்டாம்','வேணாம்']};
-const FILL=['innaikku','inniki','inneki','innaiku','innaikki','today','so','vandhu','vanthu','naan','na','i','ku','ka','for','and','um','the','a','sir','then','also','apram','hi','hello','am','is','are','my','today','இன்னைக்கு','இன்று','நான்','வந்து','சோ','ஸோ','அப்புறம்','ஒரு','பண்ணேன்','பண்ணினேன்','பண்ணது','அது','இது'];
+const FILL=['பார்த்தேன்னா','பார்த்தீங்கன்னா','பாத்தீங்கன்னா','paathenna','paatheenganna','partheenganna','அந்த','ஆனா','rate','ரேட்','shop','கடை','innaikku','inniki','inneki','innaiku','innaikki','today','so','vandhu','vanthu','naan','na','i','ku','ka','for','and','um','the','a','sir','then','also','apram','hi','hello','am','is','are','my','today','இன்னைக்கு','இன்று','நான்','வந்து','சோ','ஸோ','அப்புறம்','ஒரு','பண்ணேன்','பண்ணினேன்','பண்ணது','அது','இது'];
 const has=(tok,list)=>list.some(k=>k.length<=3?tok===k:tok.startsWith(k));
 function tokenize(text){
   let t=String(text).toLowerCase().replace(/₹/g,' rupees ')
@@ -127,7 +127,7 @@ function parse(text,products){
   }
   let price=eaI>=0?near(eaI,5,2):null;   // "150 each", "each 150" or "150 rupees each"
   // 'bought for X' inside a sale sentence -> update cost price
-  if(si>=0&&ci>=0&&d.newCost==null){const cv=near(ci,4,1);if(cv!=null)d.newCost=cv}
+  if(si>=0&&ci>=0&&d.newCost==null){const rt=nums.find(n=>free(n)&&rupeeTagged(n)&&n.i>ci&&n.i<=ci+7);if(rt){used.add(rt);d.newCost=rt.v}else{const cv=near(ci,6,1);if(cv!=null)d.newCost=cv}}
   if(si>=0&&ei>=0&&d.newCost==null){const cv=near(ei,3,4);if(cv!=null)d.newCost=cv}
   let qty=null,pname=null;
   if(found){
@@ -139,7 +139,8 @@ function parse(text,products){
     const PEOPLE=/^(person|persons|people|peru|per$|பேர்|பேரு|customer|customers|kasttamar|aal|ஆள்|ஆளு|நபர்)/;
     const pc=nums.find(n=>free(n)&&!rupeeTagged(n)&&n.v<=100&&PEOPLE.test(toks[n.j+1]||''));
     if(pc){const vi=toks.findIndex((t,i)=>i>pc.j&&has(t,KW.sale));const w=vi>0?toks.slice(pc.j+2,vi).filter(t=>!isKw(t)&&!PEOPLE.test(t)).pop():null;if(w){qty=pc.v;used.add(pc);pname=cap(w)}}
-    if(!pname)for(const n of nums){if(!free(n)||rupeeTagged(n)||n.v>100)continue;const w=toks[n.j+1];if(w&&!isKw(w)){qty=n.v;used.add(n);pname=cap(w);break}}
+    const SHOP=/^(shop|kadai|kada|கடை|store|business|பிசினஸ்|ஷாப்)/;
+    if(!pname)for(const n of nums){if(!free(n)||rupeeTagged(n)||n.v>100)continue;const w=toks[n.j+1];if(w&&!isKw(w)&&!SHOP.test(toks[n.j+2]||'')){qty=n.v;used.add(n);pname=cap(w);break}}
     if(!pname){const w=toks.filter(t=>!isKw(t));if(w.length)pname=cap(w[0])}
   }
   if(price==null){const saleAt=toks.map((t,i)=>has(t,KW.sale)?i:-1).filter(i=>i>=0);
