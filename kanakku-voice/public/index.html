@@ -104,6 +104,7 @@ main{flex:1;padding:20px 16px 18px;display:flex;flex-direction:column;gap:16px}
 .today{font:inherit;color:var(--ink);cursor:pointer;min-height:44px;padding:8px 16px;border-radius:999px;background:var(--lowest);border:1px solid var(--line);display:inline-flex;align-items:center;gap:8px;font-weight:700}
 .today svg{width:20px;height:20px}
 .today .pos,.today .neg{font-weight:800}
+.today .amt{white-space:nowrap}
 
 /* summary period buttons */
 .segs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--low);border:1px solid var(--line);border-radius:var(--r-md);padding:4px}
@@ -176,6 +177,8 @@ textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(
 .type{display:flex;gap:8px}
 .type input{flex:1;font:inherit;font-size:16px;min-height:48px;padding:10px 14px;border:1px solid var(--outline);border-radius:var(--r-md);background:var(--lowest);color:var(--ink)}
 .type input::placeholder{color:var(--outline)}
+.reset{align-self:center;min-height:44px;font-size:14px;font-weight:700;color:var(--mut);background:transparent;border:1px dashed var(--line);border-radius:999px;padding:8px 18px}
+.reset.arm{color:var(--on-bad-box);background:var(--bad-box);border:1px solid var(--bad)}
 .type .btn{background:var(--pri);border-color:var(--pri);color:var(--on-pri);flex:none}
 
 details{font-size:13px;color:var(--mut)}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
@@ -228,6 +231,8 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
       <button class="btn" type="submit">போ · Go</button>
     </form>
   </section>
+
+  <button class="btn reset" id="resetBtn" type="button">🗑 புதுசா தொடங்கு · Start fresh</button>
 
   <details>
     <summary>Test details (for checking accuracy)</summary>

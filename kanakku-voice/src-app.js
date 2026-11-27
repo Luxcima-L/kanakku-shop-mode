@@ -210,7 +210,7 @@ const status=(m,err,kind)=>{const s=$('#status');s.textContent=m||'';s.classList
 const dbg={};const showDbg=()=>{$('#debug').textContent=JSON.stringify(dbg,null,2)};
 function renderToday(){const t0=new Date();t0.setHours(0,0,0,0);const v=S.entries.filter(e=>e.ts>=t0.getTime()).reduce((a,e)=>a+e.net,0);
   const t=$('#today');if(!S.entries.length){t.hidden=true;return}t.hidden=false;
-  t.innerHTML=`<span class="${v<0?'neg':'pos'}">${v<0?IC.down:IC.up}</span><span>இன்னைக்கு லாபம் · Today</span><span class="num ${v<0?'neg':'pos'}">${esc(rsSigned(v))}</span>`}
+  t.innerHTML=`<span class="${v<0?'neg':'pos'}">${v<0?IC.down:IC.up}</span><span>${v<0?'இன்னைக்கு நஷ்டம் · Loss':'இன்னைக்கு லாபம் · Profit'}</span><span class="amt num ${v<0?'neg':'pos'}">${esc(rsSigned(v))}</span>`}
 renderToday();
 
 /* ---------- recording ---------- */
@@ -422,10 +422,23 @@ function commit(){
   const amt=d.type==='product_price'?null:d.type==='expense'?-d.amount:d.net;
   $('#result').innerHTML=`<article class="card saved"><div class="tick">${IC.tick}</div><h2>சேமிக்கப்பட்டது</h2><p class="note" style="margin:-8px 0 0">Saved</p>
     <div class="box" style="width:100%;text-align:left"><b>${what}</b>${amt===null?'<div class="note">Prices saved</div>':`<div class="row"><span>${amt<0?'நஷ்டம் · Loss':'லாபம் · Profit'}</span><b class="num ${amt<0?'neg':'pos'}">${esc(rsSigned(amt))}</b></div>`}
-    <div class="row"><span>இன்னைக்கு லாபம் · Today</span><b class="num ${today<0?'neg':'pos'}">${esc(rsSigned(today))}</b></div></div>
+    <div class="row"><span>${today<0?'இன்னைக்கு நஷ்டம் · Today\'s loss':'இன்னைக்கு லாபம் · Today\'s profit'}</span><b class="num ${today<0?'neg':'pos'}">${esc(rsSigned(today))}</b></div></div>
     <button class="btn pri" id="nextBtn">🎙️ அடுத்த கணக்கு · Next sale</button></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'center'})});
 }
+
+/* ---------- start fresh: delete every sale and every remembered product ---------- */
+let resetTimer=null;
+function startFresh(b){
+  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='⚠️ உறுதியா? மறுபடி தட்டுங்க · Sure? Tap again to delete everything';
+    clearTimeout(resetTimer);resetTimer=setTimeout(()=>{b.classList.remove('arm');b.textContent='🗑 புதுசா தொடங்கு · Start fresh'},5000);return}
+  clearTimeout(resetTimer);
+  try{localStorage.removeItem(KEY)}catch(e){}
+  S={products:[],entries:[]};current=null;lastAudio=null;sumFocus=null;
+  $('#result').innerHTML='';$('#saidBox').hidden=true;$('#fixBox').hidden=true;$('#typeIn').value='';
+  for(const k of Object.keys(dbg))delete dbg[k];$('#debug').textContent='No test yet.';
+  renderToday();b.classList.remove('arm');b.textContent='🗑 புதுசா தொடங்கு · Start fresh';
+  status('எல்லாம் அழிக்கப்பட்டது. புதுசா தொடங்கலாம் · Everything cleared. Start fresh.',false,'ok');window.scrollTo({top:0,behavior:'smooth'})}
 
 /* ---------- events ---------- */
 $('#mic').addEventListener('click',()=>{if(busy)return;if(voiceOff){status('🔑 Voice key not set (SARVAM_API_KEY). Please type your sale below.',true);$('#typeIn').focus();return}if(rec&&rec.state==='recording')stopRec();else startRec()});
@@ -436,6 +449,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='againBtn')lastAudio?play():speak(current?replyText(current):'');
   else if(b.id==='fixGo'){const v=$('#fixText').value;if(v.trim())handleText(v)}
   else if(b.id==='fixCancel')$('#fixBox').hidden=true;
+  else if(b.id==='resetBtn')startFresh(b);
   else if(b.dataset.per)showSummary(b.dataset.per,sumFocus);
   else if(b.id==='closeBtn'){$('#result').innerHTML='';$('#saidBox').hidden=true;window.scrollTo({top:0,behavior:'smooth'})}
   else if(b.id==='today'){$('#saidBox').hidden=true;showSummary('today')}
