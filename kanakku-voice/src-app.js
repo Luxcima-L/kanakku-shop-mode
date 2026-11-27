@@ -295,7 +295,7 @@ function undoLast(lang){const e=S.entries.pop();if(!e)return;save();renderToday(
 const YES=/^(சரி|சரிதான்|ஆமா|ஆமாம்|ஓகே|ok|okay|yes|yeah|correct|save|sari|seri|aama|aamaa|crct|சேவ் பண்ணு|save pannu)[\s.!,]*(சரி|பண்ணு|pannu|it)?[\s.!]*$/i;
 /* ---------- hands-free: stops by itself when you pause, and listens again after each answer ---------- */
 let handsFree=false,vad=null,holdMode=false;
-const SIL_MS=4000,SIL_LONG=4500,NOSPEECH_MS=12000;   // long: people stop to think mid-sentence
+const NOSPEECH_MS=15000;   // mic switches off only if nothing at all is said for 15 s
 function startVad(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
   const ctx=new AC(),src=ctx.createMediaStreamSource(stream),an=ctx.createAnalyser();an.fftSize=1024;src.connect(an);
   const buf=new Float32Array(an.fftSize),t0=Date.now();let floor=0.005,heard=false,voiceAt=0,firstAt=0,loud=0;
@@ -305,8 +305,8 @@ function startVad(){try{const AC=window.AudioContext||window.webkitAudioContext;
     if(rms>thr){loud+=1;if(loud>=4){if(!heard)firstAt=now;heard=true;voiceAt=now}}else loud=0;
     // people pause to think: wait longer while the sentence is still short
     if(holdMode)return;   // holding the mic: only letting go stops it
-    if(heard&&now-voiceAt>(voiceAt-firstAt<3000?SIL_LONG:SIL_MS))stopRec();
-    else if(!heard&&now-t0>NOSPEECH_MS)cancelRec()},80);
+    // Thinking pauses are fine: once the seller has spoken, ONLY a tap (or the 55 s limit) ends the recording.
+    if(!heard&&now-t0>NOSPEECH_MS)cancelRec()},80);
   vad={ctx,iv}}catch(e){vad=null}}
 function stopVad(){if(!vad)return;clearInterval(vad.iv);try{vad.ctx.close()}catch(e){}vad=null}
 function cancelRec(){stopVad();segs=[];stopping=true;canceled=true;if(rec&&rec.state==='recording')rec.stop()}
@@ -340,6 +340,8 @@ async function handleAudio(blobs){
     // a stray noise turned into one or two unclear words: ignore it instead of answering
     if(blobs.length===1&&pre&&pre.type==='unknown'&&said.trim().split(/\s+/).length<=2&&!YES.test(said.trim())&&!NO.test(said.trim())&&!/\d/.test(said)){
       dbg.ignored=said;showDbg();status('சரியா கேட்கல, திரும்ப சொல்லுங்க · Didn\'t catch that, please say it again',true);return}
+    // An unfinished sentence (Kanakku couldn't find a sale or question in it) + this recording = one sentence.
+    const pp=globalThis.kPending;if(pp&&Date.now()-pp.at<180000){const joined=pp.text+' '+said;globalThis.kPending=null;dbg.joined=joined;showDbg();await handleText(joined,null);return}
     await handleText(said,blobs.length===1?pre:null)}
   catch(e){status(`${e.message} · கொஞ்சம் திரும்ப சொல்லுங்க`,true);dbg.stt_error=e.message;dbg.stt_detail=e.data||null;dbg.stt_http=e.status||null;showDbg()}
   finally{busy=false;$('#mic').disabled=false}
@@ -366,7 +368,7 @@ async function handleText(text,pre=null){
   if(x&&x.type==='summary'){status('');showSummary(['today','yesterday','week','month'].includes(x.period)?x.period:'today',['profit','loss'].includes(x.focus)?x.focus:askFocus(text),detectLang(text));return}
   let d=toDraft(x,text);if(d)d.lang=detectLang(text);
   if(!d&&/^AI /.test(dbg.engine||'')){const y=fromLocal(text);const d2=(x&&x.type!=='unknown')||(y&&(y.price_each||y.total||y.expense_amount))?toDraft(y,text):null;if(d2){d=d2;d.lang=detectLang(text);dbg.engine=dbg.engine+' → local backup parser';dbg.local=y;showDbg()}}
-  if(!d&&!voiceOff&&x&&x.type==='unknown'&&!/backup/.test(dbg.engine)){status('');showAsk(text);return}
+  if(!d&&!voiceOff&&x&&x.type==='unknown'&&!/backup/.test(dbg.engine)){status('');globalThis.kPending={text,at:Date.now()};showAsk(text,true);return}
   if(!d){status('புரியவில்லை · I could not find a sale in that. Please say it again, or fix the text.',true);showFix(text);$('#result').innerHTML='';return}
   status('');showResult(d);
 }
@@ -417,7 +419,7 @@ function summaryReply(m,focus,lang){if(lang==='en')return summaryReplyEn(m,focus
     else if(winners.length)t+=` அதிக லாபம் ${nm(winners[0])}.`}
   return t.replace(/\s+/g,' ').trim()}
 let sumFocus=null,sumLang='ta';
-function showSummary(per,focus=null,lang=sumLang){
+function showSummary(per,focus=null,lang=sumLang){globalThis.kPending=null;
   sumFocus=focus;sumLang=lang||globalThis.KLANG||'ta';current=null;$('#fixBox').hidden=true;
   const m=summarize(per);const pt=PERIODS[per][0],pe=PERIODS[per][1];
   const tabs=['today','week','month'].map(k=>`<button class="seg${k===per?' on':''}" data-per="${k}" aria-pressed="${k===per}">${PERIODS[k][0]}<small>${PERIODS[k][1]}</small></button>`).join('');
@@ -577,9 +579,9 @@ async function talk(kind,facts,lang,fallback,fallbackShow){
   if(!fallback){const sorry=l=>l==='en'?'Sorry, I could not answer that. Try asking about today, this week or this month.':'மன்னிக்கணும், அதுக்கு பதில் சொல்ல முடியல. இன்னைக்கு, இந்த வாரம், இந்த மாசம் லாபம் பத்தி கேளுங்க.';
     fallback=sorry(lang);setReply(fallback,lang,sorry(screen))}
   lastReply={t:fallback,lang};speak(fallback,lang)}
-function showAsk(text){const lang=detectLang(text);current=null;$('#fixBox').hidden=true;
+function showAsk(text,cut){const lang=detectLang(text);current=null;$('#fixBox').hidden=true;
   $('#result').innerHTML=`<article class="card"><span class="tag">கணக்கு · ANSWER</span>
-    <div class="box reply">${IC.spk}<div><span class="rt">…</span><small class="rt2"></small></div></div>
+    <div class="box reply">${IC.spk}<div><span class="rt">…</span><small class="rt2"></small></div></div>${cut?`<div class="note"><span data-l="ta">பாதியில் நின்றதா? மைக்கைத் தட்டி மீதியைச் சொல்லுங்கள், முதலில் சொன்னதோடு சேர்த்துக் கொள்கிறேன்.</span><span data-l="en">Cut off? Tap the mic and say the rest. I'll join it to what you said.</span></div>`:''}
     <div class="acts"><div class="two"><button class="btn tur" id="againBtn">${IC.replay}மீண்டும் கேள் · Hear again</button><button class="btn" id="closeBtn">${IC.close}மூடு · Close</button></div></div></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
   talk('ask',{today:summFacts(summarize('today')),week:summFacts(summarize('week')),month:summFacts(summarize('month')),
@@ -592,7 +594,7 @@ function lossWhy(d){
   return['இந்த விற்பனையில் நஷ்டம்.','This sale lost money. Check your price.']}
 const row=(ta,en,val,cls='')=>`<div class="row"><span>${ta} · ${en}</span><b class="num ${cls}">${val}</b></div>`;
 const totalBox=(net,ta,en)=>`<div class="total ${net<0?'neg':'pos'}"><div><span>${ta}</span><small>${en}</small></div><b class="num">${esc(rsSigned(net))}</b></div>`;
-function showResult(d){
+function showResult(d){globalThis.kPending=null;
   current=d;let body='',tag='';
   if(d.type==='sale'){tag='விற்பனை · SALE';
     body=`<div class="chead"><div><h2>${esc(d.name)}</h2><p class="num">${d.qty} × ${rs(d.price)}</p></div><span class="big num">${rs(d.rev)}</span></div>
