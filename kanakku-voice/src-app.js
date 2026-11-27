@@ -260,7 +260,7 @@ globalThis.setKLang=setLang;setLang(UI_LANG);
 /* ---------- recording ---------- */
 let rec=null,chunks=[],stream=null,tick=null,startAt=0,busy=false;
 function setRec(on){$('#app').classList.toggle('is-rec',on);$('#mic').setAttribute('aria-label',on?'Listening. Tap to finish now':'Tap to start speaking');
-  $('#lab').innerHTML=on?'<b data-l="ta">கேட்கிறேன்…</b><b data-l="en">Listening…</b><span data-l="ta">முடிந்ததும் மீண்டும் தட்டுங்கள்</span><span data-l="en">Tap again when you finish</span>':'<b data-l="ta">தட்டிப் பேசுங்கள்</b><b data-l="en">Tap to speak</b><span data-l="ta">விற்பனையைச் சொல்லுங்கள் அல்லது லாபத்தைக் கேளுங்கள்</span><span data-l="en">Record a sale or ask about your profit</span>'}
+  $('#lab').innerHTML=on?'<b data-l="ta">கேட்கிறேன்…</b><b data-l="en">Listening…</b><span data-l="ta">பேசி முடித்ததும் தானாக நிற்கும்</span><span data-l="en">I\'ll stop when you finish talking</span>':'<b data-l="ta">தட்டிப் பேசுங்கள்</b><b data-l="en">Tap to speak</b><span data-l="ta">விற்பனையைச் சொல்லுங்கள் அல்லது லாபத்தைக் கேளுங்கள்</span><span data-l="en">Record a sale or ask about your profit</span>'}
 // Sarvam's quick speech-to-text takes at most 30 s per file, so a long recording is
 // cut into pieces of SEG_SEC seconds (each a complete audio file) and the texts are joined.
 let SEG_SEC=28;let segs=[],mime='',stopping=false;
@@ -294,17 +294,17 @@ function startVad(){try{const AC=window.AudioContext||window.webkitAudioContext;
     else if(!heard&&now-t0>NOSPEECH_MS)cancelRec()},80);
   vad={ctx,iv}}catch(e){vad=null}}
 function stopVad(){if(!vad)return;clearInterval(vad.iv);try{vad.ctx.close()}catch(e){}vad=null}
-function cancelRec(){stopVad();segs=[];stopping=true;handsFree=false;canceled=true;if(rec&&rec.state==='recording')rec.stop()}
+function cancelRec(){stopVad();segs=[];stopping=true;canceled=true;if(rec&&rec.state==='recording')rec.stop()}
 let canceled=false;
 const saveable=d=>d&&!d.amb&&!(d.type==='need_price'||(d.type==='sale'&&!d.costKnown));
 // After Kanakku finishes speaking: a finished entry is saved by itself. The mic only starts when you tap it.
-function listenAgain(){if(busy||(rec&&rec.state==='recording'))return;if(saveable(current))commit()}
-async function startRec(){
+function listenAgain(){}   // nothing starts by itself: the seller taps the mic, or says / taps சரி to save
+async function startRec(){stopVoice();
   if(!navigator.mediaDevices||!window.MediaRecorder){status('This browser cannot record. Please use Chrome, or type below.',true);return}
   try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}})}
   catch(e){status('மைக் அனுமதி தேவை · Please allow the microphone.',true);return}
   mime=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
-  segs=[];stopping=false;canceled=false;rec=newRecorder();rec.start();startAt=Date.now();let segAt=startAt;setRec(true);status('');
+  segs=[];stopping=false;canceled=false;rec=newRecorder();rec.start();startVad();startAt=Date.now();let segAt=startAt;setRec(true);status('');
   tick=setInterval(()=>{const now=Date.now(),s=Math.floor((now-startAt)/1000);$('#timer').textContent=`0:${String(s).padStart(2,'0')}`;
     if(s>=MAX_SEC){stopRec();return}
     if(now-segAt>=SEG_SEC*1000&&rec&&rec.state==='recording'){segAt=now;rec.stop()}},250);
@@ -504,19 +504,19 @@ const enRs=n=>`${Math.round(Math.abs(n)).toLocaleString('en-IN')} rupees`;
 const sing=n=>String(n).replace(/([a-z]{2,})s$/i,'$1');
 function replyTextEn(d){const q=d.qty||1,nm=q===1?sing(d.name||'item'):(d.name||'items'),one=sing(d.name||'item');
   if(d.type==='sale'&&!d.costKnown)return `${q} ${nm}. Total ${enRs(d.rev)}. How much did one ${one} cost you?`;
-  if(d.type==='sale')return `${d.net<0?'Careful. ':''}${q} ${nm}. Total ${enRs(d.rev)}. ${d.net<0?'Loss':'Profit'} ${enRs(d.net)}. Saving it.`;
-  if(d.type==='return')return `${q} ${nm} returned. Loss ${enRs(d.net)}. Saving it.`;
-  if(d.type==='expense')return `Expense ${enRs(d.amount)}. Saving it.`;
-  if(d.type==='product_price')return `${nm}. Cost ${enRs(d.cost)}. Selling price ${enRs(d.price)}. Saving it.`;
+  if(d.type==='sale')return `${d.net<0?'Careful. ':''}${q} ${nm}. Total ${enRs(d.rev)}. ${d.net<0?'Loss':'Profit'} ${enRs(d.net)}. Correct?`;
+  if(d.type==='return')return `${q} ${nm} returned. Loss ${enRs(d.net)}. Correct?`;
+  if(d.type==='expense')return `Expense ${enRs(d.amount)}. Correct?`;
+  if(d.type==='product_price')return `${nm}. Cost ${enRs(d.cost)}. Selling price ${enRs(d.price)}. Correct?`;
   if(d.type==='need_price')return `${q} ${nm}. How much for each one?`;
   return ''}
 function replyText(d){
   if(d&&d.lang==='en')return replyTextEn(d);
   if(d.type==='sale'&&!d.costKnown)return `${taQty(d.qty)} ${d.ta}. மொத்தம் ${taRs(d.rev)}. ஒரு ${d.ta} வாங்கின விலை எவ்வளவு?`;
-  if(d.type==='sale')return `${d.net<0?'கவனம். ':''}${taQty(d.qty)} ${d.ta}. மொத்தம் ${taRs(d.rev)}. ${d.net<0?'நஷ்டம்':'லாபம்'} ${taRs(d.net)}. சேவ் பண்றேன்.`;
-  if(d.type==='return')return `${taQty(d.qty)} ${d.ta} ரிட்டர்ன். நஷ்டம் ${taRs(d.net)}. சேவ் பண்றேன்.`;
-  if(d.type==='expense')return `செலவு ${taRs(d.amount)}. சேவ் பண்றேன்.`;
-  if(d.type==='product_price')return `${d.ta}. வாங்கின விலை ${taRs(d.cost)}. விக்கிற விலை ${taRs(d.price)}. சேவ் பண்றேன்.`;
+  if(d.type==='sale')return `${d.net<0?'கவனம். ':''}${taQty(d.qty)} ${d.ta}. மொத்தம் ${taRs(d.rev)}. ${d.net<0?'நஷ்டம்':'லாபம்'} ${taRs(d.net)}. சரியா?`;
+  if(d.type==='return')return `${taQty(d.qty)} ${d.ta} ரிட்டர்ன். நஷ்டம் ${taRs(d.net)}. சரியா?`;
+  if(d.type==='expense')return `செலவு ${taRs(d.amount)}. சரியா?`;
+  if(d.type==='product_price')return `${d.ta}. வாங்கின விலை ${taRs(d.cost)}. விக்கிற விலை ${taRs(d.price)}. சரியா?`;
   if(d.type==='need_price')return `${taQty(d.qty)} ${d.ta}. ஒன்னுக்கு எவ்வளவு ரூபா?`;
   return '';
 }
@@ -597,13 +597,15 @@ function showResult(d){
   talk('sale',entryFacts(d),d.lang||'ta',reply,replyText({...d,lang:globalThis.KLANG||'ta'}));
 }
 async function speak(text,lang='ta'){
-  if(!text)return;lastAudio=null;const t0=performance.now();
-  try{const d=await post('/api/tts',{text,lang:lang==='en'?'en':'ta'});dbg.tts_ms=Math.round(performance.now()-t0);if(d.by)dbg.tts_by=d.by;showDbg();lastAudio=`data:${d.mime||'audio/mpeg'};base64,${d.audio}`;await play()}
+  if(!text)return;stopVoice();const mySpeak=++speakSeq;lastAudio=null;const t0=performance.now();
+  try{const d=await post('/api/tts',{text,lang:lang==='en'?'en':'ta'});dbg.tts_ms=Math.round(performance.now()-t0);if(d.by)dbg.tts_by=d.by;showDbg();if(mySpeak!==speakSeq)return;lastAudio=`data:${d.mime||'audio/mpeg'};base64,${d.audio}`;await play()}
   catch(e){dbg.tts_error=e.message;showDbg();
     try{const v=speechSynthesis.getVoices().find(v=>(lang==='en'?/^en/i:/^ta/i).test(v.lang));if(v){const u=new SpeechSynthesisUtterance(text);u.voice=v;u.lang=v.lang;u.onend=listenAgain;speechSynthesis.speak(u)}else listenAgain()}catch(e2){}}
 }
 const RATE=1.1;   // voice speed: 1 = normal, 1.1 = a little quicker (user choice; pitch kept)
-async function play(){if(!lastAudio)return;try{const a=new Audio(lastAudio);a.playbackRate=RATE;a.preservesPitch=true;a.onended=listenAgain;await a.play()}catch(e){status('Tap 🔁 Hear again to play the voice.')}}
+let curAudio=null,speakSeq=0;
+function stopVoice(){try{if(curAudio){curAudio.onended=null;curAudio.pause()}}catch(e){}curAudio=null;try{speechSynthesis.cancel()}catch(e){}}
+async function play(){if(!lastAudio)return;try{stopVoice();const a=new Audio(lastAudio);curAudio=a;a.playbackRate=RATE;a.preservesPitch=true;a.onended=listenAgain;await a.play()}catch(e){status('Tap 🔁 Hear again to play the voice.')}}
 function showFix(text){$('#fixBox').hidden=false;$('#fixText').value=text||'';$('#fixText').focus()}
 function commit(){
   const d=current;if(!d)return;
