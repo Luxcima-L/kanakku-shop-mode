@@ -175,6 +175,16 @@ function parseYesNo(text){const t=tokenize(text);if(t.some(x=>has(x,KW.no)))retu
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const IC={
+  replay:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>',
+  close:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+  edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>',
+  undo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
+  mic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  user:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+  spark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>',
+
   spk:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
   warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/></svg>',
   ask:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17v.5"/></svg>',
@@ -253,7 +263,7 @@ function applyLang(root=document.body){if(langBusy)return;langBusy=true;
   finally{langBusy=false}}
 function setLang(l){UI_LANG=l;globalThis.KLANG=l;try{localStorage.setItem('kanakku-lang',l)}catch(e){}document.documentElement.lang=l;
   document.querySelectorAll('#langSw .seg').forEach(b=>{const on=b.dataset.lang===l;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
-  const tb=$('#tryBox');if(tb)tb.querySelectorAll('[data-try]').forEach(c=>{c.hidden=l==='en'?isTa(c.dataset.try):false});
+  
   $('#typeIn').placeholder=l==='en'?'Type here':'டைப் பண்ணுங்க';applyLang()}
 new MutationObserver(()=>applyLang()).observe(document.body,{childList:true,subtree:true,characterData:true});
 globalThis.setKLang=setLang;setLang(UI_LANG);
@@ -415,13 +425,13 @@ function showSummary(per,focus=null,lang=sumLang){
   if(!m.count)body=`<div class="box note">இன்னும் எதுவும் சேமிக்கல · Nothing saved for ${pe.toLowerCase()} yet. Speak a sale to start.</div>`;
   else body=`${totalBox(m.total,m.total<0?`${pt} நஷ்டம்`:`${pt} லாபம்`,`${pe} · ${m.sales} sale${m.sales===1?'':'s'}${m.pieces?` · ${m.pieces} pcs`:''}`)}
     ${m.losers.map(l=>`<div class="warn" role="note">${IC.warn}<div><b>${esc(l.name)}: ${esc(rs(l.net))} ${esc(pe.toLowerCase())}</b>${esc(l.ta||l.name)}-ல நஷ்டம். விலையை அல்லது courier-ஐ பாருங்க · Check its price or courier.</div></div>`).join('')}
-    ${focus?`<div class="tag" style="background:${focus==='loss'?'var(--bad-box)':'var(--ok-box)'};color:${focus==='loss'?'var(--on-bad-box)':'var(--on-ok-box)'}">${focus==='loss'?'நஷ்டம் வந்த பொருள் · Products in loss':'லாபம் வந்த பொருள் · Products in profit'}</div>`:''}
+    ${focus&&!(focus==='loss'&&!m.losers.length)?`<div class="tag" style="background:${focus==='loss'?'var(--bad-box)':'var(--ok-box)'};color:${focus==='loss'?'var(--on-bad-box)':'var(--on-ok-box)'}">${focus==='loss'?'நஷ்டம் வந்த பொருள் · Products in loss':'லாபம் வந்த பொருள் · Products in profit'}</div>`:''}
     <div class="rows">${(focus==='loss'?[...m.prods].sort((a,b)=>a.net-b.net):m.prods).slice(0,8).map(g=>`<div class="row"><span>${esc(g.name)}${g.q?` <small class="num">· ${g.q} pcs</small>`:''}</span><b class="num ${g.net<0?'neg':'pos'}">${esc(rsSigned(g.net))}</b></div>`).join('')}
     ${m.expense?row('செலவு','Expenses',`−${rs(m.expense)}`,'neg'):''}</div>`;
   const reply=summaryReply(m,focus,sumLang);
   $('#result').innerHTML=`<article class="card"><span class="tag">கணக்கு · SUMMARY</span><div class="segs" role="group" aria-label="Period">${tabs}</div>${body}
     <div class="box reply">${IC.spk}<div><span class="rt">${esc(reply)}</span><small class="rt2"></small></div></div>
-    <div class="acts"><div class="two"><button class="btn tur" id="againBtn">🔁 Hear again</button><button class="btn" id="closeBtn">✕ மூடு · Close</button></div></div></article>`;
+    <div class="acts"><div class="two"><button class="btn tur" id="againBtn">${IC.replay}மீண்டும் கேள் · Hear again</button><button class="btn" id="closeBtn">${IC.close}மூடு · Close</button></div></div></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
   talk('summary',{...summFacts(m),focus},sumLang,reply,summaryReply(m,focus,globalThis.KLANG||'ta'));
 }
@@ -469,7 +479,7 @@ function fixProduct(x,text){
   if(AMT.test(String(x.product).trim())||AMT.test(String(x.product_ta||'').trim())){const sw0=soldWords(text).filter(w=>!GENERIC.test(w)&&!AMT.test(w));
     x=sw0.length===1?{...x,product:/[஀-௿]/.test(sw0[0])?sw0[0]:cap(sw0[0]),product_ta:/[஀-௿]/.test(sw0[0])?sw0[0]:null}:{...x,product:'Items',product_ta:'பொருட்கள்'};return x}
   const toks=tokenize(text),sw=soldWords(text).filter(w=>!GENERIC.test(w));
-  const said=a=>{if(!a)return false;const f=String(a).toLowerCase().split(/\s+/)[0];return f.length>1&&toks.some(t=>{const r=t.replace(SUF,'');return t.startsWith(f)||(r.length>2&&f.startsWith(r))})};
+  const said=a=>{if(!a)return false;const f=String(a).toLowerCase().split(/\s+/)[0];return f.length>1&&toks.some(t=>{const r=t.replace(SUF,''),g=singular(t).toLowerCase();return t.startsWith(f)||g.startsWith(f)||(r.length>2&&f.startsWith(r))})};
   const pn=String(x.product).toLowerCase(),pt=String(x.product_ta||'').toLowerCase();
   const mentioned=said(pn)||said(pt);
   const use=w=>({...x,product:/[஀-௿]/.test(w)?w:cap(w),product_ta:/[஀-௿]/.test(w)?w:null});
@@ -481,9 +491,10 @@ function fixProduct(x,text){
     if(!same(pn)&&!same(pt))return use(sw[0])}    // a product mentioned only in passing
   return x}
 
+const singular=w=>{if(!w||/[஀-௿]/.test(w)||w.length<4)return w;if(/ies$/i.test(w))return w.slice(0,-3)+'y';if(/(ss|us|is)$/i.test(w))return w;if(/(sh|ch|x|s)es$/i.test(w))return w.slice(0,-2);if(/s$/i.test(w))return w.slice(0,-1);return w};
 function toDraft(x,text){
   if(!x||x.type==='unknown')return null;
-  x=fixTotal(x,text);x=fixProduct(x,text);
+  x=fixTotal(x,text);x=fixProduct(x,text);if(x&&x.product&&!/^(items|sales)$/i.test(x.product))x={...x,product:singular(String(x.product))};
   // safety net: a sentence with a sale word is a sale, not just price setting
   if(x.type==='product_price'&&tokenize(text).some(t=>has(t,KW.sale)))x={...x,type:'sale',qty:x.qty??1};
   const known=findProd(x.product,x.product_ta);
@@ -511,7 +522,8 @@ function toDraft(x,text){
 let current=null,lastAudio=null;
 const enRs=n=>`${Math.round(Math.abs(n)).toLocaleString('en-IN')} rupees`;
 const sing=n=>String(n).replace(/([a-z]{2,})s$/i,'$1');
-function replyTextEn(d){const q=d.qty||1,nm=q===1?sing(d.name||'item'):(d.name||'items'),one=sing(d.name||'item');
+const plural=w=>{if(!w||/[஀-௿]/.test(w)||/s$/i.test(w))return w;if(/[^aeiou]y$/i.test(w))return w.slice(0,-1)+'ies';if(/(sh|ch|x)$/i.test(w))return w+'es';return w+'s'};
+function replyTextEn(d){const q=d.qty||1,nm=q===1?sing(d.name||'item'):plural(d.name||'items'),one=sing(d.name||'item');
   if(d.type==='sale'&&!d.costKnown)return `${q} ${nm}. Total ${enRs(d.rev)}. How much did one ${one} cost you?`;
   if(d.type==='sale')return `${d.net<0?'Careful. ':''}${q} ${nm}. Total ${enRs(d.rev)}. ${d.net<0?'Loss':'Profit'} ${enRs(d.net)}. Correct?`;
   if(d.type==='return')return `${q} ${nm} returned. Loss ${enRs(d.net)}. Correct?`;
@@ -568,7 +580,7 @@ async function talk(kind,facts,lang,fallback,fallbackShow){
 function showAsk(text){const lang=detectLang(text);current=null;$('#fixBox').hidden=true;
   $('#result').innerHTML=`<article class="card"><span class="tag">கணக்கு · ANSWER</span>
     <div class="box reply">${IC.spk}<div><span class="rt">…</span><small class="rt2"></small></div></div>
-    <div class="acts"><div class="two"><button class="btn tur" id="againBtn">🔁 Hear again</button><button class="btn" id="closeBtn">✕ மூடு · Close</button></div></div></article>`;
+    <div class="acts"><div class="two"><button class="btn tur" id="againBtn">${IC.replay}மீண்டும் கேள் · Hear again</button><button class="btn" id="closeBtn">${IC.close}மூடு · Close</button></div></div></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
   talk('ask',{today:summFacts(summarize('today')),week:summFacts(summarize('week')),month:summFacts(summarize('month')),
     known_products:S.products.slice(0,10).map(p=>({name:p.name,cost_each:p.cost||null,price_each:p.price||null}))},lang,null)}
@@ -589,8 +601,8 @@ function showResult(d){
     ${d.commission?row('கமிஷன்',`Commission ${d.comm}%`,`−${rs(d.commission)}`):''}${d.courier?row('கொரியர்','Courier',`−${rs(d.courier)}`):''}${d.packing?row('பேக்கிங்','Packing',`−${rs(d.packing)}`):''}</div>
     ${d.costKnown?totalBox(d.net,d.net<0?'நஷ்டம்':'லாபம்',d.net<0?'Loss':'Profit'):''}
     ${d.costKnown&&d.net<0?(w=>`<div class="warn" role="note">${IC.warn}<div><b>${esc(w[1])}</b>${esc(w[0])}</div></div>`)(lossWhy(d)):''}
-    ${!d.costKnown?`<div class="ask">${IC.ask}<div><b>ஒரு ${esc(d.ta)} வாங்கின விலை எவ்வளவு?</b><span>How much did one ${esc(d.name)} cost you? Tap the mic and say just the number, or type it below.</span></div></div>`:''}
-    ${d.costChanged?`<div class="note"><span data-l="ta">✓ ஒரு ${esc(d.ta||d.name)} வாங்கின விலை ${rs(d.cost)} என சேமிக்கப்படும்</span><span data-l="en">✓ ${esc(d.name)} cost will be saved as ${rs(d.cost)}</span></div>`:''}${d.priceFromMemory||d.costFromMemory?`<div class="note"><span data-l="ta">ℹ️ ${[d.priceFromMemory?`விலை ${rs(d.price)}`:'',d.costFromMemory?`வாங்கின விலை ${rs(d.cost)}`:''].filter(Boolean).join(', ')}: முன்பு சேமித்தது</span><span data-l="en">ℹ️ ${[d.priceFromMemory?`price ${rs(d.price)}`:'',d.costFromMemory?`cost ${rs(d.cost)}`:''].filter(Boolean).join(' and ')} = your saved ${esc(d.name)} prices</span></div>`:''}`}
+    ${!d.costKnown?`<div class="ask">${IC.ask}<div><b data-l="ta">ஒரு ${esc(d.ta)} வாங்கின விலை எவ்வளவு?</b><b data-l="en">How much did one ${esc(d.name)} cost you?</b><span data-l="ta">மைக்கைத் தட்டி விலையை மட்டும் சொல்லுங்கள், அல்லது கீழே டைப் செய்யுங்கள்.</span><span data-l="en">Tap the mic and say just the number, or type it below.</span>${voiceOff?`<div class="sample"><small>உதாரண பதில் · Sample answer</small><button class="chip" data-try="50">₹50</button></div>`:''}</div></div>`:''}
+    ${d.costChanged?`<div class="note"><span data-l="ta">ஒரு ${esc(d.ta||d.name)} வாங்கின விலை ${rs(d.cost)} என சேமிக்கப்படும்</span><span data-l="en">${esc(d.name)} cost will be saved as ${rs(d.cost)}</span></div>`:''}${d.priceFromMemory||d.costFromMemory?`<div class="note"><span data-l="ta">${[d.priceFromMemory?`விலை ${rs(d.price)}`:'',d.costFromMemory?`வாங்கின விலை ${rs(d.cost)}`:''].filter(Boolean).join(', ')}: முன்பு சேமித்தது</span><span data-l="en">${[d.priceFromMemory?`price ${rs(d.price)}`:'',d.costFromMemory?`cost ${rs(d.cost)}`:''].filter(Boolean).join(' and ')} = your saved ${esc(d.name)} prices</span></div>`:''}`}
   else if(d.type==='return'){tag='ரிட்டர்ன் · RETURN';
     body=`<div class="chead"><div><h2>${esc(d.name)}</h2><p class="num">${d.qty} returned</p></div></div><div class="rows">${row('ரிட்டர்ன் கொரியர்','Return courier',`−${rs(d.charge)}`)}</div>${totalBox(d.net,'நஷ்டம்','Loss')}`}
   else if(d.type==='expense'){tag='செலவு · EXPENSE';
@@ -598,11 +610,11 @@ function showResult(d){
   else if(d.type==='product_price'){tag='பொருள் விலை · PRICES';
     body=`<div class="chead"><div><h2>${esc(d.name)}</h2></div></div><div class="rows">${row('வாங்கின விலை','Cost price',rs(d.cost))}${row('விக்கிற விலை','Selling price',rs(d.price))}</div>${totalBox(d.price-d.cost,'ஒன்னுக்கு லாபம்','Margin per piece')}`}
   else if(d.type==='need_price'){tag='விலை தேவை · PRICE NEEDED';
-    body=`<div class="chead"><div><h2>${esc(d.name)}</h2><p class="num">${d.qty} pieces</p></div></div><div class="ask">${IC.ask}<div><b>ஒன்னுக்கு எவ்வளவு ரூபா?</b><span>How much for each ${esc(d.name)}? Tap the mic and say the price, or type it below.</span></div></div>`}
+    body=`<div class="chead"><div><h2>${esc(d.name)}</h2><p class="num">${d.qty} pieces</p></div></div><div class="ask">${IC.ask}<div><b data-l="ta">ஒன்னுக்கு எவ்வளவு ரூபா?</b><b data-l="en">How much for each ${esc(d.name)}?</b><span data-l="ta">மைக்கைத் தட்டி விலையைச் சொல்லுங்கள், அல்லது கீழே டைப் செய்யுங்கள்.</span><span data-l="en">Tap the mic and say the price, or type it below.</span></div></div>`}
   const reply=replyText(d);const canSave=!(d.type==='need_price'||(d.type==='sale'&&!d.costKnown));
   $('#result').innerHTML=`<article class="card"><span class="tag">${tag}</span>${body}
     <div class="box reply">${IC.spk}<div><span class="rt">${esc(reply)}</span><small class="rt2"></small></div></div>
-    <div class="acts">${canSave?'<button class="btn pri" id="okBtn">✓ சரி · Save</button>':''}<div class="two"><button class="btn" id="fixBtn">✎ திருத்து · Fix</button><button class="btn tur" id="againBtn">🔁 Hear again</button></div></div></article>`;
+    <div class="acts">${canSave?'<button class="btn pri" id="okBtn">'+IC.check+'சரி · Save</button>':''}<div class="two"><button class="btn" id="fixBtn">${IC.edit}திருத்து · Fix</button><button class="btn tur" id="againBtn">${IC.replay}மீண்டும் கேள் · Hear again</button></div></div></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
   {// Speed: a sale gets Kanakku's own ready sentence straight away (no wait for AI wording).
     // Natural AI replies are kept for questions, where the wording matters more.
@@ -619,7 +631,7 @@ async function speak(text,lang='ta'){
 const RATE=1.1;   // voice speed: 1 = normal, 1.1 = a little quicker (user choice; pitch kept)
 let curAudio=null,speakSeq=0;
 function stopVoice(){try{if(curAudio){curAudio.onended=null;curAudio.pause()}}catch(e){}curAudio=null;try{speechSynthesis.cancel()}catch(e){}}
-async function play(){if(!lastAudio)return;try{stopVoice();const a=new Audio(lastAudio);curAudio=a;a.playbackRate=RATE;a.preservesPitch=true;a.onended=listenAgain;await a.play()}catch(e){status('Tap 🔁 Hear again to play the voice.')}}
+async function play(){if(!lastAudio)return;try{stopVoice();const a=new Audio(lastAudio);curAudio=a;a.playbackRate=RATE;a.preservesPitch=true;a.onended=listenAgain;await a.play()}catch(e){status('மீண்டும் கேள் பொத்தானைத் தட்டுங்கள் · Tap Hear again to play the voice.')}}
 function showFix(text){$('#fixBox').hidden=false;$('#fixText').value=text||'';$('#fixText').focus()}
 function commit(){
   const d=current;if(!d)return;
@@ -635,7 +647,7 @@ function commit(){
   $('#result').innerHTML=`<article class="card saved"><div class="tick">${IC.tick}</div><h2>சேமிக்கப்பட்டது · Saved</h2>
     <div class="box" style="width:100%;text-align:left"><b>${what}</b>${amt===null?'<div class="note">Prices saved</div>':`<div class="row"><span>${amt<0?'நஷ்டம் · Loss':'லாபம் · Profit'}</span><b class="num ${amt<0?'neg':'pos'}">${esc(rsSigned(amt))}</b></div>`}
     <div class="row"><span>${today<0?'இன்னைக்கு நஷ்டம் · Today\'s loss':'இன்னைக்கு லாபம் · Today\'s profit'}</span><b class="num ${today<0?'neg':'pos'}">${esc(rsSigned(today))}</b></div></div>
-    <div class="two"><button class="btn" id="undoBtn">↩ தப்பு · Undo</button><button class="btn pri" id="nextBtn">🎙️ அடுத்தது · Next</button></div>
+    <div class="two"><button class="btn" id="undoBtn">${IC.undo}தப்பு · Undo</button><button class="btn pri" id="nextBtn">${IC.mic}அடுத்தது · Next</button></div>
     <p class="note" style="margin:0">தப்பா இருந்தா “தப்பு” சொல்லுங்க · Wrong? Just say “wrong”.</p></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'center'})});
   if(!voiceOff){const en=d.lang==='en';lastReply=null;speak(en?'Saved. Tell me the next one.':'சேவ் பண்ணிட்டேன். அடுத்தது சொல்லுங்க.',en?'en':'ta')}
@@ -644,21 +656,21 @@ function commit(){
 /* ---------- start fresh: delete every sale and every remembered product ---------- */
 let resetTimer=null;
 function startFresh(b){
-  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='⚠️ உறுதியா? மறுபடி தட்டுங்க · Sure? Tap again to delete everything';
-    clearTimeout(resetTimer);resetTimer=setTimeout(()=>{b.classList.remove('arm');b.textContent='🗑 புதுசா தொடங்கு · Start fresh'},5000);return}
+  if(!b.classList.contains('arm')){b.classList.add('arm');b.innerHTML=IC.warn+'உறுதியா? மறுபடி தட்டுங்க · Sure? Tap again to delete everything';
+    clearTimeout(resetTimer);resetTimer=setTimeout(()=>{b.classList.remove('arm');b.innerHTML=IC.trash+'புதுசா தொடங்கு · Start fresh'},5000);return}
   clearTimeout(resetTimer);
   try{localStorage.removeItem(KEY)}catch(e){}
   S={products:[],entries:[]};current=null;lastAudio=null;sumFocus=null;
   $('#result').innerHTML='';$('#saidBox').hidden=true;$('#fixBox').hidden=true;$('#typeIn').value='';
   for(const k of Object.keys(dbg))delete dbg[k];$('#debug').textContent='No test yet.';
-  renderToday();b.classList.remove('arm');b.textContent='🗑 புதுசா தொடங்கு · Start fresh';
+  renderToday();b.classList.remove('arm');b.innerHTML=IC.trash+'புதுசா தொடங்கு · Start fresh';
   status('எல்லாம் அழிக்கப்பட்டது. புதுசா தொடங்கலாம் · Everything cleared. Start fresh.',false,'ok');window.scrollTo({top:0,behavior:'smooth'})}
 
 /* ---------- events ---------- */
 // Tap: starts; tap again to finish (it also stops by itself after a long silence).
 // Press and hold: talk as long as you hold, it sends when you let go (like a WhatsApp voice note). Never cuts you off.
 {let downAt=0,holdT=null,wasRec=false;const mic=$('#mic');
-  const blocked=()=>{if(busy)return true;if(voiceOff){status('🔑 Voice key not set (GEMINI_API_KEY). Please type your sale below.',true);$('#typeIn').focus();return true}return false};
+  const blocked=()=>{if(busy)return true;if(voiceOff){status('குரலுக்கு Gemini key தேவை. உதாரணங்களைத் தட்டிப் பாருங்கள் · Voice needs a Gemini key. Tap an example to try.');$('#typeIn').focus();return true}return false};
   mic.addEventListener('pointerdown',e=>{if(blocked())return;e.preventDefault();downAt=Date.now();wasRec=!!(rec&&rec.state==='recording');
     if(wasRec){stopRec();return}
     holdMode=false;startRec();holdT=setTimeout(()=>{holdMode=true;setRecHint()},450)});
@@ -688,7 +700,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 /* ---------- is voice switched on? (no key = typing still works) ---------- */
 /* ---------- login (only when the server has accounts set in APP_USERS) ---------- */
 function showLogin(){$('#app').classList.add('locked');$('#login').hidden=false;$('#who').hidden=true;setTimeout(()=>{const u=$('#lgUser');if(u)u.focus()},50)}
-function showUser(name){$('#app').classList.remove('locked');$('#login').hidden=true;if(name){$('#whoName').textContent='👤 '+name;$('#who').hidden=false}}
+function showUser(name){$('#app').classList.remove('locked');$('#login').hidden=true;if(name){$('#whoName').textContent=name;$('#who').hidden=false}}
 globalThis.kShowLogin=showLogin;
 $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();const err=$('#lgErr'),go=$('#lgGo');err.textContent='';go.disabled=true;
   try{const d=await post('/api/login',{username:$('#lgUser').value.trim(),password:$('#lgPass').value});$('#lgPass').value='';showUser(d&&d.user)}
@@ -699,6 +711,6 @@ $('#logoutBtn').addEventListener('click',async()=>{try{await post('/api/logout',
 (async()=>{try{const r=await fetch('/api/status',{credentials:'same-origin'});const d=await r.json();
   if(d&&d.login){if(d.user)showUser(d.user);else showLogin()}
   if(d&&d.engine==='gemini')SEG_SEC=MAX_SEC+5;   // Gemini takes the whole recording in one piece
-  if(d&&d.voice===false){voiceOff=true;const tb=$('#tryBox');if(tb)tb.hidden=false;status('🔑 Voice key not set (GEMINI_API_KEY) · குரல் இப்போ இல்லை. கீழே type பண்ணுங்க — typing works.',true);
-    const l=$('#lab');if(l)l.innerHTML='<b data-l="ta">குரல் இப்போ இல்லை</b><b data-l="en">Voice is off</b><span data-l="ta">கீழே type பண்ணுங்க, இல்ல ஒரு உதாரணத்தை தட்டுங்க</span><span data-l="en">Type below, or tap an example</span>'}}catch(e){}})();
+  if(d&&d.voice===false){voiceOff=true;$('#app').classList.add('demo');const tb=$('#tryBox');if(tb)tb.hidden=false;
+    const l=$('#lab');if(l)l.innerHTML='<b data-l="ta">உதாரணத்தைத் தட்டிப் பாருங்கள்</b><b data-l="en">Tap an example to try</b><span data-l="ta">குரல் வசதிக்கு Gemini key தேவை</span><span data-l="en">Voice turns on with a Gemini key</span>'}}catch(e){}})();
 }

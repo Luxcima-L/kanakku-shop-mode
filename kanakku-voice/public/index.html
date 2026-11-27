@@ -194,7 +194,18 @@ textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(
 .type{display:flex;gap:8px}
 .type input{flex:1;font:inherit;font-size:16px;min-height:48px;padding:10px 14px;border:1px solid var(--outline);border-radius:var(--r-md);background:var(--lowest);color:var(--ink)}
 .type input::placeholder{color:var(--outline)}
-.try .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.try .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
+.try{display:flex;flex-direction:column;gap:8px}
+.tryhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:15px;color:var(--mut)}
+.badge{display:inline-flex;align-items:center;gap:5px;background:var(--pri);color:var(--on-pri);font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:4px 10px 4px 8px}
+.badge svg{width:14px;height:14px}
+.try h3{margin:8px 0 0;font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+.chip:hover{border-color:var(--pri)}.chip:active{transform:scale(.98)}
+.app.demo .mic{opacity:.45;filter:saturate(.3)}
+.btn svg{width:18px;height:18px;flex:none}.reset svg{width:16px;height:16px}
+.who svg{width:14px;height:14px}
+.sample{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}.sample small{font-size:13px;opacity:.8}
+details summary{font-size:13px;color:var(--mut);opacity:.7}
 .chip{font:inherit;font-size:14px;font-weight:500;text-align:left;min-height:40px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--lowest);color:var(--ink);cursor:pointer}
 .chip span{color:var(--mut);font-size:12px}
 .reset{align-self:center;min-height:44px;font-size:14px;font-weight:700;color:var(--mut);background:transparent;border:1px dashed var(--line);border-radius:999px;padding:8px 18px}
@@ -216,7 +227,7 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
   <div>
     <h1>கணக்கு · Kanakku</h1>
     <p>பேசுங்க, லாபம் தெரியும் · Speak, know your profit</p>
-    <div class="who" id="who" hidden><span id="whoName"></span><button type="button" id="logoutBtn"><span data-l="ta">வெளியேறு</span><span data-l="en">Log out</span></button></div>
+    <div class="who" id="who" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span id="whoName"></span><button type="button" id="logoutBtn"><span data-l="ta">வெளியேறு</span><span data-l="en">Log out</span></button></div>
   </div>
   <div class="segs langsw" id="langSw" role="group" aria-label="Language">
     <button class="seg" data-lang="ta" aria-pressed="true">தமிழ்</button>
@@ -254,15 +265,20 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
   <div class="status" id="status" aria-live="polite"></div>
 
   <section class="box try" id="tryBox" hidden aria-label="Try an example">
-    <small>தட்டி பாருங்க · Tap an example to try (no voice key needed)</small>
+    <div class="tryhead"><span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg><span data-l="ta">டெமோ</span><span data-l="en">Demo</span></span>
+      <span data-l="ta">ஒன்றைத் தட்டுங்கள், Kanakku கணக்கு போடும்</span><span data-l="en">Tap one and watch Kanakku work it out</span></div>
+    <h3><span data-l="ta">விற்பனை</span><span data-l="en">Record a sale</span></h3>
     <div class="chips">
-      <button class="chip" data-try="3 diary 150 rupees ku vithen, courier 60">3 diary 150 rupees ku vithen, courier 60</button>
-      <button class="chip" data-try="50">50 <span>(answer: cost of one)</span></button>
+      <button class="chip" data-l="ta" data-try="இன்னைக்கு 3 டைரி ஒவ்வொன்னும் 150 ரூபாய்க்கு வித்தேன், courier 60">இன்னைக்கு 3 டைரி ஒவ்வொன்னும் 150 ரூபாய்க்கு வித்தேன், courier 60</button>
+      <button class="chip" data-l="en" data-try="Sold 3 diaries for 150 each, courier 60">Sold 3 diaries for 150 each, courier 60</button>
       <button class="chip" data-try="2 bag rendum serthu 10000 ku sale pannen">2 bag rendum serthu 10000 ku sale pannen</button>
-      <button class="chip" data-try="இன்னைக்கு லாபம் எவ்வளவு?">இன்னைக்கு லாபம் எவ்வளவு?</button>
-      <button class="chip" data-try="இந்த வாரம் எந்த product-ல நஷ்டம்?">இந்த வாரம் எந்த product-ல நஷ்டம்?</button>
-      <button class="chip" data-try="Sold 2 sarees for 1500 each, courier 80">Sold 2 sarees for 1500 each, courier 80</button>
-      <button class="chip" data-try="How much profit this week?">How much profit this week?</button>
+    </div>
+    <h3><span data-l="ta">கேள்விகள்</span><span data-l="en">Ask about profit</span></h3>
+    <div class="chips">
+      <button class="chip" data-l="ta" data-try="இன்னைக்கு லாபம் எவ்வளவு?">இன்னைக்கு லாபம் எவ்வளவு?</button>
+      <button class="chip" data-l="ta" data-try="இந்த வாரம் எந்த product-ல நஷ்டம்?">இந்த வாரம் எந்த product-ல நஷ்டம்?</button>
+      <button class="chip" data-l="en" data-try="How much profit today?">How much profit today?</button>
+      <button class="chip" data-l="en" data-try="Which product made a loss this week?">Which product made a loss this week?</button>
     </div>
   </section>
 
@@ -271,7 +287,7 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
   <div id="fixBox" class="box" hidden>
     <small>சரி செய்யுங்க · Correct the text</small>
     <textarea id="fixText" maxlength="1500" aria-label="Correct the text"></textarea>
-    <div class="acts" style="margin-top:10px"><button class="btn pri" id="fixGo">✓ திரும்ப பார் · Check again</button><button class="btn" id="fixCancel">Cancel</button></div>
+    <div class="acts" style="margin-top:10px"><button class="btn pri" id="fixGo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>திரும்ப பார் · Check again</button><button class="btn" id="fixCancel">Cancel</button></div>
   </div>
 
   <div id="result"></div>
@@ -283,10 +299,10 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
     </form>
   </section>
 
-  <button class="btn reset" id="resetBtn" type="button">🗑 புதுசா தொடங்கு · Start fresh</button>
+  <button class="btn reset" id="resetBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>புதுசா தொடங்கு · Start fresh</button>
 
   <details>
-    <summary>Test details (for checking accuracy)</summary>
+    <summary>Developer details</summary>
     <pre id="debug">No test yet.</pre>
   </details>
 </main>
