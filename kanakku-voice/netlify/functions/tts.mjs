@@ -15,7 +15,7 @@ function pcmToWav(pcm, rate = 24000) {
 }
 
 async function geminiVoice(text, en) {
-  const models = [...new Set([envStr("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts"), "gemini-3.8-flash-lite-tts"])];
+  const models = [...new Set([envStr("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts"), "gemini-3.8-flash-tts"])];
   for (const model of models) {
     const r = await gemini(model, {
       // Only the reply itself: any instruction added here would be read out loud.

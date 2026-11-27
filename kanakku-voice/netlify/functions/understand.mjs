@@ -2,7 +2,7 @@
 // The AI only extracts numbers and names. Profit is calculated in the app, never by the AI.
 import { guard, sarvam, gemini, useGemini, envStr, fail, ok, clampNum, cleanStr } from "../lib/guard.mjs";
 
-const SYSTEM = `You read one spoken bookkeeping sentence from a small seller in Tamil Nadu.
+export const SYSTEM = `You read one spoken bookkeeping sentence from a small seller in Tamil Nadu.
 It may be Tamil, English or Tanglish, in Tamil or Latin script, with filler words (vandhu, so, apram, naan).
 Return ONLY a JSON object with these keys:
 {"type":"sale"|"expense"|"return"|"product_price"|"summary"|"unknown",
@@ -93,9 +93,12 @@ export default async (req) => {
   let x;
   try { x = JSON.parse(content.replace(/^```(json)?|```$/g, "").trim()); } catch { return fail(502, "AI not available"); }
 
-  // Whitelist and clamp everything the AI returns.
-  return ok({
-    by,
+  return ok({ by, ...normalize(x) });
+};
+
+// Whitelist and clamp everything the AI returns.
+export function normalize(x) {
+  return {
     type: TYPES.includes(x.type) ? x.type : "unknown",
     period: PERIODS.includes(x.period) ? x.period : null,
     focus: ["profit", "loss"].includes(x.focus) ? x.focus : null,
@@ -110,8 +113,8 @@ export default async (req) => {
     return_charge: clampNum(x.return_charge),
     expense_amount: clampNum(x.expense_amount),
     expense_label: cleanStr(x.expense_label, 40) || null,
-  });
-};
+  };
+}
 
 export const config = {
   path: "/api/understand",

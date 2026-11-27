@@ -1,6 +1,7 @@
 // POST /api/stt  — audio (max ~28 s) -> Tamil / Tanglish text.
 // Engine: Google Gemini (default when GEMINI_API_KEY is set). AI_PROVIDER=sarvam uses Sarvam Saaras instead.
-import { guard, sarvam, gemini, useGemini, envStr, fail, ok } from "../lib/guard.mjs";
+import { guard, sarvam, gemini, useGemini, envStr, fail, ok, cleanStr } from "../lib/guard.mjs";
+import { SYSTEM as UNDERSTAND, normalize } from "./understand.mjs";
 
 const GEMINI_PROMPT = [
   "Transcribe this audio exactly as spoken. The speaker is a small seller in Tamil Nadu talking about sales, costs and profit.",
@@ -9,6 +10,38 @@ const GEMINI_PROMPT = [
   "Write every amount and quantity as digits (for example 150, 2, 10000). Keep product names as spoken.",
   "Output only the transcript text, nothing else. If there is no speech, output nothing.",
 ].join(" ");
+
+// One call: write down the words AND pull out the bookkeeping fields (saves a whole round trip).
+const BOTH = `${UNDERSTAND}
+
+You are given AUDIO instead of a sentence. First write down exactly what was said, then read it.
+${"Transcript rules: " + [
+  "Tamil words in Tamil script, English words in English letters, exactly as said; do not translate.",
+  "Every amount and quantity as digits.",
+  "If there is no clear speech (only noise, a cough, a few unclear sounds), transcript is \"\".",
+].join(" ")}
+Return ONLY one JSON object: {"transcript": "...", ...all the keys above...}.`;
+
+async function geminiHearAndRead(bytes, mime, known) {
+  const models = [...new Set([envStr("GEMINI_MODEL", "gemini-3.8-flash"), "gemini-3.5-flash"])];
+  const body = {
+    systemInstruction: { parts: [{ text: BOTH }] },
+    contents: [{ role: "user", parts: [{ text: `Known products: ${known.join(", ") || "none"}` }, { inline_data: { mime_type: mime, data: Buffer.from(bytes).toString("base64") } }] }],
+    generationConfig: { temperature: 0, maxOutputTokens: 1200, responseMimeType: "application/json" },
+  };
+  for (const model of models) {
+    const r = await gemini(model, body, 20000);
+    const parts = r.data?.candidates?.[0]?.content?.parts;
+    if (r.status === 200 && Array.isArray(parts)) {
+      try {
+        const x = JSON.parse(parts.filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("").replace(/^```(json)?|```$/g, "").trim());
+        return { text: cleanStr(String(x.transcript || ""), 1500), ai: { by: model, ...normalize(x) }, model };
+      } catch { /* fall through to the next model */ }
+    }
+    if (r.status === 504) break;
+  }
+  return null;
+}
 
 async function geminiTranscribe(bytes, mime) {
   const models = [...new Set([envStr("GEMINI_MODEL", "gemini-3.8-flash"), "gemini-3.5-flash"])];
@@ -28,7 +61,7 @@ async function geminiTranscribe(bytes, mime) {
   return null;
 }
 
-const MAX_BYTES = 1_500_000; // about 30 seconds of compressed audio
+const MAX_BYTES = 1_500_000; // far more than 60 seconds of compressed speech
 const KEYTERMS = ["diary", "sticker book", "journal", "bookmark", "courier", "packing", "Meesho", "return", "profit", "cost"];
 
 export default async (req) => {
@@ -38,10 +71,11 @@ export default async (req) => {
   const len = Number(req.headers.get("content-length") || 0);
   if (len > MAX_BYTES + 10_000) return fail(413, "Recording too long. Keep it under 30 seconds.");
 
-  let file;
+  let file, known = [];
   try {
     const form = await req.formData();
     file = form.get("file");
+    try { known = JSON.parse(String(form.get("products") || "[]")).slice(0, 30).map((n) => cleanStr(n, 40)).filter(Boolean); } catch {}
   } catch {
     return fail(400, "Bad request");
   }
@@ -56,7 +90,13 @@ export default async (req) => {
   const audio = new Blob([bytes], { type: isMp4 ? "audio/mp4" : "audio/webm" });
 
   if (useGemini()) {
-    const g = await geminiTranscribe(bytes, isMp4 ? "audio/m4a" : "audio/webm");
+    const mimeG = isMp4 ? "audio/m4a" : "audio/webm";
+    const h = await geminiHearAndRead(bytes, mimeG, known);
+    if (h) {
+      if (!h.text.trim()) return fail(422, "I could not hear any words. Please speak a little louder.");
+      return ok({ text: h.text.replace(/[<>]/g, ""), by: h.model, ai: h.ai });
+    }
+    const g = await geminiTranscribe(bytes, mimeG);
     if (!g) return fail(502, "Could not hear clearly. Please try again.");
     if (!g.text) return fail(422, "I could not hear any words. Please speak a little louder.");
     return ok({ text: g.text.replace(/[<>]/g, "").slice(0, 600), by: g.model });

@@ -22,10 +22,12 @@ const FILL=['பார்த்தேன்னா','பார்த்தீங�
 // Which language to reply in: Tamil (Tamil script or Tanglish words) or plain English
 const TANGLISH=/\b(vithen|vitten|vithom|pannen|pannom|panninen|vaangi|vaangin|vaangina|vangina|vangitu|vaangitu|ponanga|vandhu|vanthu|naan|enna|evlo|evvalavu|evlavu|innaiku|inniki|innaikku|nethu|rendu|moonu|naalu|anju|pathu|ovvonnum|ovvoru|rendum|serthu|ku|kku|la|um|aachu|achu|irukku|sari|illa|venum|kuduthen|koduthen|vikkura|vilai|selavu|laabam|labam|nashtam|kanakku|vaaram|maasam|masam|ponen|vandhuchu|ellam|indha|antha|andha)\b/i;
 const EN_WORDS=/\b(sold|sell|sale|bought|buy|cost|price|each|profit|loss|today|week|month|how much|which|returned|return|courier|packing|total|for|and|the|i|we|items?|pieces?)\b/i;
-function detectLang(text){if(globalThis.KLANG)return globalThis.KLANG;const t=String(text||'');
+// Reply in the language the seller spoke: any Tamil (script or Tanglish) -> Tamil, plain English -> English.
+// When it's unclear (just a number, a tap), use the language chosen at the top.
+function detectLang(text){const t=String(text||''),dflt=globalThis.KLANG||'ta';
   if(/[\u0B80-\u0BFF]/.test(t))return 'ta';
   if(TANGLISH.test(t))return 'ta';
-  return EN_WORDS.test(t)?'en':'ta'}
+  return EN_WORDS.test(t)?'en':dflt}
 const GENERIC=/^(things|thing|items|item|stuff|saaman|samaan|பொருட்கள்|பொருள்|பொருளு|சாமான்|ஐட்டம்|ஐட்டம்ஸ்)$/;
 const has=(tok,list)=>list.some(k=>k.length<=3?tok===k:tok.startsWith(k));
 function tokenize(text){
@@ -258,10 +260,10 @@ globalThis.setKLang=setLang;setLang(UI_LANG);
 /* ---------- recording ---------- */
 let rec=null,chunks=[],stream=null,tick=null,startAt=0,busy=false;
 function setRec(on){$('#app').classList.toggle('is-rec',on);$('#mic').setAttribute('aria-label',on?'Listening. Tap to finish now':'Tap to start speaking');
-  $('#lab').innerHTML=on?'<b>கேட்டுக்கிட்டு இருக்கேன்…</b><span>Listening… just stop talking, I\'ll answer</span>':'<b>தட்டி பேசுங்கள்</b><span>Speak a sale · or ask “இன்னைக்கு லாபம் எவ்வளவு?”</span>'}
+  $('#lab').innerHTML=on?'<b>முடிஞ்சதும் திரும்ப தட்டுங்க</b><span>Listening… tap again when you finish</span>':'<b>தட்டி பேசுங்கள்</b><span>Speak a sale · or ask “இன்னைக்கு லாபம் எவ்வளவு?”</span>'}
 // Sarvam's quick speech-to-text takes at most 30 s per file, so a long recording is
 // cut into pieces of SEG_SEC seconds (each a complete audio file) and the texts are joined.
-const SEG_SEC=28;let segs=[],mime='',stopping=false;
+let SEG_SEC=28;let segs=[],mime='',stopping=false;
 function newRecorder(){
   const r=new MediaRecorder(stream,mime?{mimeType:mime,audioBitsPerSecond:32000}:{});const parts=[];
   r.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
@@ -295,15 +297,14 @@ function stopVad(){if(!vad)return;clearInterval(vad.iv);try{vad.ctx.close()}catc
 function cancelRec(){stopVad();segs=[];stopping=true;handsFree=false;canceled=true;if(rec&&rec.state==='recording')rec.stop()}
 let canceled=false;
 const saveable=d=>d&&!d.amb&&!(d.type==='need_price'||(d.type==='sale'&&!d.costKnown));
-function listenAgain(){if(!handsFree||busy||(rec&&rec.state==='recording'))return;
-  if(saveable(current)){commit();return}                 // finished entry: save it by itself, then keep listening
-  setTimeout(()=>{if(handsFree&&!busy&&!(rec&&rec.state==='recording'))startRec()},900)}
+// After Kanakku finishes speaking: a finished entry is saved by itself. The mic only starts when you tap it.
+function listenAgain(){if(busy||(rec&&rec.state==='recording'))return;if(saveable(current))commit()}
 async function startRec(){
   if(!navigator.mediaDevices||!window.MediaRecorder){status('This browser cannot record. Please use Chrome, or type below.',true);return}
   try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}})}
   catch(e){status('மைக் அனுமதி தேவை · Please allow the microphone.',true);return}
   mime=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
-  segs=[];stopping=false;canceled=false;rec=newRecorder();rec.start();startVad();startAt=Date.now();let segAt=startAt;setRec(true);status('');
+  segs=[];stopping=false;canceled=false;rec=newRecorder();rec.start();startAt=Date.now();let segAt=startAt;setRec(true);status('');
   tick=setInterval(()=>{const now=Date.now(),s=Math.floor((now-startAt)/1000);$('#timer').textContent=`0:${String(s).padStart(2,'0')}`;
     if(s>=MAX_SEC){stopRec();return}
     if(now-segAt>=SEG_SEC*1000&&rec&&rec.state==='recording'){segAt=now;rec.stop()}},250);
@@ -315,15 +316,20 @@ async function handleAudio(blobs){
   blobs=Array.isArray(blobs)?blobs:[blobs];
   busy=true;$('#mic').disabled=true;status('கேட்டதை எழுதுறேன்… · Writing what you said…',false,'work');
   const t0=performance.now();const texts=[];
-  try{for(const blob of blobs){const fd=new FormData();fd.append('file',blob,blob.type.includes('mp4')?'a.m4a':'a.webm');
-      try{const d=await post('/api/stt',fd,true);if(d&&d.text){texts.push(d.text);if(d.by)dbg.stt_by=d.by}}catch(e){if(!texts.length&&blob===blobs[blobs.length-1])throw e;dbg.stt_piece_error=e.message}}
+  let pre=null;
+  try{for(const blob of blobs){const fd=new FormData();fd.append('file',blob,blob.type.includes('mp4')?'a.m4a':'a.webm');fd.append('products',JSON.stringify(S.products.map(p=>p.name).slice(0,30)));
+      try{const d=await post('/api/stt',fd,true);if(d&&d.text){texts.push(d.text);if(d.by)dbg.stt_by=d.by;if(d.ai)pre=d.ai}}catch(e){if(!texts.length&&blob===blobs[blobs.length-1])throw e;dbg.stt_piece_error=e.message}}
     dbg.stt_ms=Math.round(performance.now()-t0);dbg.stt_pieces=blobs.length;dbg.transcript=texts.join(' ');
     if(!texts.length)throw new Error('Could not hear clearly');
-    await handleText(texts.join(' '))}
+    const said=texts.join(' ');
+    // a stray noise turned into one or two unclear words: ignore it instead of answering
+    if(blobs.length===1&&pre&&pre.type==='unknown'&&said.trim().split(/\s+/).length<=2&&!YES.test(said.trim())&&!NO.test(said.trim())&&!/\d/.test(said)){
+      dbg.ignored=said;showDbg();status('சரியா கேட்கல, திரும்ப சொல்லுங்க · Didn\'t catch that, please say it again',true);return}
+    await handleText(said,blobs.length===1?pre:null)}
   catch(e){status(`${e.message} · கொஞ்சம் திரும்ப சொல்லுங்க`,true);dbg.stt_error=e.message;dbg.stt_detail=e.data||null;dbg.stt_http=e.status||null;showDbg()}
   finally{busy=false;$('#mic').disabled=false}
 }
-async function handleText(text){
+async function handleText(text,pre=null){
   text=str(text,1500);if(!text){status('கொஞ்சம் திரும்ப சொல்லுங்க · Please say it again',true);return}
   lastQ=text;
   if(current&&current.type!=='need_price'&&!(current.type==='sale'&&!current.costKnown)&&YES.test(text.trim())){commit();return}
@@ -339,7 +345,7 @@ async function handleText(text){
   {const per=askPeriod(text);if(per){const f=askFocus(text);status('');dbg.engine='summary (on device)';dbg.ai={type:'summary',period:per,focus:f};showDbg();showSummary(per,f,detectLang(text));return}}
   status('கணக்கு போடுறேன்… · Calculating…',false,'work');
   const t0=performance.now();let x=null;
-  try{x=await post('/api/understand',{text,products:S.products.map(p=>({name:p.name}))});dbg.ai_ms=Math.round(performance.now()-t0);dbg.ai=x;dbg.engine='AI '+((x&&x.by)||'')}
+  try{x=pre||await post('/api/understand',{text,products:S.products.map(p=>({name:p.name}))});dbg.ai_ms=pre?0:Math.round(performance.now()-t0);dbg.ai=x;dbg.engine='AI '+((x&&x.by)||'')+(pre?' (with hearing)':'')}
   catch(e){dbg.ai_error=e.message;x=fromLocal(text);dbg.engine='local backup parser';dbg.ai=x}
   showDbg();
   if(x&&x.type==='summary'){status('');showSummary(['today','yesterday','week','month'].includes(x.period)?x.period:'today',['profit','loss'].includes(x.focus)?x.focus:askFocus(text),detectLang(text));return}
@@ -397,7 +403,7 @@ function summaryReply(m,focus,lang){if(lang==='en')return summaryReplyEn(m,focus
   return t.replace(/\s+/g,' ').trim()}
 let sumFocus=null,sumLang='ta';
 function showSummary(per,focus=null,lang=sumLang){
-  sumFocus=focus;sumLang=globalThis.KLANG||lang||'ta';current=null;$('#fixBox').hidden=true;
+  sumFocus=focus;sumLang=lang||globalThis.KLANG||'ta';current=null;$('#fixBox').hidden=true;
   const m=summarize(per);const pt=PERIODS[per][0],pe=PERIODS[per][1];
   const tabs=['today','week','month'].map(k=>`<button class="seg${k===per?' on':''}" data-per="${k}" aria-pressed="${k===per}">${PERIODS[k][0]}<small>${PERIODS[k][1]}</small></button>`).join('');
   let body;
@@ -589,7 +595,7 @@ async function speak(text,lang='ta'){
   catch(e){dbg.tts_error=e.message;showDbg();
     try{const v=speechSynthesis.getVoices().find(v=>(lang==='en'?/^en/i:/^ta/i).test(v.lang));if(v){const u=new SpeechSynthesisUtterance(text);u.voice=v;u.lang=v.lang;u.onend=listenAgain;speechSynthesis.speak(u)}else listenAgain()}catch(e2){}}
 }
-const RATE=0.9;   // Gemini's voice is quick; 0.9 = a little slower (pitch kept)
+const RATE=1.1;   // voice speed: 1 = normal, 1.1 = a little quicker (user choice; pitch kept)
 async function play(){if(!lastAudio)return;try{const a=new Audio(lastAudio);a.playbackRate=RATE;a.preservesPitch=true;a.onended=listenAgain;await a.play()}catch(e){status('Tap 🔁 Hear again to play the voice.')}}
 function showFix(text){$('#fixBox').hidden=false;$('#fixText').value=text||'';$('#fixText').focus()}
 function commit(){
@@ -609,7 +615,7 @@ function commit(){
     <div class="two"><button class="btn" id="undoBtn">↩ தப்பு · Undo</button><button class="btn pri" id="nextBtn">🎙️ அடுத்தது · Next</button></div>
     <p class="note" style="margin:0">தப்பா இருந்தா “தப்பு” சொல்லுங்க · Wrong? Just say “wrong”.</p></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'center'})});
-  if(handsFree){const en=d.lang==='en';lastReply=null;speak(en?'Saved. Tell me the next one.':'சேவ் பண்ணிட்டேன். அடுத்தது சொல்லுங்க.',en?'en':'ta')}
+  if(!voiceOff){const en=d.lang==='en';lastReply=null;speak(en?'Saved. Tell me the next one.':'சேவ் பண்ணிட்டேன். அடுத்தது சொல்லுங்க.',en?'en':'ta')}
 }
 
 /* ---------- start fresh: delete every sale and every remembered product ---------- */
@@ -626,7 +632,7 @@ function startFresh(b){
   status('எல்லாம் அழிக்கப்பட்டது. புதுசா தொடங்கலாம் · Everything cleared. Start fresh.',false,'ok');window.scrollTo({top:0,behavior:'smooth'})}
 
 /* ---------- events ---------- */
-$('#mic').addEventListener('click',()=>{if(busy)return;if(voiceOff){status('🔑 Voice key not set (GEMINI_API_KEY). Please type your sale below.',true);$('#typeIn').focus();return}if(rec&&rec.state==='recording')stopRec();else{handsFree=true;startRec()}});
+$('#mic').addEventListener('click',()=>{if(busy)return;if(voiceOff){status('🔑 Voice key not set (GEMINI_API_KEY). Please type your sale below.',true);$('#typeIn').focus();return}if(rec&&rec.state==='recording')stopRec();else startRec()});
 $('#typeForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#typeIn').value;if(v.trim()){$('#typeIn').value='';handleText(v)}});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.id==='okBtn')commit();
@@ -643,11 +649,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.dataset.lang)globalThis.setKLang(b.dataset.lang);
   else if(b.id==='undoBtn')undoLast(globalThis.KLANG||'ta');
   else if(b.id==='closeBtn'){handsFree=false;$('#result').innerHTML='';$('#saidBox').hidden=true;window.scrollTo({top:0,behavior:'smooth'})}
-  else if(b.id==='today'){$('#saidBox').hidden=true;lastQ='';showSummary('today')}
-  else if(b.id==='nextBtn'){handsFree=true;$('#result').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});startRec()}});
+  else if(b.id==='today'){$('#saidBox').hidden=true;lastQ='';showSummary('today',null,globalThis.KLANG||'ta')}
+  else if(b.id==='nextBtn'){$('#result').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});startRec()}});
 
 /* ---------- is voice switched on? (no key = typing still works) ---------- */
 (async()=>{try{const r=await fetch('/api/status',{credentials:'same-origin'});const d=await r.json();
+  if(d&&d.engine==='gemini')SEG_SEC=MAX_SEC+5;   // Gemini takes the whole recording in one piece
   if(d&&d.voice===false){voiceOff=true;const tb=$('#tryBox');if(tb)tb.hidden=false;status('🔑 Voice key not set (GEMINI_API_KEY) · குரல் இப்போ இல்லை. கீழே type பண்ணுங்க — typing works.',true);
     const l=$('#lab');if(l)l.innerHTML='<b>குரல் இப்போ இல்லை</b><span>Voice is off · type your sale below</span>'}}catch(e){}})();
 }
