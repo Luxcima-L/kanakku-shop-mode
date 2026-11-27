@@ -234,7 +234,7 @@ async function post(path,body,isForm){
 
 /* ---------- UI helpers ---------- */
 let voiceOff=false;
-const status=(m,err,kind)=>{const s=$('#status');s.textContent=m||'';s.classList.toggle('err',!!err);s.classList.toggle('work',kind==='work');s.classList.toggle('ok',kind==='ok')};
+const status=(m,err,kind)=>{const s=$('#status');s.textContent=m||'';s.classList.toggle('err',!!err);s.classList.toggle('keywarn',kind==='key');s.classList.toggle('work',kind==='work');s.classList.toggle('ok',kind==='ok')};
 const dbg={};const showDbg=()=>{$('#debug').textContent=JSON.stringify(dbg,null,2)};
 function renderToday(){const t0=new Date();t0.setHours(0,0,0,0);const v=S.entries.filter(e=>e.ts>=t0.getTime()).reduce((a,e)=>a+e.net,0);
   const t=$('#today');if(!S.entries.length){t.hidden=true;return}t.hidden=false;
@@ -670,7 +670,7 @@ function startFresh(b){
 // Tap: starts; tap again to finish (it also stops by itself after a long silence).
 // Press and hold: talk as long as you hold, it sends when you let go (like a WhatsApp voice note). Never cuts you off.
 {let downAt=0,holdT=null,wasRec=false;const mic=$('#mic');
-  const blocked=()=>{if(busy)return true;if(voiceOff){status('குரலுக்கு Gemini key தேவை. உதாரணங்களைத் தட்டிப் பாருங்கள் · Voice needs a Gemini key. Tap an example to try.');$('#typeIn').focus();return true}return false};
+  const blocked=()=>{if(busy)return true;if(voiceOff){status('குரல் இயங்க Gemini API key தேவை (GEMINI_API_KEY). இப்போது கீழே உள்ள உதாரணங்களைத் தட்டிப் பாருங்கள். · Voice needs a Gemini API key (GEMINI_API_KEY). For now, tap an example below.',true,'key');$('#typeIn').focus();return true}return false};
   mic.addEventListener('pointerdown',e=>{if(blocked())return;e.preventDefault();downAt=Date.now();wasRec=!!(rec&&rec.state==='recording');
     if(wasRec){stopRec();return}
     holdMode=false;startRec();holdT=setTimeout(()=>{holdMode=true;setRecHint()},450)});
@@ -712,5 +712,5 @@ $('#logoutBtn').addEventListener('click',async()=>{try{await post('/api/logout',
   if(d&&d.login){if(d.user)showUser(d.user);else showLogin()}
   if(d&&d.engine==='gemini')SEG_SEC=MAX_SEC+5;   // Gemini takes the whole recording in one piece
   if(d&&d.voice===false){voiceOff=true;$('#app').classList.add('demo');const tb=$('#tryBox');if(tb)tb.hidden=false;
-    const l=$('#lab');if(l)l.innerHTML='<b data-l="ta">உதாரணத்தைத் தட்டிப் பாருங்கள்</b><b data-l="en">Tap an example to try</b><span data-l="ta">குரல் வசதிக்கு Gemini key தேவை</span><span data-l="en">Voice turns on with a Gemini key</span>'}}catch(e){}})();
+    const l=$('#lab');if(l)l.innerHTML='<b data-l="ta">உதாரணத்தைத் தட்டிப் பாருங்கள்</b><b data-l="en">Tap an example to try</b><span data-l="ta">ஒரு விற்பனையையோ கேள்வியையோ தட்டுங்கள்</span><span data-l="en">Pick a sale or a question below</span>';status('குரல் இயங்க Gemini API key தேவை (GEMINI_API_KEY). இப்போது கீழே உள்ள உதாரணங்களைத் தட்டிப் பாருங்கள். · Voice needs a Gemini API key (GEMINI_API_KEY). For now, tap an example below.',true,'key')}}catch(e){}})();
 }
