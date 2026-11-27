@@ -2,7 +2,8 @@
 // that answers exactly what the seller asked. The AI only chooses the WORDS.
 // Every number is calculated in the app; any reply that contains a number the app did not
 // give is rejected, and the app falls back to its own fixed sentence.
-import { guard, sarvam, gemini, useGemini, envStr, fail, ok, cleanStr } from "../lib/guard.mjs";
+import { guard, sarvam, gemini, useGemini, envStr, fail, ok, cleanStr, underDailyCap } from "../lib/guard.mjs";
+import { geminiVoice } from "./tts.mjs";
 
 const SYSTEM = `You are Kanakku (கணக்கு), a warm, sharp profit helper for small home sellers in Tamil Nadu.
 You speak OUT LOUD, like a helpful friend who is good at accounts. The seller talks to you by voice.
@@ -143,7 +144,20 @@ export default async (req) => {
     }
     const text = clean(raw);
     const looksLikeData = /[{}\[\]]|"\s*:|:\s*"|\b(product|qty|price|facts|json)\b\s*[:"]/i.test(raw || "");
-    if (text && text.length >= 4 && !looksLikeData && numbersOk(text, allowed)) return ok({ text, ...(show ? { show } : {}), by: r.by });
+    if (text && text.length >= 4 && !looksLikeData && numbersOk(text, allowed)) {
+      // Speed: make the voice in the same request (saves a whole round trip from the phone).
+      let voice = {};
+      if (body?.voice === true && useGemini()) {
+        try {
+          if (await underDailyCap("tts", Number(envStr("DAILY_CAP_TTS", "500")) || 500)) {
+            const spoken = text.replace(/[“”"]/g, "").replace(/[—–…]/g, ", ");
+            const g = await geminiVoice(spoken, lang === "en");
+            if (g) voice = { audio: g.audio, mime: g.mime, tts_by: g.by };
+          }
+        } catch { /* the phone will ask for the voice separately */ }
+      }
+      return ok({ text, ...(show ? { show } : {}), by: r.by, ...voice });
+    }
   }
   return fail(422, "No safe reply");
 };

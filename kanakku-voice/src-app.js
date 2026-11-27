@@ -552,12 +552,13 @@ function setReply(say,lang,show){const el=$('#result .reply .rt'),el2=$('#result
   const scr=globalThis.KLANG||'ta';el.classList.remove('wait');
   if(show&&lang!==scr){el.textContent=show;if(el2)el2.textContent=say}else{el.textContent=say;if(el2)el2.textContent=''}}
 async function talk(kind,facts,lang,fallback,fallbackShow){
-  const my=++replySeq;const el=$('#result .reply .rt');lastReply=null;const screen=globalThis.KLANG||'ta';
+  const my=++replySeq;const el=$('#result .reply .rt');lastReply=null;const tR=performance.now();const screen=globalThis.KLANG||'ta';
   if(fallback)setReply(fallback,lang,fallbackShow);
   if(!voiceOff){if(el)el.classList.add('wait');
-    try{const r=await Promise.race([post('/api/reply',{kind,question:lastQ,lang,screen,facts}),new Promise((_,j)=>setTimeout(()=>j(new Error('slow')),12000))]);
+    try{const r=await Promise.race([post('/api/reply',{kind,question:lastQ,lang,screen,facts,voice:true}),new Promise((_,j)=>setTimeout(()=>j(new Error('slow')),20000))]);
       if(my!==replySeq)return;
-      if(r&&r.text){dbg.reply_by=r.by;delete dbg.reply_error;showDbg();setReply(r.text,lang,r.show);lastReply={t:sayable(r.text,lang),lang};speak(lastReply.t,lang);return}}
+      if(r&&r.text){dbg.reply_by=r.by;delete dbg.reply_error;setReply(r.text,lang,r.show);lastReply={t:sayable(r.text,lang),lang};
+        if(r.audio){dbg.tts_by=r.tts_by+' (with reply)';dbg.reply_ms=Math.round(performance.now()-tR);showDbg();stopVoice();lastAudio=`data:${r.mime||'audio/wav'};base64,${r.audio}`;play()}else{showDbg();speak(lastReply.t,lang)}return}}
     catch(e){if(my!==replySeq)return;dbg.reply_error=e.message;showDbg()}
     if(el)el.classList.remove('wait')}
   if(!fallback){const sorry=l=>l==='en'?'Sorry, I could not answer that. Try asking about today, this week or this month.':'மன்னிக்கணும், அதுக்கு பதில் சொல்ல முடியல. இன்னைக்கு, இந்த வாரம், இந்த மாசம் லாபம் பத்தி கேளுங்க.';
@@ -604,9 +605,11 @@ function showResult(d){
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
   talk('sale',entryFacts(d),d.lang||'ta',reply,replyText({...d,lang:globalThis.KLANG||'ta'}));
 }
+const VOICE_CACHE=new Map();
 async function speak(text,lang='ta'){
-  if(!text)return;stopVoice();const mySpeak=++speakSeq;lastAudio=null;const t0=performance.now();
-  try{const d=await post('/api/tts',{text,lang:lang==='en'?'en':'ta'});dbg.tts_ms=Math.round(performance.now()-t0);if(d.by)dbg.tts_by=d.by;showDbg();if(mySpeak!==speakSeq)return;lastAudio=`data:${d.mime||'audio/mpeg'};base64,${d.audio}`;await play()}
+  if(!text)return;stopVoice();const mySpeak=++speakSeq;
+  if(VOICE_CACHE.has(text)){lastAudio=VOICE_CACHE.get(text);dbg.tts_by='cache';showDbg();await play();return}lastAudio=null;const t0=performance.now();
+  try{const d=await post('/api/tts',{text,lang:lang==='en'?'en':'ta'});dbg.tts_ms=Math.round(performance.now()-t0);if(d.by)dbg.tts_by=d.by;showDbg();if(mySpeak!==speakSeq)return;lastAudio=`data:${d.mime||'audio/mpeg'};base64,${d.audio}`;if(text.length<60&&VOICE_CACHE.size<20)VOICE_CACHE.set(text,lastAudio);await play()}
   catch(e){dbg.tts_error=e.message;showDbg();
     try{const v=speechSynthesis.getVoices().find(v=>(lang==='en'?/^en/i:/^ta/i).test(v.lang));if(v){const u=new SpeechSynthesisUtterance(text);u.voice=v;u.lang=v.lang;u.onend=listenAgain;speechSynthesis.speak(u)}else listenAgain()}catch(e2){}}
 }

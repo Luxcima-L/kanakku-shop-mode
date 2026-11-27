@@ -14,7 +14,7 @@ function pcmToWav(pcm, rate = 24000) {
   return Buffer.concat([h, pcm]);
 }
 
-async function geminiVoice(text, en) {
+export async function geminiVoice(text, en) {
   const models = [...new Set([envStr("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts"), "gemini-3.8-flash-tts"])];
   for (const model of models) {
     const r = await gemini(model, {

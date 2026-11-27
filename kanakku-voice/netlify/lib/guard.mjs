@@ -52,7 +52,7 @@ const onNetlify = () => Boolean(globalThis.Netlify);
 // Daily spending cap per kind of call (stt, ai, tts). Stops anyone draining the credits.
 // On Netlify the count is kept in Netlify Blobs; in Docker / local runs it is kept in memory.
 const memoryUsage = new Map();
-async function underDailyCap(kind, limit) {
+export async function underDailyCap(kind, limit) {
   const day = new Date().toISOString().slice(0, 10);
   const key = `${day}-${kind}`;
   if (!onNetlify()) {
@@ -118,15 +118,23 @@ export async function sarvam(path, init) {
 }
 
 // Calls Google Gemini generateContent with a time limit. The key goes in a header, never the URL.
-// Asks for light thinking (faster replies); if the model refuses that setting, retries without it.
+// Speed: asks for the least thinking the model accepts ("minimal", else "low", else its default),
+// remembers which setting worked, and skips a model for 10 minutes after it says "limit reached".
+const thinkOk = new Map();      // model -> "minimal" | "low" | "none"
+const resting = new Map();      // model -> time it may be tried again
 export async function gemini(model, body, ms = 15000) {
   if (!/^[a-z0-9.\-]{3,60}$/.test(model)) return { status: 400, data: null };
-  if (!/tts/.test(model) && !body.generationConfig?.thinkingConfig) {
-    const fast = { ...body, generationConfig: { ...(body.generationConfig || {}), thinkingConfig: { thinkingLevel: "low" } } };
-    const r = await geminiCall(model, fast, ms);
-    if (r.status !== 400) return r;
+  if ((resting.get(model) || 0) > Date.now()) return { status: 429, data: null };
+  const levels = /tts/.test(model) || body.generationConfig?.thinkingConfig ? ["none"]
+    : thinkOk.has(model) ? [thinkOk.get(model)] : ["minimal", "low", "none"];
+  let r = { status: 400, data: null };
+  for (const lv of levels) {
+    const b = lv === "none" ? body : { ...body, generationConfig: { ...(body.generationConfig || {}), thinkingConfig: { thinkingLevel: lv } } };
+    r = await geminiCall(model, b, ms);
+    if (r.status !== 400) { if (r.status === 200) thinkOk.set(model, lv); break; }
   }
-  return geminiCall(model, body, ms);
+  if (r.status === 429 || r.status === 404 || r.status === 403) resting.set(model, Date.now() + 10 * 60 * 1000);
+  return r;
 }
 async function geminiCall(model, body, ms) {
   const ctrl = new AbortController();
