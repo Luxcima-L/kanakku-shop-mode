@@ -260,7 +260,7 @@ globalThis.setKLang=setLang;setLang(UI_LANG);
 /* ---------- recording ---------- */
 let rec=null,chunks=[],stream=null,tick=null,startAt=0,busy=false;
 function setRec(on){$('#app').classList.toggle('is-rec',on);$('#mic').setAttribute('aria-label',on?'Listening. Tap to finish now':'Tap to start speaking');
-  $('#lab').innerHTML=on?'<b data-l="ta">பேசுங்க… முடிஞ்சதும் திரும்ப தட்டுங்க</b><b data-l="en">Listening… tap again when you finish</b>':'<b data-l="ta">தட்டி பேசுங்க</b><b data-l="en">Tap and speak</b><span data-l="ta">ஒரு விற்பனை சொல்லுங்க, இல்ல “இன்னைக்கு லாபம் எவ்வளவு?”னு கேளுங்க</span><span data-l="en">Say a sale, or ask “How much profit today?”</span>'}
+  $('#lab').innerHTML=on?'<b data-l="ta">பேசுங்க… முடிஞ்சதும் திரும்ப தட்டுங்க</b><b data-l="en">Listening… tap again when you finish</b>':'<b data-l="ta">தட்டி பேசுங்க</b><b data-l="en">Tap and speak</b><span data-l="ta">என்ன வித்தீங்கன்னு சொல்லுங்க, இல்ல “இன்னைக்கு லாபம் எவ்வளவு?”னு கேளுங்க</span><span data-l="en">Say a sale, or ask “How much profit today?”</span>'}
 // Sarvam's quick speech-to-text takes at most 30 s per file, so a long recording is
 // cut into pieces of SEG_SEC seconds (each a complete audio file) and the texts are joined.
 let SEG_SEC=28;let segs=[],mime='',stopping=false;
