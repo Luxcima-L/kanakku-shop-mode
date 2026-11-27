@@ -287,7 +287,7 @@ async function handleText(text){
   showDbg();
   if(x&&x.type==='summary'){status('');showSummary(['today','yesterday','week','month'].includes(x.period)?x.period:'today',['profit','loss'].includes(x.focus)?x.focus:askFocus(text),detectLang(text));return}
   let d=toDraft(x,text);if(d)d.lang=detectLang(text);
-  if(!d&&/^AI /.test(dbg.engine||'')){const y=fromLocal(text);const d2=toDraft(y,text);if(d2){d=d2;d.lang=detectLang(text);dbg.engine=dbg.engine+' → local backup parser';dbg.local=y;showDbg()}}
+  if(!d&&/^AI /.test(dbg.engine||'')){const y=fromLocal(text);const d2=(x&&x.type!=='unknown')||(y&&(y.price_each||y.total||y.expense_amount))?toDraft(y,text):null;if(d2){d=d2;d.lang=detectLang(text);dbg.engine=dbg.engine+' → local backup parser';dbg.local=y;showDbg()}}
   if(!d&&!voiceOff&&x&&x.type==='unknown'&&!/backup/.test(dbg.engine)){status('');showAsk(text);return}
   if(!d){status('புரியவில்லை · I could not find a sale in that. Please say it again, or fix the text.',true);showFix(text);$('#result').innerHTML='';return}
   status('');showResult(d);

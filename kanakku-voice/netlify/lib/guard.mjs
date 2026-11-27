@@ -118,8 +118,17 @@ export async function sarvam(path, init) {
 }
 
 // Calls Google Gemini generateContent with a time limit. The key goes in a header, never the URL.
+// Asks for light thinking (faster replies); if the model refuses that setting, retries without it.
 export async function gemini(model, body, ms = 15000) {
   if (!/^[a-z0-9.\-]{3,60}$/.test(model)) return { status: 400, data: null };
+  if (!/tts/.test(model) && !body.generationConfig?.thinkingConfig) {
+    const fast = { ...body, generationConfig: { ...(body.generationConfig || {}), thinkingConfig: { thinkingLevel: "low" } } };
+    const r = await geminiCall(model, fast, ms);
+    if (r.status !== 400) return r;
+  }
+  return geminiCall(model, body, ms);
+}
+async function geminiCall(model, body, ms) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
   try {

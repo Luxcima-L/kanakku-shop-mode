@@ -21,7 +21,7 @@ How to reply:
 - kind "ask": a free question about their business. Answer only from FACTS (today, week, month). If FACTS cannot answer it, say so kindly and tell them what you can tell them.
 - If there are no sales saved, kindly ask them to tell you a sale.
 - Never give investment, loan or tax advice. Never mention JSON, FACTS, AI or the app.
-Return ONLY the reply sentence(s).`;
+Return ONLY the reply sentence(s) as plain spoken text. Never output JSON, quotes, keys, brackets or code.`;
 
 const KINDS = ["sale", "summary", "ask"];
 
@@ -78,12 +78,13 @@ async function askGemini(user) {
   const body = {
     systemInstruction: { parts: [{ text: SYSTEM }] },
     contents: [{ role: "user", parts: [{ text: user }] }],
-    generationConfig: { temperature: 0.7, maxOutputTokens: 300 },
+    generationConfig: { temperature: 0.7, maxOutputTokens: 1024 },
   };
   for (const model of models) {
     const r = await gemini(model, body, 9000);
     const parts = r.data?.candidates?.[0]?.content?.parts;
-    if (r.status === 200 && Array.isArray(parts)) {
+    const finish = r.data?.candidates?.[0]?.finishReason;
+    if (r.status === 200 && Array.isArray(parts) && finish !== "MAX_TOKENS") {
       return { text: parts.filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join(""), by: model };
     }
     if (r.status === 504) break;
@@ -129,7 +130,8 @@ export default async (req) => {
   for (const run of engines) {
     const r = await run(user);
     const text = clean(r?.text);
-    if (text && text.length >= 4 && numbersOk(text, allowed)) return ok({ text, by: r.by });
+    const looksLikeData = /[{}\[\]]|"\s*:|:\s*"|\b(product|qty|price|facts|json)\b\s*[:"]/i.test(r?.text || "");
+    if (text && text.length >= 4 && !looksLikeData && numbersOk(text, allowed)) return ok({ text, by: r.by });
   }
   return fail(422, "No safe reply");
 };
