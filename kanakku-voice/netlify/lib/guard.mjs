@@ -1,5 +1,6 @@
 // Shared security checks for every Kanakku server function.
-// The Sarvam key lives only in the SARVAM_API_KEY environment variable on Netlify.
+// The Sarvam key lives only in the SARVAM_API_KEY environment variable
+// (Netlify site settings, or the .env file used by docker compose). Never in code.
 import { getStore } from "@netlify/blobs";
 
 const json = (status, body) =>
@@ -36,22 +37,37 @@ function sameOrigin(req) {
   }
 }
 
+const onNetlify = () => Boolean(globalThis.Netlify);
+
 // Daily spending cap per kind of call (stt, ai, tts). Stops anyone draining the credits.
+// On Netlify the count is kept in Netlify Blobs; in Docker / local runs it is kept in memory.
+const memoryUsage = new Map();
 async function underDailyCap(kind, limit) {
-  const store = getStore({ name: "kanakku-usage", consistency: "strong" });
   const day = new Date().toISOString().slice(0, 10);
   const key = `${day}-${kind}`;
+  if (!onNetlify()) {
+    for (const k of memoryUsage.keys()) if (!k.startsWith(day)) memoryUsage.delete(k);
+    const used = memoryUsage.get(key) || 0;
+    if (used >= limit) return false;
+    memoryUsage.set(key, used + 1);
+    return true;
+  }
+  const store = getStore({ name: "kanakku-usage", consistency: "strong" });
   const used = (await store.get(key, { type: "json" })) || 0;
   if (used >= limit) return false;
   await store.setJSON(key, used + 1);
   return true;
 }
 
+// True when a Sarvam key is configured. Used by /api/status so the page can show
+// a friendly "key not set" message instead of failing.
+export const voiceReady = () => Boolean(apiKey());
+
 // Runs every check. Returns a Response if the request must be refused, otherwise null.
 export async function guard(req, kind, defaultCap) {
   if (req.method !== "POST") return fail(405, "Method not allowed");
   if (!sameOrigin(req)) return fail(403, "Forbidden");
-  if (!apiKey()) return fail(503, "Voice service is not set up yet");
+  if (!apiKey()) return fail(503, "Voice key not set (SARVAM_API_KEY). Typing still works.");
   const cap = envNum(`DAILY_CAP_${kind.toUpperCase()}`, defaultCap);
   try {
     if (!(await underDailyCap(kind, cap))) return fail(429, "Daily limit reached. Please try again tomorrow.");

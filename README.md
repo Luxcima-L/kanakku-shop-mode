@@ -1,0 +1,94 @@
+# Kanakku (கணக்கு): speak a sale, hear your real profit
+
+**Build for Bharat · Theme: Livelihoods and small business**
+
+Small online and home sellers in Tamil Nadu sell every day on Meesho, Instagram and WhatsApp, but most never find out their *real* profit after buying cost, courier, packing and returns. Keeping a notebook or an Excel sheet is slow, needs accounting knowledge, and usually gets dropped.
+
+With Kanakku, the seller just **speaks** in Tamil, Tanglish or English:
+
+> "மூணு diary 150 ரூபாய்க்கு வித்தேன், courier 60"
+
+Kanakku understands the sentence, works out the real profit, and **replies in a natural Tamil voice**. If it doesn't know the buying cost yet, it asks once ("ஒரு Diary வாங்கின விலை எவ்வளவு?") and remembers it for next time.
+
+© 2026 Luxcima L. All rights reserved.
+
+---
+
+## Run it with one command
+
+You need [Docker](https://docs.docker.com/get-docker/).
+
+```bash
+git clone https://github.com/Luxcima-L/kanakku-voice.git
+cd kanakku-voice
+docker compose up --build
+```
+
+Open **http://localhost:8080**
+
+### No key needed to start
+The app starts and shows its main screen **without any secret keys**. Without a key:
+- the page shows **"🔑 Voice key not set (SARVAM_API_KEY)"**
+- **typing still works**: type a sale (e.g. `3 diary 150 rupees ku vithen, courier 60`) and the on-device parser works out the profit
+
+### Turn on voice (optional)
+1. Get a free key at <https://dashboard.sarvam.ai>
+2. `cp kanakku-voice/.env.example .env`, then put your key after `SARVAM_API_KEY=`
+3. `docker compose up --build` again
+
+### Without Docker
+```bash
+cd kanakku-voice && npm install
+SARVAM_API_KEY=your_key npm start      # key is optional
+```
+
+---
+
+## How it works
+
+```
+🎙️ voice ──► /api/stt ─────► /api/understand ──► profit maths ──► /api/tts ──► 🔊 Tamil voice
+            (Sarvam Saaras)   (Sarvam AI: pulls      (done in the      (Sarvam Bulbul)
+             Tamil+English     out product, qty,      app, never by
+             mixed speech)     price, cost, courier)  the AI)
+```
+
+1. The browser records up to 25 seconds of speech.
+2. **`/api/stt`**: Sarvam *Saaras v4* (code-mix mode) turns Tamil and English mixed speech into text.
+3. **`/api/understand`**: Sarvam AI returns only structured fields (type, product, qty, price, cost, courier, packing, return). Every field is whitelisted and range-checked. If the AI is unavailable, an **on-device parser** takes over.
+4. **The app calculates the profit itself**: revenue − cost × qty − courier − packing − commission. The AI never does the maths, so the numbers are always exact.
+5. **`/api/tts`**: Sarvam *Bulbul* speaks the answer in Tamil, with numbers said as Tamil words. If it's unavailable, the browser's own voice is used.
+6. Sales stay **only on the seller's phone** (browser storage). No account, no server database.
+
+Handles: sales, expenses (e.g. buying stock), returns (with return courier), product cost/price memory, follow-up answers ("50" after "what did it cost?"), and corrections (✎ Fix text).
+
+---
+
+## Project files
+
+| Path | What it is |
+|---|---|
+| `kanakku-voice/public/` | The website (HTML, CSS, `app.js`, self-hosted Tamil fonts, security headers) |
+| `kanakku-voice/src-app.js` | Readable source of `public/app.js` (parser, Tamil numbers, profit maths, UI) |
+| `kanakku-voice/netlify/functions/` | API handlers: `stt`, `understand`, `tts`, `status` |
+| `kanakku-voice/netlify/lib/guard.mjs` | Shared security checks (origin, method, daily caps, timeouts) |
+| `kanakku-voice/server.mjs` | Standalone Node server for Docker/local runs. Uses the same handlers |
+| `kanakku-voice/Dockerfile` + top-level `docker-compose.yml` | One-command start |
+| `.github/workflows/docker-check.yml` | CI: proves `docker compose up` works with no keys |
+
+The live version is hosted on Netlify (same code, Netlify Functions).
+
+---
+
+## Security
+
+- **No secrets in this repository.** The Sarvam key is read only from the `SARVAM_API_KEY` environment variable (`.env` is git-ignored).
+- API accepts **POST only, from this website only** (origin check). Other sites get `403`.
+- **Rate limits** per visitor and **daily caps** (STT 200, AI 400, TTS 120 per day; change with `DAILY_CAP_*`) so nobody can drain the credits.
+- Size limits: audio ≤ 1.5 MB / 25 s, text ≤ 600 chars, voice text ≤ 300 chars (Tamil/Latin only).
+- Errors from Sarvam are never passed to the browser raw.
+- Strict Content-Security-Policy, no third-party scripts, fonts or trackers, no embedding (`frame-ancestors 'none'`).
+- Docker container runs as a non-root user with a read-only filesystem.
+
+## Built with
+Sarvam AI (Saaras STT, Sarvam-105B, Bulbul TTS) · Node.js · plain HTML/CSS/JS · Netlify · Docker. The typing box also works with Wispr Flow dictation.
