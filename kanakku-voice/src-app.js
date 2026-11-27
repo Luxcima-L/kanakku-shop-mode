@@ -554,9 +554,6 @@ function setReply(say,lang,show){const el=$('#result .reply .rt'),el2=$('#result
 async function talk(kind,facts,lang,fallback,fallbackShow){
   const my=++replySeq;const el=$('#result .reply .rt');lastReply=null;const tR=performance.now();const screen=globalThis.KLANG||'ta';
   if(fallback)setReply(fallback,lang,fallbackShow);
-  // Sales: speed matters most, so speak the app's own ready sentence straight away (Gemini's voice).
-  // Questions and summaries still get a natural reply written by Gemini.
-  if(kind==='sale'&&fallback){dbg.reply_by='fixed sentence (fast)';showDbg();lastReply={t:fallback,lang};speak(fallback,lang);return}
   if(!voiceOff){if(el)el.classList.add('wait');
     try{const r=await Promise.race([post('/api/reply',{kind,question:lastQ,lang,screen,facts,voice:true}),new Promise((_,j)=>setTimeout(()=>j(new Error('slow')),20000))]);
       if(my!==replySeq)return;
