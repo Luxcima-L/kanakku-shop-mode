@@ -17,6 +17,16 @@ export function apiKey() {
   return k.trim();
 }
 
+// Optional second speech engine: Google Gemini. Its key lives only in GEMINI_API_KEY.
+export function geminiKey() {
+  const k = (globalThis.Netlify?.env?.get("GEMINI_API_KEY") ?? process.env.GEMINI_API_KEY) || "";
+  return k.trim();
+}
+export const envStr = (name, dflt) => {
+  const v = globalThis.Netlify?.env?.get(name) ?? process.env[name];
+  return typeof v === "string" && v.trim() ? v.trim() : dflt;
+};
+
 const envNum = (name, dflt) => {
   const v = Number(globalThis.Netlify?.env?.get(name) ?? process.env[name]);
   return Number.isFinite(v) && v > 0 ? v : dflt;
@@ -86,6 +96,29 @@ export async function sarvam(path, init) {
       ...init,
       signal: ctrl.signal,
       headers: { ...(init.headers || {}), "api-subscription-key": apiKey() },
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch {}
+    return { status: res.status, data };
+  } catch {
+    return { status: 504, data: null };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// Calls Google Gemini generateContent with a time limit. The key goes in a header, never the URL.
+export async function gemini(model, body, ms = 15000) {
+  if (!/^[a-z0-9.\-]{3,60}$/.test(model)) return { status: 400, data: null };
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: { "content-type": "application/json", "x-goog-api-key": geminiKey() },
+      body: JSON.stringify(body),
     });
     const text = await res.text();
     let data = null;

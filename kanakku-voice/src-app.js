@@ -261,7 +261,7 @@ async function handleAudio(blobs){
   busy=true;$('#mic').disabled=true;status('கேட்டதை எழுதுறேன்… · Writing what you said…',false,'work');
   const t0=performance.now();const texts=[];
   try{for(const blob of blobs){const fd=new FormData();fd.append('file',blob,blob.type.includes('mp4')?'a.m4a':'a.webm');
-      try{const d=await post('/api/stt',fd,true);if(d&&d.text)texts.push(d.text)}catch(e){if(!texts.length&&blob===blobs[blobs.length-1])throw e;dbg.stt_piece_error=e.message}}
+      try{const d=await post('/api/stt',fd,true);if(d&&d.text){texts.push(d.text);if(d.by)dbg.stt_by=d.by}}catch(e){if(!texts.length&&blob===blobs[blobs.length-1])throw e;dbg.stt_piece_error=e.message}}
     dbg.stt_ms=Math.round(performance.now()-t0);dbg.stt_pieces=blobs.length;dbg.transcript=texts.join(' ');
     if(!texts.length)throw new Error('Could not hear clearly');
     await handleText(texts.join(' '))}

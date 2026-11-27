@@ -10,6 +10,8 @@ services:
       - "8080:8080"
     environment:
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      STT_PROVIDER: ${STT_PROVIDER:-auto}
       DAILY_CAP_STT: ${DAILY_CAP_STT:-200}
       DAILY_CAP_AI: ${DAILY_CAP_AI:-400}
       DAILY_CAP_TTS: ${DAILY_CAP_TTS:-120}
