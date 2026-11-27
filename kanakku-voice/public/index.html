@@ -178,6 +178,9 @@ textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(
 .type{display:flex;gap:8px}
 .type input{flex:1;font:inherit;font-size:16px;min-height:48px;padding:10px 14px;border:1px solid var(--outline);border-radius:var(--r-md);background:var(--lowest);color:var(--ink)}
 .type input::placeholder{color:var(--outline)}
+.try .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.chip{font:inherit;font-size:14px;font-weight:500;text-align:left;min-height:40px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--lowest);color:var(--ink);cursor:pointer}
+.chip span{color:var(--mut);font-size:12px}
 .reset{align-self:center;min-height:44px;font-size:14px;font-weight:700;color:var(--mut);background:transparent;border:1px dashed var(--line);border-radius:999px;padding:8px 18px}
 .reset.arm{color:var(--on-bad-box);background:var(--bad-box);border:1px solid var(--bad)}
 .type .btn{background:var(--pri);border-color:var(--pri);color:var(--on-pri);flex:none}
@@ -215,6 +218,18 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
   </section>
 
   <div class="status" id="status" aria-live="polite"></div>
+
+  <section class="box try" id="tryBox" hidden aria-label="Try an example">
+    <small>தட்டி பாருங்க · Tap an example to try (no voice key needed)</small>
+    <div class="chips">
+      <button class="chip" data-try="3 diary 150 rupees ku vithen, courier 60">3 diary 150 rupees ku vithen, courier 60</button>
+      <button class="chip" data-try="50">50 <span>(answer: cost of one)</span></button>
+      <button class="chip" data-try="2 bag rendum serthu 10000 ku sale pannen">2 bag rendum serthu 10000 ku sale pannen</button>
+      <button class="chip" data-try="இன்னைக்கு லாபம் எவ்வளவு?">இன்னைக்கு லாபம் எவ்வளவு?</button>
+      <button class="chip" data-try="இந்த வாரம் எந்த product-ல நஷ்டம்?">இந்த வாரம் எந்த product-ல நஷ்டம்?</button>
+      <button class="chip" data-try="Sold 2 sarees for 1500 each, courier 80">Sold 2 sarees for 1500 each, courier 80</button>
+    </div>
+  </section>
 
   <div id="saidBox" class="box said" hidden><small>நீங்க சொன்னது · You said</small><span id="said"></span></div>
 

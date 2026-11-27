@@ -60,6 +60,10 @@ SARVAM_API_KEY=your_key npm start      # key is optional
 5. **`/api/tts`**: Sarvam *Bulbul* speaks the answer in Tamil, with numbers said as Tamil words. If it's unavailable, the browser's own voice is used.
 6. Sales stay **only on the seller's phone** (browser storage). No account, no server database.
 
+Replies in **Tamil** when you speak Tamil or Tanglish, and in **English** when you speak plain English.
+
+Without a voice key (e.g. `docker compose up`), the home screen shows **tap-to-try examples** so you can see sales, the cost question and the today/week/month summary without speaking.
+
 Handles: sales, expenses (e.g. buying stock), returns (with return courier), product cost/price memory, follow-up answers ("50" after "what did it cost?"), and corrections (✎ Fix text).
 
 ---

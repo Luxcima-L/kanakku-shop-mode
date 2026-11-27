@@ -14,14 +14,16 @@ export default async (req) => {
   // Only Tamil script, Latin letters, digits and simple punctuation are allowed.
   if (!/^[஀-௿‌‍a-zA-Z0-9\s.,?!:₹%\-']+$/.test(text)) return fail(400, "Unsupported text");
 
+  // Reply language: Tamil (default) or Indian English when the seller spoke in English.
+  const en = body?.lang === "en";
   const r = await sarvam("/text-to-speech", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       text,
-      target_language_code: "ta-IN",
+      target_language_code: en ? "en-IN" : "ta-IN",
       model: env("TTS_MODEL", "bulbul:v4-flash"),
-      speaker: env("TTS_SPEAKER", "gokul_ta_narration"),
+      speaker: en ? env("TTS_SPEAKER_EN", "simran_en_customer") : env("TTS_SPEAKER", "gokul_ta_narration"),
       pace: Math.min(2, Math.max(0.5, Number(env("TTS_PACE", "1.3")) || 1.3)),   // 1.3 = a bit faster than normal (user choice)
       output_audio_codec: "mp3",
       speech_sample_rate: 24000,
@@ -32,7 +34,7 @@ export default async (req) => {
     const r2 = await sarvam("/text-to-speech", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text, target_language_code: "ta-IN", model: "bulbul:v3", speaker: "ishita", output_audio_codec: "mp3" }),
+      body: JSON.stringify({ text, target_language_code: en ? "en-IN" : "ta-IN", model: "bulbul:v3", speaker: en ? "shubh" : "ishita", output_audio_codec: "mp3" }),
     });
     if (r2.status === 200 && typeof r2.data?.audios?.[0] === "string") { r.status = 200; audio = r2.data.audios[0]; }
   }
