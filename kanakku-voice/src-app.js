@@ -248,13 +248,13 @@ async function handleText(text){
   if(current&&current.type==='need_price'){const n=parseNums(tokenize(text));if(n.length&&!findProduct(tokenize(text),S.products)){
     const p=current;const d=toDraft({type:'sale',product:p.name,product_ta:p.ta,qty:p.qty,price_each:n[n.length-1].v},p.text+' · '+text);if(d){$('#said').textContent=d.text;status('');showResult(d);return}}}
   $('#saidBox').hidden=false;$('#said').textContent=text;$('#fixBox').hidden=true;
-  {const per=askPeriod(text);if(per){status('');dbg.engine='summary (on device)';dbg.ai={type:'summary',period:per};showDbg();showSummary(per);return}}
+  {const per=askPeriod(text);if(per){const f=askFocus(text);status('');dbg.engine='summary (on device)';dbg.ai={type:'summary',period:per,focus:f};showDbg();showSummary(per,f);return}}
   status('கணக்கு போடுறேன்… · Calculating…',false,'work');
   const t0=performance.now();let x=null;
   try{x=await post('/api/understand',{text,products:S.products.map(p=>({name:p.name}))});dbg.ai_ms=Math.round(performance.now()-t0);dbg.ai=x;dbg.engine='Sarvam AI'}
   catch(e){dbg.ai_error=e.message;x=fromLocal(text);dbg.engine='local backup parser';dbg.ai=x}
   showDbg();
-  if(x&&x.type==='summary'){status('');showSummary(['today','yesterday','week','month'].includes(x.period)?x.period:'today');return}
+  if(x&&x.type==='summary'){status('');showSummary(['today','yesterday','week','month'].includes(x.period)?x.period:'today',['profit','loss'].includes(x.focus)?x.focus:askFocus(text));return}
   const d=toDraft(x,text);
   if(!d){status('புரியவில்லை · I could not find a sale in that. Please say it again, or fix the text.',true);showFix(text);$('#result').innerHTML='';return}
   status('');showResult(d);
@@ -278,23 +278,36 @@ function summarize(per){
     g.net+=e.net;if(e.k==='sale')g.q+=e.q||0;by.set(key,g)}
   const prods=[...by.values()].sort((a,b)=>b.net-a.net);
   return {per,count:es.length,total,sales,pieces,expense,prods,losers:prods.filter(g=>g.net<0).sort((a,b)=>a.net-b.net)}}
-function summaryReply(m){const pt=PERIODS[m.per][0];
+const nm=g=>g.ta||g.name;
+const listSay=gs=>gs.slice(0,3).map(g=>`${nm(g)} ${taRs(g.net)}`).join(', ')+(gs.length>3?`. இன்னும் ${taNum(gs.length-3)} பொருள்`:'');
+function summaryReply(m,focus){const pt=PERIODS[m.per][0];
   if(!m.count)return `${pt} இன்னும் எதுவும் சேமிக்கல. ஒரு விற்பனை சொல்லுங்க.`;
-  let t=`${pt} ${m.total<0?'நஷ்டம்':'லாபம்'} ${taRs(m.total)}. ${m.sales?`${taNum(m.sales)} விற்பனை.`:''}`;
-  if(m.losers.length){const l=m.losers[0];t+=` கவனம், ${l.ta||l.name}-ல நஷ்டம் ${taRs(l.net)}.`;if(m.losers.length>1)t+=` இன்னும் ${taNum(m.losers.length-1)} பொருள்ல நஷ்டம்.`}
-  else if(m.prods.length&&m.prods[0].net>0)t+=` அதிக லாபம் ${m.prods[0].ta||m.prods[0].name}.`;
+  const winners=m.prods.filter(g=>g.net>0).sort((a,b)=>b.net-a.net);let t;
+  if(focus==='profit'){
+    t=winners.length?`${pt} லாபம் வந்த பொருள்: ${listSay(winners)}.`:`${pt} எந்த பொருள்லயும் லாபம் இல்ல.`;
+    if(m.losers.length)t+=` ஆனா ${nm(m.losers[0])}-ல நஷ்டம் ${taRs(m.losers[0].net)}.`;
+    t+=` மொத்தம் ${m.total<0?'நஷ்டம்':'லாபம்'} ${taRs(m.total)}.`}
+  else if(focus==='loss'){
+    t=m.losers.length?`${pt} நஷ்டம் வந்த பொருள்: ${listSay(m.losers)}.`:`${pt} எந்த பொருள்லயும் நஷ்டம் இல்ல. நல்லது!`;
+    t+=` மொத்தம் ${m.total<0?'நஷ்டம்':'லாபம்'} ${taRs(m.total)}.`}
+  else{
+    t=`${pt} ${m.total<0?'நஷ்டம்':'லாபம்'} ${taRs(m.total)}. ${m.sales?`${taNum(m.sales)} விற்பனை.`:''}`;
+    if(m.losers.length){t+=` கவனம், ${nm(m.losers[0])}-ல நஷ்டம் ${taRs(m.losers[0].net)}.`;if(m.losers.length>1)t+=` இன்னும் ${taNum(m.losers.length-1)} பொருள்ல நஷ்டம்.`}
+    else if(winners.length)t+=` அதிக லாபம் ${nm(winners[0])}.`}
   return t.replace(/\s+/g,' ').trim()}
-function showSummary(per){
-  current=null;$('#fixBox').hidden=true;
+let sumFocus=null;
+function showSummary(per,focus=null){
+  sumFocus=focus;current=null;$('#fixBox').hidden=true;
   const m=summarize(per);const pt=PERIODS[per][0],pe=PERIODS[per][1];
   const tabs=['today','week','month'].map(k=>`<button class="seg${k===per?' on':''}" data-per="${k}" aria-pressed="${k===per}">${PERIODS[k][0]}<small>${PERIODS[k][1]}</small></button>`).join('');
   let body;
   if(!m.count)body=`<div class="box note">இன்னும் எதுவும் சேமிக்கல · Nothing saved for ${pe.toLowerCase()} yet. Speak a sale to start.</div>`;
   else body=`${totalBox(m.total,m.total<0?`${pt} நஷ்டம்`:`${pt} லாபம்`,`${pe} · ${m.sales} sale${m.sales===1?'':'s'}${m.pieces?` · ${m.pieces} pcs`:''}`)}
     ${m.losers.map(l=>`<div class="warn" role="note">${IC.warn}<div><b>${esc(l.name)}: ${esc(rs(l.net))} ${esc(pe.toLowerCase())}</b>${esc(l.ta||l.name)}-ல நஷ்டம். விலையை அல்லது courier-ஐ பாருங்க · Check its price or courier.</div></div>`).join('')}
-    <div class="rows">${m.prods.slice(0,8).map(g=>`<div class="row"><span>${esc(g.name)}${g.q?` <small class="num">· ${g.q} pcs</small>`:''}</span><b class="num ${g.net<0?'neg':'pos'}">${esc(rsSigned(g.net))}</b></div>`).join('')}
+    ${focus?`<div class="tag" style="background:${focus==='loss'?'var(--bad-box)':'var(--ok-box)'};color:${focus==='loss'?'var(--on-bad-box)':'var(--on-ok-box)'}">${focus==='loss'?'நஷ்டம் வந்த பொருள் · Products in loss':'லாபம் வந்த பொருள் · Products in profit'}</div>`:''}
+    <div class="rows">${(focus==='loss'?[...m.prods].sort((a,b)=>a.net-b.net):m.prods).slice(0,8).map(g=>`<div class="row"><span>${esc(g.name)}${g.q?` <small class="num">· ${g.q} pcs</small>`:''}</span><b class="num ${g.net<0?'neg':'pos'}">${esc(rsSigned(g.net))}</b></div>`).join('')}
     ${m.expense?row('செலவு','Expenses',`−${rs(m.expense)}`,'neg'):''}</div>`;
-  const reply=summaryReply(m);
+  const reply=summaryReply(m,focus);
   $('#result').innerHTML=`<article class="card"><span class="tag">கணக்கு · SUMMARY</span><div class="segs" role="group" aria-label="Period">${tabs}</div>${body}
     <div class="box reply">${IC.spk}<span>${esc(reply)}</span></div>
     <div class="acts"><div class="two"><button class="btn tur" id="againBtn">🔁 Hear again</button><button class="btn" id="closeBtn">✕ மூடு · Close</button></div></div></article>`;
@@ -302,6 +315,11 @@ function showSummary(per){
   speak(reply);
 }
 // Is this sentence a question about profit (not a new sale)? Works without the AI.
+// "Which product made a profit / a loss?" -> 'profit' / 'loss'; a plain "how much?" -> null
+function askFocus(text){const t=' '+text.toLowerCase()+' ';
+  const which=/(எந்த|எது|எதுல|எதில|எந்தப்|endha|endhe|entha|edhu|edhula|ethula|ethu|which|what product|best|top|அதிக\s*லாபம்|athiga|adhiga)/i.test(t);
+  if(!which)return null;
+  return /(நஷ்டம்|நஷ்ட|loss|nashtam|nastam|nashta)/i.test(t)?'loss':'profit'}
 function askPeriod(text){const t=' '+text.toLowerCase()+' ';
   const sold=/(vithen|vitten|vithom|sold|sell\s*pann|sale\s*pann|விற்றேன்|வித்தேன்|வித்தோம்|விற்பனை\s*செய்த|kuduthen|குடுத்தேன்|கொடுத்தேன்|vaanginen|வாங்கினேன்|return|ரிட்டர்ன்|திரும்ப\s*வந்)/i.test(t);
   if(sold||/\d/.test(t))return null;
@@ -418,7 +436,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='againBtn')lastAudio?play():speak(current?replyText(current):'');
   else if(b.id==='fixGo'){const v=$('#fixText').value;if(v.trim())handleText(v)}
   else if(b.id==='fixCancel')$('#fixBox').hidden=true;
-  else if(b.dataset.per)showSummary(b.dataset.per);
+  else if(b.dataset.per)showSummary(b.dataset.per,sumFocus);
   else if(b.id==='closeBtn'){$('#result').innerHTML='';$('#saidBox').hidden=true;window.scrollTo({top:0,behavior:'smooth'})}
   else if(b.id==='today'){$('#saidBox').hidden=true;showSummary('today')}
   else if(b.id==='nextBtn'){$('#result').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});startRec()}});
