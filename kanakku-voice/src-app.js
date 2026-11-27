@@ -726,9 +726,10 @@ $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();const err
   finally{go.disabled=false}});
 $('#logoutBtn').addEventListener('click',async()=>{try{await post('/api/logout',{})}catch(e){}showLogin()});
 
+setTimeout(()=>$('#app').classList.remove('booting'),4000);   // never stay hidden if the check is slow
 (async()=>{try{const r=await fetch('/api/status',{credentials:'same-origin'});const d=await r.json();
   if(d&&d.login){if(d.user)showUser(d.user);else showLogin()}
   if(d&&d.engine==='gemini')SEG_SEC=MAX_SEC+5;   // Gemini takes the whole recording in one piece
   if(d&&d.voice===false){voiceOff=true;$('#app').classList.add('demo');const tb=$('#tryBox');if(tb)tb.hidden=false;
-    const l=$('#lab');if(l)l.innerHTML='<b data-l="ta">உதாரணத்தைத் தட்டிப் பாருங்கள்</b><b data-l="en">Tap an example to try</b><span data-l="ta">ஒரு விற்பனையையோ கேள்வியையோ தட்டுங்கள்</span><span data-l="en">Pick a sale or a question below</span>';status('குரல் இயங்கவில்லை. API key அமைக்கப்படவில்லை. · Voice is off. API key not set.',true,'key')}}catch(e){}})();
+    const l=$('#lab');if(l)l.innerHTML='<b data-l="ta">உதாரணத்தைத் தட்டிப் பாருங்கள்</b><b data-l="en">Tap an example to try</b><span data-l="ta">ஒரு விற்பனையையோ கேள்வியையோ தட்டுங்கள்</span><span data-l="en">Pick a sale or a question below</span>';status('குரல் இயங்கவில்லை. API key அமைக்கப்படவில்லை. · Voice is off. API key not set.',true,'key')}}catch(e){}finally{$('#app').classList.remove('booting')}})();
 }
