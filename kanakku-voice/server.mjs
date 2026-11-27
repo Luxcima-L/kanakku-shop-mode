@@ -4,8 +4,8 @@
 // On Netlify the same API code runs as Netlify Functions. This file lets anyone start
 // the whole app with one command (`docker compose up`) without Netlify:
 //   • serves the website from ./public with the same security headers as Netlify
-//   • runs /api/status, /api/stt, /api/understand and /api/tts using the SAME handlers
-//   • starts and shows the main screen even when SARVAM_API_KEY is not set
+//   • runs /api/status, /api/stt, /api/understand, /api/reply and /api/tts using the SAME handlers
+//   • starts and shows the main screen even when GEMINI_API_KEY is not set
 //     (voice then shows a "key not set" message; typing works with the on-device parser)
 
 import http from "node:http";
@@ -17,6 +17,8 @@ import stt, { config as sttCfg } from "./netlify/functions/stt.mjs";
 import understand, { config as aiCfg } from "./netlify/functions/understand.mjs";
 import tts, { config as ttsCfg } from "./netlify/functions/tts.mjs";
 import status from "./netlify/functions/status.mjs";
+import { voiceReady, provider } from "./netlify/lib/guard.mjs";
+import reply, { config as replyCfg } from "./netlify/functions/reply.mjs";
 
 const ROOT = fileURLToPath(new URL("./public/", import.meta.url));
 const PORT = Number(process.env.PORT) || 8080;
@@ -29,6 +31,7 @@ const ROUTES = {
   "/api/stt": { handler: stt, limit: sttCfg.rateLimit.windowLimit },
   "/api/understand": { handler: understand, limit: aiCfg.rateLimit.windowLimit },
   "/api/tts": { handler: tts, limit: ttsCfg.rateLimit.windowLimit },
+  "/api/reply": { handler: reply, limit: replyCfg.rateLimit.windowLimit },
 };
 
 const MIME = {
@@ -197,11 +200,11 @@ const server = http.createServer(async (req, res) => {
 server.requestTimeout = 60_000;
 server.headersTimeout = 15_000;
 server.listen(PORT, HOST, () => {
-  const voice = Boolean((process.env.SARVAM_API_KEY || "").trim());
+  const voice = voiceReady();
   console.log(`Kanakku is running → http://localhost:${PORT}`);
   console.log(voice
-    ? "Voice: ON (SARVAM_API_KEY is set)"
-    : "Voice: OFF — SARVAM_API_KEY is not set. The app still opens; typing works. Add the key to .env to turn voice on.");
+    ? `Voice: ON (${provider() === "gemini" ? "Google Gemini" : "Sarvam AI"})`
+    : "Voice: OFF — GEMINI_API_KEY is not set. The app still opens; typing works. Add the key to .env to turn voice on.");
 });
 
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => server.close(() => process.exit(0)));

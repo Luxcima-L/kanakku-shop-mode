@@ -4,7 +4,7 @@ import { voiceReady, ok, fail } from "../lib/guard.mjs";
 
 export default async (req) => {
   if (req.method !== "GET") return fail(405, "Method not allowed");
-  return ok({ voice: voiceReady(), app: "kanakku", version: "0.3.0" });
+  return ok({ voice: voiceReady(), app: "kanakku", version: "0.4.0" });
 };
 
 export const config = { path: "/api/status" };

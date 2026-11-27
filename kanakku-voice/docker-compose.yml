@@ -2,7 +2,7 @@
 # Then open:                        http://localhost:8080
 #
 # Works WITHOUT any secret key: the main screen opens and typing works.
-# To turn on voice, copy .env.example to .env and add your own SARVAM_API_KEY.
+# To turn on voice, copy .env.example to .env and add your own GEMINI_API_KEY.
 services:
   kanakku:
     build: .
@@ -11,7 +11,7 @@ services:
     environment:
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      STT_PROVIDER: ${STT_PROVIDER:-auto}
+      AI_PROVIDER: ${AI_PROVIDER:-}
       DAILY_CAP_STT: ${DAILY_CAP_STT:-200}
       DAILY_CAP_AI: ${DAILY_CAP_AI:-400}
       DAILY_CAP_TTS: ${DAILY_CAP_TTS:-120}

@@ -1,7 +1,6 @@
 // POST /api/stt  — audio (max ~28 s) -> Tamil / Tanglish text.
-// Engine: Google Gemini when GEMINI_API_KEY is set (STT_PROVIDER=auto, the default),
-// with Sarvam Saaras as the automatic backup. STT_PROVIDER=sarvam forces Sarvam only.
-import { guard, sarvam, gemini, geminiKey, envStr, fail, ok } from "../lib/guard.mjs";
+// Engine: Google Gemini (default when GEMINI_API_KEY is set). AI_PROVIDER=sarvam uses Sarvam Saaras instead.
+import { guard, sarvam, gemini, useGemini, envStr, fail, ok } from "../lib/guard.mjs";
 
 const GEMINI_PROMPT = [
   "Transcribe this audio exactly as spoken. The speaker is a small seller in Tamil Nadu talking about sales, costs and profit.",
@@ -56,13 +55,14 @@ export default async (req) => {
   const bytes = await file.arrayBuffer();
   const audio = new Blob([bytes], { type: isMp4 ? "audio/mp4" : "audio/webm" });
 
-  // 1) Gemini first, if its key is set and not switched off.
-  if (geminiKey() && envStr("STT_PROVIDER", "auto") !== "sarvam") {
+  if (useGemini()) {
     const g = await geminiTranscribe(bytes, isMp4 ? "audio/m4a" : "audio/webm");
-    if (g && g.text) return ok({ text: g.text.replace(/[<>]/g, "").slice(0, 600), by: g.model });
+    if (!g) return fail(502, "Could not hear clearly. Please try again.");
+    if (!g.text) return fail(422, "I could not hear any words. Please speak a little louder.");
+    return ok({ text: g.text.replace(/[<>]/g, "").slice(0, 600), by: g.model });
   }
 
-  // 2) Sarvam (main engine without a Gemini key, otherwise the backup).
+  // Sarvam (only when AI_PROVIDER=sarvam or no Gemini key).
 
   const send = async ({ mode, lang, keyterms }) => {
     const fd = new FormData();

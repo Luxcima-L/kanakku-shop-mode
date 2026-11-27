@@ -69,15 +69,24 @@ async function underDailyCap(kind, limit) {
   return true;
 }
 
-// True when a Sarvam key is configured. Used by /api/status so the page can show
+// Which AI engine runs every voice step. Default: Gemini when GEMINI_API_KEY is set, otherwise Sarvam.
+// AI_PROVIDER=sarvam switches back to Sarvam (kept in the code, switched off by default).
+export const provider = () => {
+  const p = envStr("AI_PROVIDER", "").toLowerCase();
+  if (p === "sarvam" || p === "gemini") return p;
+  return geminiKey() ? "gemini" : "sarvam";
+};
+export const useGemini = () => provider() === "gemini";
+
+// True when the chosen engine's key is configured. Used by /api/status so the page can show
 // a friendly "key not set" message instead of failing.
-export const voiceReady = () => Boolean(apiKey());
+export const voiceReady = () => Boolean(useGemini() ? geminiKey() : apiKey());
 
 // Runs every check. Returns a Response if the request must be refused, otherwise null.
 export async function guard(req, kind, defaultCap) {
   if (req.method !== "POST") return fail(405, "Method not allowed");
   if (!sameOrigin(req)) return fail(403, "Forbidden");
-  if (!apiKey()) return fail(503, "Voice key not set (SARVAM_API_KEY). Typing still works.");
+  if (!voiceReady()) return fail(503, "Voice key not set (GEMINI_API_KEY). Typing still works.");
   const cap = envNum(`DAILY_CAP_${kind.toUpperCase()}`, defaultCap);
   try {
     if (!(await underDailyCap(kind, cap))) return fail(429, "Daily limit reached. Please try again tomorrow.");

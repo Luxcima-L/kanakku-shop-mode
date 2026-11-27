@@ -270,6 +270,7 @@ async function handleAudio(blobs){
 }
 async function handleText(text){
   text=str(text,1500);if(!text){status('கொஞ்சம் திரும்ப சொல்லுங்க · Please say it again',true);return}
+  lastQ=text;
   // answering "how much each?" with just a number completes the pending sale
   // a follow-up answer is just a number; a sentence with a sale/expense/return word is a NEW entry
   const isNew=tokenize(text).some(t=>has(t,KW.sale)||has(t,KW.exp)||has(t,KW.ret));
@@ -281,12 +282,13 @@ async function handleText(text){
   {const per=askPeriod(text);if(per){const f=askFocus(text);status('');dbg.engine='summary (on device)';dbg.ai={type:'summary',period:per,focus:f};showDbg();showSummary(per,f,detectLang(text));return}}
   status('கணக்கு போடுறேன்… · Calculating…',false,'work');
   const t0=performance.now();let x=null;
-  try{x=await post('/api/understand',{text,products:S.products.map(p=>({name:p.name}))});dbg.ai_ms=Math.round(performance.now()-t0);dbg.ai=x;dbg.engine='Sarvam AI'}
+  try{x=await post('/api/understand',{text,products:S.products.map(p=>({name:p.name}))});dbg.ai_ms=Math.round(performance.now()-t0);dbg.ai=x;dbg.engine='AI '+((x&&x.by)||'')}
   catch(e){dbg.ai_error=e.message;x=fromLocal(text);dbg.engine='local backup parser';dbg.ai=x}
   showDbg();
   if(x&&x.type==='summary'){status('');showSummary(['today','yesterday','week','month'].includes(x.period)?x.period:'today',['profit','loss'].includes(x.focus)?x.focus:askFocus(text),detectLang(text));return}
   let d=toDraft(x,text);if(d)d.lang=detectLang(text);
-  if(!d&&dbg.engine==='Sarvam AI'){const y=fromLocal(text);const d2=toDraft(y,text);if(d2){d=d2;d.lang=detectLang(text);dbg.engine='Sarvam AI → local backup parser';dbg.local=y;showDbg()}}
+  if(!d&&/^AI /.test(dbg.engine||'')){const y=fromLocal(text);const d2=toDraft(y,text);if(d2){d=d2;d.lang=detectLang(text);dbg.engine=dbg.engine+' → local backup parser';dbg.local=y;showDbg()}}
+  if(!d&&!voiceOff&&x&&x.type==='unknown'&&!/backup/.test(dbg.engine)){status('');showAsk(text);return}
   if(!d){status('புரியவில்லை · I could not find a sale in that. Please say it again, or fix the text.',true);showFix(text);$('#result').innerHTML='';return}
   status('');showResult(d);
 }
@@ -353,7 +355,7 @@ function showSummary(per,focus=null,lang=sumLang){
     <div class="box reply">${IC.spk}<span>${esc(reply)}</span></div>
     <div class="acts"><div class="two"><button class="btn tur" id="againBtn">🔁 Hear again</button><button class="btn" id="closeBtn">✕ மூடு · Close</button></div></div></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
-  speak(reply,sumLang);
+  talk('summary',{...summFacts(m),focus},sumLang,reply);
 }
 // Is this sentence a question about profit (not a new sale)? Works without the AI.
 // "Which product made a profit / a loss?" -> 'profit' / 'loss'; a plain "how much?" -> null
@@ -455,6 +457,41 @@ function replyText(d){
   if(d.type==='need_price')return `${taQty(d.qty)} ${d.ta}. ஒன்னுக்கு எவ்வளவு ரூபா?`;
   return '';
 }
+
+/* ---------- natural spoken replies: the AI picks the words, the app gives every number ---------- */
+let lastQ='',replySeq=0,lastReply=null;
+const num2=s=>+String(s).replace(/,/g,'');
+function sayable(t,lang){if(lang==='en')return t;
+  return t.replace(/₹\s?(\d[\d,]*)/g,(_,n)=>taRs(num2(n))).replace(/(\d[\d,]*)\s*(ரூபா(?:ய்)?|rupees?|rs\.?)/gi,(_,n)=>taRs(num2(n))).replace(/\d[\d,]*/g,n=>taNum(num2(n)))}
+const R=n=>Math.round(n||0);
+const summFacts=m=>({period:m.per,saved_entries:m.count,total_net:R(m.total),sales:m.sales,pieces:m.pieces,expenses:R(m.expense),
+  products:m.prods.slice(0,8).map(g=>({name:g.name,ta:g.ta,net:R(g.net),pieces:g.q}))});
+function entryFacts(d){const f={type:d.type,product:d.name||d.label||null,product_ta:d.ta||null,qty:d.qty||null};
+  if(d.type==='sale'){Object.assign(f,{price_each:d.price,revenue:R(d.rev),cost_known:!!d.costKnown});
+    if(d.costKnown)Object.assign(f,{cost_each:d.cost,cost_total:R(d.cogs),net:R(d.net)});
+    if(d.commission)f.commission=R(d.commission);if(d.courier)f.courier=d.courier;if(d.packing)f.packing=d.packing;
+    if(d.costKnown&&d.net<0)f.loss_reason=lossWhy(d)[1]}
+  else if(d.type==='return')Object.assign(f,{return_courier:d.charge,net:R(d.net)});
+  else if(d.type==='expense')Object.assign(f,{expense:R(d.amount)});
+  else if(d.type==='product_price')Object.assign(f,{cost_each:d.cost,price_each:d.price,margin_each:R(d.price-d.cost)});
+  return f}
+async function talk(kind,facts,lang,fallback){
+  const my=++replySeq;const el=$('#result .reply span');lastReply=null;
+  if(!voiceOff){if(el)el.classList.add('wait');
+    try{const r=await Promise.race([post('/api/reply',{kind,question:lastQ,lang,facts}),new Promise((_,j)=>setTimeout(()=>j(new Error('slow')),8000))]);
+      if(my!==replySeq)return;
+      if(r&&r.text){dbg.reply_by=r.by;delete dbg.reply_error;showDbg();if(el){el.textContent=r.text;el.classList.remove('wait')}lastReply={t:sayable(r.text,lang),lang};speak(lastReply.t,lang);return}}
+    catch(e){if(my!==replySeq)return;dbg.reply_error=e.message;showDbg()}
+    if(el)el.classList.remove('wait')}
+  if(!fallback){if(el)el.textContent=lang==='en'?'Sorry, I could not answer that. Try asking about today, this week or this month.':'மன்னிக்கணும், அதுக்கு பதில் சொல்ல முடியல. இன்னைக்கு, இந்த வாரம், இந்த மாசம் லாபம் பத்தி கேளுங்க.';fallback=el?el.textContent:''}
+  lastReply={t:fallback,lang};speak(fallback,lang)}
+function showAsk(text){const lang=detectLang(text);current=null;$('#fixBox').hidden=true;
+  $('#result').innerHTML=`<article class="card"><span class="tag">கணக்கு · ANSWER</span>
+    <div class="box reply">${IC.spk}<span>…</span></div>
+    <div class="acts"><div class="two"><button class="btn tur" id="againBtn">🔁 Hear again</button><button class="btn" id="closeBtn">✕ மூடு · Close</button></div></div></article>`;
+  requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
+  talk('ask',{today:summFacts(summarize('today')),week:summFacts(summarize('week')),month:summFacts(summarize('month')),
+    known_products:S.products.slice(0,10).map(p=>({name:p.name,cost_each:p.cost||null,price_each:p.price||null}))},lang,null)}
 function lossWhy(d){
   // A plain reason for a loss, so the seller knows what to change.
   const margin=d.rev-(d.cogs||0)-(d.commission||0);const extra=(d.courier||0)+(d.packing||0);
@@ -487,11 +524,11 @@ function showResult(d){
     <div class="box reply">${IC.spk}<span>${esc(reply)}</span></div>
     <div class="acts">${canSave?'<button class="btn pri" id="okBtn">✓ சரி · Save</button>':''}<div class="two"><button class="btn" id="fixBtn">✎ திருத்து · Fix</button><button class="btn tur" id="againBtn">🔁 Hear again</button></div></div></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
-  speak(reply,d.lang);
+  talk('sale',entryFacts(d),d.lang||'ta',reply);
 }
 async function speak(text,lang='ta'){
   if(!text)return;lastAudio=null;const t0=performance.now();
-  try{const d=await post('/api/tts',{text,lang:lang==='en'?'en':'ta'});dbg.tts_ms=Math.round(performance.now()-t0);showDbg();lastAudio=`data:${d.mime||'audio/mpeg'};base64,${d.audio}`;await play()}
+  try{const d=await post('/api/tts',{text,lang:lang==='en'?'en':'ta'});dbg.tts_ms=Math.round(performance.now()-t0);if(d.by)dbg.tts_by=d.by;showDbg();lastAudio=`data:${d.mime||'audio/mpeg'};base64,${d.audio}`;await play()}
   catch(e){dbg.tts_error=e.message;showDbg();
     try{const v=speechSynthesis.getVoices().find(v=>(lang==='en'?/^en/i:/^ta/i).test(v.lang));if(v){const u=new SpeechSynthesisUtterance(text);u.voice=v;u.lang=v.lang;speechSynthesis.speak(u)}}catch(e2){}}
 }
@@ -534,7 +571,7 @@ $('#typeForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#type
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.id==='okBtn')commit();
   else if(b.id==='fixBtn')showFix($('#said').textContent);
-  else if(b.id==='againBtn')lastAudio?play():speak(current?replyText(current):'',current?current.lang:sumLang);
+  else if(b.id==='againBtn')lastAudio?play():lastReply?speak(lastReply.t,lastReply.lang):speak(current?replyText(current):'',current?current.lang:sumLang);
   else if(b.id==='fixGo'){const v=$('#fixText').value;if(v.trim())handleText(v)}
   else if(b.id==='fixCancel')$('#fixBox').hidden=true;
   else if((b.id==='asEach'||b.id==='asTotal')&&current&&current.amb){const c=current,want=b.id==='asEach'?'each':'total';
@@ -542,9 +579,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
       const d=toDraft(y,c.text);if(d){d.amb=want;d.said=c.said;d.lang=c.lang;showResult(d)}}}
   else if(b.dataset.try){window.scrollTo({top:0,behavior:'smooth'});handleText(b.dataset.try)}
   else if(b.id==='resetBtn')startFresh(b);
-  else if(b.dataset.per)showSummary(b.dataset.per,sumFocus,sumLang);
+  else if(b.dataset.per){lastQ='';showSummary(b.dataset.per,sumFocus,sumLang)}
   else if(b.id==='closeBtn'){$('#result').innerHTML='';$('#saidBox').hidden=true;window.scrollTo({top:0,behavior:'smooth'})}
-  else if(b.id==='today'){$('#saidBox').hidden=true;showSummary('today')}
+  else if(b.id==='today'){$('#saidBox').hidden=true;lastQ='';showSummary('today')}
   else if(b.id==='nextBtn'){$('#result').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});startRec()}});
 
 /* ---------- is voice switched on? (no key = typing still works) ---------- */

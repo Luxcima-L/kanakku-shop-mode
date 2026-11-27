@@ -1,6 +1,6 @@
 // POST /api/understand — spoken text -> structured entry (sale / expense / return / product price).
 // The AI only extracts numbers and names. Profit is calculated in the app, never by the AI.
-import { guard, sarvam, fail, ok, clampNum, cleanStr } from "../lib/guard.mjs";
+import { guard, sarvam, gemini, useGemini, envStr, fail, ok, clampNum, cleanStr } from "../lib/guard.mjs";
 
 const SYSTEM = `You read one spoken bookkeeping sentence from a small seller in Tamil Nadu.
 It may be Tamil, English or Tanglish, in Tamil or Latin script, with filler words (vandhu, so, apram, naan).
@@ -49,6 +49,25 @@ export default async (req) => {
     ? body.products.slice(0, 30).map((p) => cleanStr(p?.name, 40)).filter(Boolean)
     : [];
 
+  const user = `Known products: ${known.join(", ") || "none"}\nSentence: ${text}`;
+  let content = null, by = "";
+  if (useGemini()) {
+    const models = [...new Set([envStr("GEMINI_MODEL", "gemini-3.8-flash"), "gemini-3.5-flash"])];
+    for (const model of models) {
+      const g = await gemini(model, {
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents: [{ role: "user", parts: [{ text: user }] }],
+        generationConfig: { temperature: 0, maxOutputTokens: 600, responseMimeType: "application/json" },
+      }, 12000);
+      const parts = g.data?.candidates?.[0]?.content?.parts;
+      if (g.status === 200 && Array.isArray(parts)) {
+        content = parts.filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("");
+        by = model;
+        break;
+      }
+      if (g.status === 504) break;
+    }
+  } else {
   const r = await sarvam("/v1/chat/completions", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -60,18 +79,23 @@ export default async (req) => {
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: SYSTEM },
-        { role: "user", content: `Known products: ${known.join(", ") || "none"}\nSentence: ${text}` },
+        { role: "user", content: user },
       ],
     }),
   });
+  if (r.status === 200 && typeof r.data?.choices?.[0]?.message?.content === "string") {
+    content = r.data.choices[0].message.content;
+    by = "sarvam-105b";
+  }
+  }
 
-  const content = r.data?.choices?.[0]?.message?.content;
-  if (r.status !== 200 || typeof content !== "string") return fail(502, "AI not available");
+  if (typeof content !== "string" || !content) return fail(502, "AI not available");
   let x;
   try { x = JSON.parse(content.replace(/^```(json)?|```$/g, "").trim()); } catch { return fail(502, "AI not available"); }
 
   // Whitelist and clamp everything the AI returns.
   return ok({
+    by,
     type: TYPES.includes(x.type) ? x.type : "unknown",
     period: PERIODS.includes(x.period) ? x.period : null,
     focus: ["profit", "loss"].includes(x.focus) ? x.focus : null,
