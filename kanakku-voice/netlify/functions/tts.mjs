@@ -15,13 +15,10 @@ function pcmToWav(pcm, rate = 24000) {
 }
 
 async function geminiVoice(text, en) {
-  const style = en
-    ? "Say this in friendly Indian English, warm and lively, at a slightly quick, natural pace"
-    : "Say this in natural spoken Tamil, like a warm friend from Tamil Nadu, lively and at a slightly quick, natural pace";
   const models = [...new Set([envStr("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts"), "gemini-3.8-flash-lite-tts"])];
   for (const model of models) {
     const r = await gemini(model, {
-      contents: [{ role: "user", parts: [{ text: `${style}: ${text}` }] }],
+      contents: [{ role: "user", parts: [{ text }]   // only the reply itself: any instruction here would be read out loud }],
       generationConfig: {
         responseModalities: ["AUDIO"],
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: envStr("GEMINI_VOICE", "Puck") } } },
