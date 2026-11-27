@@ -134,8 +134,8 @@ main{flex:1;padding:20px 16px 18px;display:flex;flex-direction:column;gap:16px}
 .status.work{color:var(--pri);font-weight:700;font-size:17px}
 .status.work::before{content:"";width:22px;height:22px;flex:none;border-radius:50%;border:3px solid color-mix(in srgb,var(--pri) 25%,transparent);border-top-color:var(--saffron);animation:spin 1s linear infinite}
 .status.err{background:var(--bad-box);color:var(--on-bad-box);border:1px solid color-mix(in srgb,var(--bad) 40%,transparent);border-radius:var(--r-md);padding:12px 14px;text-align:left;justify-content:flex-start;font-weight:500}
-.status.keywarn{align-items:flex-start}
-.status.keywarn::before{content:"!";flex:none;width:22px;height:22px;border-radius:50%;background:var(--bad);color:var(--bad-box);font-weight:800;font-size:15px;line-height:22px;text-align:center;margin-top:1px}
+.status.keywarn{align-items:center;font-weight:700;font-size:15px;padding:10px 14px}
+.status.keywarn::before{content:"!";flex:none;width:22px;height:22px;border-radius:50%;background:var(--bad);color:var(--bad-box);font-weight:800;font-size:15px;line-height:22px;text-align:center}
 .status.ok{background:var(--ok-box);color:var(--on-ok-box);border-radius:var(--r-md);padding:12px 14px;font-weight:700}
 @keyframes spin{to{transform:rotate(360deg)}}
 
