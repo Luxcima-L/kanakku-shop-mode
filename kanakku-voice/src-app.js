@@ -259,8 +259,11 @@ globalThis.setKLang=setLang;setLang(UI_LANG);
 
 /* ---------- recording ---------- */
 let rec=null,chunks=[],stream=null,tick=null,startAt=0,busy=false;
+const recHint=()=>holdMode?'<b data-l="ta">கேட்கிறேன்…</b><b data-l="en">Listening…</b><span data-l="ta">பேசி முடித்ததும் விரலை எடுங்கள்</span><span data-l="en">Let go when you finish</span>'
+  :'<b data-l="ta">கேட்கிறேன்…</b><b data-l="en">Listening…</b><span data-l="ta">முடித்ததும் மீண்டும் தட்டுங்கள்</span><span data-l="en">Tap again when you finish</span>';
+function setRecHint(){if(rec&&rec.state==='recording')$('#lab').innerHTML=recHint()}
 function setRec(on){$('#app').classList.toggle('is-rec',on);$('#mic').setAttribute('aria-label',on?'Listening. Tap to finish now':'Tap to start speaking');
-  $('#lab').innerHTML=on?'<b data-l="ta">கேட்கிறேன்…</b><b data-l="en">Listening…</b><span data-l="ta">பேசி முடித்ததும் தானாக நிற்கும்</span><span data-l="en">I\'ll stop when you finish talking</span>':'<b data-l="ta">தட்டிப் பேசுங்கள்</b><b data-l="en">Tap to speak</b><span data-l="ta">விற்பனையைச் சொல்லுங்கள் அல்லது லாபத்தைக் கேளுங்கள்</span><span data-l="en">Record a sale or ask about your profit</span>'}
+  $('#lab').innerHTML=on?recHint():'<b data-l="ta">தட்டிப் பேசுங்கள்</b><b data-l="en">Tap to speak</b><span data-l="ta">விற்பனையைச் சொல்லுங்கள் அல்லது லாபத்தைக் கேளுங்கள். அழுத்திப் பிடித்தும் பேசலாம்.</span><span data-l="en">Record a sale or ask about your profit. You can also press and hold.</span>'}
 // Sarvam's quick speech-to-text takes at most 30 s per file, so a long recording is
 // cut into pieces of SEG_SEC seconds (each a complete audio file) and the texts are joined.
 let SEG_SEC=28;let segs=[],mime='',stopping=false;
@@ -280,8 +283,8 @@ function undoLast(lang){const e=S.entries.pop();if(!e)return;save();renderToday(
   speak(lang==='en'?'Okay, I removed it. Say it again.':'சரி, அதை எடுத்துட்டேன். திரும்ப சொல்லுங்க.',lang)}
 const YES=/^(சரி|சரிதான்|ஆமா|ஆமாம்|ஓகே|ok|okay|yes|yeah|correct|save|sari|seri|aama|aamaa|crct|சேவ் பண்ணு|save pannu)[\s.!,]*(சரி|பண்ணு|pannu|it)?[\s.!]*$/i;
 /* ---------- hands-free: stops by itself when you pause, and listens again after each answer ---------- */
-let handsFree=false,vad=null;
-const SIL_MS=2000,SIL_LONG=2600,NOSPEECH_MS=9000;
+let handsFree=false,vad=null,holdMode=false;
+const SIL_MS=4000,SIL_LONG=4500,NOSPEECH_MS=12000;   // long: people stop to think mid-sentence
 function startVad(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
   const ctx=new AC(),src=ctx.createMediaStreamSource(stream),an=ctx.createAnalyser();an.fftSize=1024;src.connect(an);
   const buf=new Float32Array(an.fftSize),t0=Date.now();let floor=0.005,heard=false,voiceAt=0,firstAt=0,loud=0;
@@ -290,6 +293,7 @@ function startVad(){try{const AC=window.AudioContext||window.webkitAudioContext;
     const thr=Math.max(0.02,floor*3.5);
     if(rms>thr){loud+=1;if(loud>=4){if(!heard)firstAt=now;heard=true;voiceAt=now}}else loud=0;
     // people pause to think: wait longer while the sentence is still short
+    if(holdMode)return;   // holding the mic: only letting go stops it
     if(heard&&now-voiceAt>(voiceAt-firstAt<3000?SIL_LONG:SIL_MS))stopRec();
     else if(!heard&&now-t0>NOSPEECH_MS)cancelRec()},80);
   vad={ctx,iv}}catch(e){vad=null}}
@@ -580,7 +584,7 @@ function showResult(d){
     ${d.costKnown?totalBox(d.net,d.net<0?'நஷ்டம்':'லாபம்',d.net<0?'Loss':'Profit'):''}
     ${d.costKnown&&d.net<0?(w=>`<div class="warn" role="note">${IC.warn}<div><b>${esc(w[1])}</b>${esc(w[0])}</div></div>`)(lossWhy(d)):''}
     ${!d.costKnown?`<div class="ask">${IC.ask}<div><b>ஒரு ${esc(d.ta)} வாங்கின விலை எவ்வளவு?</b><span>How much did one ${esc(d.name)} cost you? Tap the mic and say just the number, or type it below.</span></div></div>`:''}
-    ${d.costChanged?`<div class="note">✓ ${esc(d.name)} cost will be saved as ${rs(d.cost)}</div>`:''}${d.priceFromMemory||d.costFromMemory?`<div class="note">ℹ️ ${[d.priceFromMemory?`price ${rs(d.price)}`:'',d.costFromMemory?`cost ${rs(d.cost)}`:''].filter(Boolean).join(' and ')} = your saved ${esc(d.name)} prices</div>`:''}`}
+    ${d.costChanged?`<div class="note"><span data-l="ta">✓ ஒரு ${esc(d.ta||d.name)} வாங்கின விலை ${rs(d.cost)} என சேமிக்கப்படும்</span><span data-l="en">✓ ${esc(d.name)} cost will be saved as ${rs(d.cost)}</span></div>`:''}${d.priceFromMemory||d.costFromMemory?`<div class="note"><span data-l="ta">ℹ️ ${[d.priceFromMemory?`விலை ${rs(d.price)}`:'',d.costFromMemory?`வாங்கின விலை ${rs(d.cost)}`:''].filter(Boolean).join(', ')}: முன்பு சேமித்தது</span><span data-l="en">ℹ️ ${[d.priceFromMemory?`price ${rs(d.price)}`:'',d.costFromMemory?`cost ${rs(d.cost)}`:''].filter(Boolean).join(' and ')} = your saved ${esc(d.name)} prices</span></div>`:''}`}
   else if(d.type==='return'){tag='ரிட்டர்ன் · RETURN';
     body=`<div class="chead"><div><h2>${esc(d.name)}</h2><p class="num">${d.qty} returned</p></div></div><div class="rows">${row('ரிட்டர்ன் கொரியர்','Return courier',`−${rs(d.charge)}`)}</div>${totalBox(d.net,'நஷ்டம்','Loss')}`}
   else if(d.type==='expense'){tag='செலவு · EXPENSE';
@@ -641,7 +645,17 @@ function startFresh(b){
   status('எல்லாம் அழிக்கப்பட்டது. புதுசா தொடங்கலாம் · Everything cleared. Start fresh.',false,'ok');window.scrollTo({top:0,behavior:'smooth'})}
 
 /* ---------- events ---------- */
-$('#mic').addEventListener('click',()=>{if(busy)return;if(voiceOff){status('🔑 Voice key not set (GEMINI_API_KEY). Please type your sale below.',true);$('#typeIn').focus();return}if(rec&&rec.state==='recording')stopRec();else startRec()});
+// Tap: starts; tap again to finish (it also stops by itself after a long silence).
+// Press and hold: talk as long as you hold, it sends when you let go (like a WhatsApp voice note). Never cuts you off.
+{let downAt=0,holdT=null,wasRec=false;const mic=$('#mic');
+  const blocked=()=>{if(busy)return true;if(voiceOff){status('🔑 Voice key not set (GEMINI_API_KEY). Please type your sale below.',true);$('#typeIn').focus();return true}return false};
+  mic.addEventListener('pointerdown',e=>{if(blocked())return;e.preventDefault();downAt=Date.now();wasRec=!!(rec&&rec.state==='recording');
+    if(wasRec){stopRec();return}
+    holdMode=false;startRec();holdT=setTimeout(()=>{holdMode=true;setRecHint()},450)});
+  const up=()=>{clearTimeout(holdT);if(holdMode&&rec&&rec.state==='recording'){holdMode=false;stopRec()}};
+  mic.addEventListener('pointerup',up);mic.addEventListener('pointercancel',up);mic.addEventListener('pointerleave',e=>{if(e.buttons)up()});
+  mic.addEventListener('contextmenu',e=>e.preventDefault());
+  mic.addEventListener('click',e=>{if(e.detail!==0||blocked())return;if(rec&&rec.state==='recording')stopRec();else{holdMode=false;startRec()}})}   // keyboard
 $('#typeForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#typeIn').value;if(v.trim()){$('#typeIn').value='';handleText(v)}});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.id==='okBtn')commit();

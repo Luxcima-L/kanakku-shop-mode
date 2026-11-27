@@ -80,7 +80,7 @@ main{flex:1;padding:20px 16px 18px;display:flex;flex-direction:column;gap:16px}
 .ring{position:relative;width:200px;height:200px;display:grid;place-items:center;border-radius:50%;border:2px dashed color-mix(in srgb,var(--tur) 50%,transparent)}
 .ring::before,.ring::after{content:"";position:absolute;border-radius:50%;background:var(--saffron);opacity:0;pointer-events:none}
 .ring::before{inset:0}.ring::after{inset:16px}
-.mic{position:relative;z-index:1;width:144px;height:144px;border-radius:50%;border:4px solid var(--lowest);background:var(--pri);color:var(--on-pri);display:grid;place-items:center;cursor:pointer;padding:0;box-shadow:0 10px 24px -10px color-mix(in srgb,var(--pri) 70%,transparent);transition:transform .12s ease-out,background-color .12s}
+.mic{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;position:relative;z-index:1;width:144px;height:144px;border-radius:50%;border:4px solid var(--lowest);background:var(--pri);color:var(--on-pri);display:grid;place-items:center;cursor:pointer;padding:0;box-shadow:0 10px 24px -10px color-mix(in srgb,var(--pri) 70%,transparent);transition:transform .12s ease-out,background-color .12s}
 .mic:active{transform:scale(.95)}
 .mic svg{width:54px;height:54px}
 .mic .i-stop{display:none}
@@ -224,7 +224,7 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
       </button>
     </div>
     <div class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="lab" id="lab"><b data-l="ta">தட்டிப் பேசுங்கள்</b><b data-l="en">Tap to speak</b><span data-l="ta">விற்பனையைச் சொல்லுங்கள் அல்லது லாபத்தைக் கேளுங்கள்</span><span data-l="en">Record a sale or ask about your profit</span></div>
+    <div class="lab" id="lab"><b data-l="ta">தட்டிப் பேசுங்கள்</b><b data-l="en">Tap to speak</b><span data-l="ta">விற்பனையைச் சொல்லுங்கள் அல்லது லாபத்தைக் கேளுங்கள். அழுத்திப் பிடித்தும் பேசலாம்.</span><span data-l="en">Record a sale or ask about your profit. You can also press and hold.</span></div>
     <button class="today" id="today" type="button" aria-label="Show today's profit summary" hidden></button>
   </section>
 
