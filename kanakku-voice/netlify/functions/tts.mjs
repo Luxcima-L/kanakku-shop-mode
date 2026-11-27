@@ -40,7 +40,7 @@ async function geminiVoice(text, en) {
 }
 
 export default async (req) => {
-  const refused = await guard(req, "tts", 120);
+  const refused = await guard(req, "tts", 500);
   if (refused) return refused;
 
   let body;

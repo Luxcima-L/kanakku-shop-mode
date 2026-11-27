@@ -65,7 +65,7 @@ const MAX_BYTES = 1_500_000; // far more than 60 seconds of compressed speech
 const KEYTERMS = ["diary", "sticker book", "journal", "bookmark", "courier", "packing", "Meesho", "return", "profit", "cost"];
 
 export default async (req) => {
-  const refused = await guard(req, "stt", 200);
+  const refused = await guard(req, "stt", 400);
   if (refused) return refused;
 
   const len = Number(req.headers.get("content-length") || 0);
