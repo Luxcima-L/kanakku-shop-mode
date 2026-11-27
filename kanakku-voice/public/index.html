@@ -136,6 +136,9 @@ main{flex:1;padding:20px 16px 18px;display:flex;flex-direction:column;gap:16px}
 .status.err{background:var(--bad-box);color:var(--on-bad-box);border:1px solid color-mix(in srgb,var(--bad) 40%,transparent);border-radius:var(--r-md);padding:12px 14px;text-align:left;justify-content:flex-start;font-weight:500}
 .status.keywarn{align-items:center;font-weight:700;font-size:15px;padding:10px 14px}
 .status.keywarn::before{content:"!";flex:none;width:22px;height:22px;border-radius:50%;background:var(--bad);color:var(--bad-box);font-weight:800;font-size:15px;line-height:22px;text-align:center}
+.periodbar{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:6px;width:100%}
+.pblab{font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+.segs.pb{width:100%;max-width:360px}.segs.pb .seg{min-height:42px;font-size:15px}
 .status.ok{background:var(--ok-box);color:var(--on-ok-box);border-radius:var(--r-md);padding:12px 14px;font-weight:700}
 @keyframes spin{to{transform:rotate(360deg)}}
 
@@ -262,6 +265,14 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
     <div class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div class="lab" id="lab"><b data-l="ta">தட்டிப் பேசுங்கள்</b><b data-l="en">Tap to speak</b><span data-l="ta">விற்பனையைச் சொல்லுங்கள் அல்லது லாபத்தைக் கேளுங்கள். அழுத்திப் பிடித்தும் பேசலாம்.</span><span data-l="en">Record a sale or ask about your profit. You can also press and hold.</span></div>
     <button class="today" id="today" type="button" aria-label="Show today's profit summary" hidden></button>
+    <div class="periodbar" role="group" aria-label="Profit summary">
+      <span class="pblab"><span data-l="ta">லாபம் பாருங்கள்</span><span data-l="en">See profit</span></span>
+      <div class="segs pb">
+        <button class="seg" data-sum="today"><span data-l="ta">இன்னைக்கு</span><span data-l="en">Today</span></button>
+        <button class="seg" data-sum="week"><span data-l="ta">இந்த வாரம்</span><span data-l="en">This week</span></button>
+        <button class="seg" data-sum="month"><span data-l="ta">இந்த மாசம்</span><span data-l="en">This month</span></button>
+      </div>
+    </div>
   </section>
 
   <div class="status" id="status" aria-live="polite"></div>
@@ -278,8 +289,12 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
     <h3><span data-l="ta">கேள்விகள்</span><span data-l="en">Ask about profit</span></h3>
     <div class="chips">
       <button class="chip" data-l="ta" data-try="இன்னைக்கு லாபம் எவ்வளவு?">இன்னைக்கு லாபம் எவ்வளவு?</button>
+      <button class="chip" data-l="ta" data-try="இந்த வாரம் லாபம் எவ்வளவு?">இந்த வாரம் லாபம் எவ்வளவு?</button>
+      <button class="chip" data-l="ta" data-try="இந்த மாசம் லாபம் எவ்வளவு?">இந்த மாசம் லாபம் எவ்வளவு?</button>
       <button class="chip" data-l="ta" data-try="இந்த வாரம் எந்த product-ல நஷ்டம்?">இந்த வாரம் எந்த product-ல நஷ்டம்?</button>
       <button class="chip" data-l="en" data-try="How much profit today?">How much profit today?</button>
+      <button class="chip" data-l="en" data-try="How much profit this week?">How much profit this week?</button>
+      <button class="chip" data-l="en" data-try="How much profit this month?">How much profit this month?</button>
       <button class="chip" data-l="en" data-try="Which product made a loss this week?">Which product made a loss this week?</button>
     </div>
   </section>
