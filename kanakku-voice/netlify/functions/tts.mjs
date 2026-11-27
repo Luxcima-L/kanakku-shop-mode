@@ -22,7 +22,7 @@ export default async (req) => {
       target_language_code: "ta-IN",
       model: env("TTS_MODEL", "bulbul:v4-flash"),
       speaker: env("TTS_SPEAKER", "gokul_ta_narration"),
-      pace: Math.min(2, Math.max(0.5, Number(env("TTS_PACE", "1.2")) || 1.2)),   // 1.2 = a little faster than normal
+      pace: Math.min(2, Math.max(0.5, Number(env("TTS_PACE", "1.4")) || 1.4)),   // 1.4 = faster than normal (user choice)
       output_audio_codec: "mp3",
       speech_sample_rate: 24000,
     }),
