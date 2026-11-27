@@ -566,7 +566,7 @@ function startFresh(b){
   status('எல்லாம் அழிக்கப்பட்டது. புதுசா தொடங்கலாம் · Everything cleared. Start fresh.',false,'ok');window.scrollTo({top:0,behavior:'smooth'})}
 
 /* ---------- events ---------- */
-$('#mic').addEventListener('click',()=>{if(busy)return;if(voiceOff){status('🔑 Voice key not set (SARVAM_API_KEY). Please type your sale below.',true);$('#typeIn').focus();return}if(rec&&rec.state==='recording')stopRec();else startRec()});
+$('#mic').addEventListener('click',()=>{if(busy)return;if(voiceOff){status('🔑 Voice key not set (GEMINI_API_KEY). Please type your sale below.',true);$('#typeIn').focus();return}if(rec&&rec.state==='recording')stopRec();else startRec()});
 $('#typeForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#typeIn').value;if(v.trim()){$('#typeIn').value='';handleText(v)}});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.id==='okBtn')commit();
@@ -586,6 +586,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 
 /* ---------- is voice switched on? (no key = typing still works) ---------- */
 (async()=>{try{const r=await fetch('/api/status',{credentials:'same-origin'});const d=await r.json();
-  if(d&&d.voice===false){voiceOff=true;const tb=$('#tryBox');if(tb)tb.hidden=false;status('🔑 Voice key not set (SARVAM_API_KEY) · குரல் இப்போ இல்லை. கீழே type பண்ணுங்க — typing works.',true);
+  if(d&&d.voice===false){voiceOff=true;const tb=$('#tryBox');if(tb)tb.hidden=false;status('🔑 Voice key not set (GEMINI_API_KEY) · குரல் இப்போ இல்லை. கீழே type பண்ணுங்க — typing works.',true);
     const l=$('#lab');if(l)l.innerHTML='<b>குரல் இப்போ இல்லை</b><span>Voice is off · type your sale below</span>'}}catch(e){}})();
 }

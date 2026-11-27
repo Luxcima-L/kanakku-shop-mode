@@ -28,18 +28,18 @@ Open **http://localhost:8080**
 
 ### No key needed to start
 The app starts and shows its main screen **without any secret keys**. Without a key:
-- the page shows **"🔑 Voice key not set (SARVAM_API_KEY)"**
+- the page shows **"🔑 Voice key not set (GEMINI_API_KEY)"**
 - **typing still works**: type a sale (e.g. `3 diary 150 rupees ku vithen, courier 60`) and the on-device parser works out the profit
 
 ### Turn on voice (optional)
 1. Get a free key at <https://dashboard.sarvam.ai>
-2. `cp .env.example .env`, then put your key after `SARVAM_API_KEY=`
+2. `cp .env.example .env`, then put your key after `GEMINI_API_KEY=`
 3. `docker compose up --build` again
 
 ### Without Docker
 ```bash
 npm install
-SARVAM_API_KEY=your_key npm start      # key is optional
+GEMINI_API_KEY=your_key npm start      # key is optional
 ```
 
 ---
@@ -47,13 +47,13 @@ SARVAM_API_KEY=your_key npm start      # key is optional
 ## How it works
 
 ```
-🎙️ voice ──► /api/stt ─────► /api/understand ──► profit maths ──► /api/tts ──► 🔊 Tamil voice
-            (Sarvam Saaras)   (Sarvam AI: pulls      (done in the      (Sarvam Bulbul)
-             Tamil+English     out product, qty,      app, never by
-             mixed speech)     price, cost, courier)  the AI)
+🎙️ voice ─► /api/stt ─► /api/understand ─► profit maths ─► /api/reply ─► /api/tts ─► 🔊 voice
+            (Gemini:      (Gemini: pulls out    (done in the     (Gemini: natural  (Gemini
+             Tamil+English  product, qty, price,  app, never by    words, app's      voice)
+             speech)        cost, courier)        the AI)          numbers only)
 ```
 
-1. The browser records up to 55 seconds of speech, in pieces of 28 seconds (Sarvam's quick speech-to-text takes up to 30 seconds per file); the texts are joined.
+1. The browser records up to 55 seconds of speech, in pieces of 28 seconds; the texts are joined.
 2. **`/api/stt`**: Google *Gemini* turns Tamil and English mixed speech into text.
 3. **`/api/understand`**: Gemini returns only structured fields (type, product, qty, price, cost, courier, packing, return). Every field is whitelisted and range-checked. If the AI is unavailable, an **on-device parser** takes over.
 4. **The app calculates the profit itself**: revenue − cost × qty − courier − packing − commission. The AI never does the maths, so the numbers are always exact.
