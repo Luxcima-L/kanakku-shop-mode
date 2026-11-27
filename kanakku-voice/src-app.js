@@ -4,7 +4,7 @@ onnu:1,oru:1,onru:1,rendu:2,irandu:2,randu:2,moonu:3,munu:3,moondru:3,naalu:4,na
 'ஒன்று':1,'ஒன்னு':1,'ஒரு':1,'இரண்டு':2,'ரெண்டு':2,'இரெண்டு':2,'மூன்று':3,'மூணு':3,'நான்கு':4,'நாலு':4,'ஐந்து':5,'அஞ்சு':5,'ஆறு':6,'ஏழு':7,'எட்டு':8,'ஒன்பது':9,'பத்து':10,'இருபது':20,'முப்பது':30,'நாற்பது':40,'நாப்பது':40,'ஐம்பது':50,'அம்பது':50,'அறுபது':60,'எழுபது':70,'எண்பது':80,'தொண்ணூறு':90,'நூறு':100,'நூத்தி':'H','இருநூறு':200,'முன்னூறு':300,'நானூறு':400,'நாநூறு':400,'ஐநூறு':500,'ஆயிரம்':1000,
 'ஒன்':1,'டூ':2,'த்ரீ':3,'திரீ':3,'போர்':4,'பைவ்':5,'சிக்ஸ்':6,'செவன்':7,'எய்ட்':8,'எயிட்':8,'நைன்':9,'டென்':10,'லெவன்':11,'ட்வெல்வ்':12,'பிப்டீன்':15,'ட்வென்டி':20,'டுவென்டி':20,'தர்ட்டி':30,'தர்டி':30,'போர்ட்டி':40,'பார்ட்டி':40,'போர்டி':40,'பிப்டி':50,'பிஃப்டி':50,'சிக்ஸ்டி':60,'செவன்டி':70,'எய்ட்டி':80,'நைன்டி':90,'ஹண்ட்ரட்':100,'அண்ட்ரட்':100,'தவுசண்ட்':1000,'தௌசண்ட்':1000};
 const KW={
- sale:['வாங்கிட்டு','வாங்கிட்டுப்','vaangittu','vangittu','vaangitu','vangitu','வாங்கிச்சு','வாங்கினாங்க','vanginanga','vaanginaanga','vith','vitt','sold','sell','sale','kuduth','koduth','order','வித்','விற்ற','குடுத்','கொடுத்','விற்பனை','ஆர்டர்','சேல்','சேல்ஸ்','செல்'],
+ sale:['வாங்குனாங்க','வாங்கினாங்க','vaangunaanga','vanguna','purchase','பர்சேஸ்','வாங்கிட்டு','வாங்கிட்டுப்','vaangittu','vangittu','vaangitu','vangitu','வாங்கிச்சு','வாங்கினாங்க','vanginanga','vaanginaanga','vith','vitt','sold','sell','sale','kuduth','koduth','order','வித்','விற்ற','குடுத்','கொடுத்','விற்பனை','ஆர்டர்','சேல்','சேல்ஸ்','செல்'],
  exp:['selav','spent','spend','expens','vaangin','vangin','bought','kattin','paid','செலவ','வாங்கினே','கட்டின'],
  ret:['return','ritan','rto','ரிட்டர்ன்','ரிடர்ன்','ரிட்டன்','திரும்ப'],
  each:['ovvon','ovon','ovoru','each','per','ஒவ்வொ'],
@@ -19,6 +19,7 @@ const KW={
  yes:['sari','சரி','ok','okay','yes','aama','ஆமா','save'],
  no:['illa','இல்ல','no','venam','வேண்டாம்','வேணாம்']};
 const FILL=['பார்த்தேன்னா','பார்த்தீங்கன்னா','பாத்தீங்கன்னா','paathenna','paatheenganna','partheenganna','அந்த','ஆனா','rate','ரேட்','shop','கடை','innaikku','inniki','inneki','innaiku','innaikki','today','so','vandhu','vanthu','naan','na','i','ku','ka','for','and','um','the','a','sir','then','also','apram','hi','hello','am','is','are','my','today','இன்னைக்கு','இன்று','நான்','வந்து','சோ','ஸோ','அப்புறம்','ஒரு','பண்ணேன்','பண்ணினேன்','பண்ணது','அது','இது'];
+const GENERIC=/^(things|thing|items|item|stuff|saaman|samaan|பொருட்கள்|பொருள்|பொருளு|சாமான்|ஐட்டம்|ஐட்டம்ஸ்)$/;
 const has=(tok,list)=>list.some(k=>k.length<=3?tok===k:tok.startsWith(k));
 function tokenize(text){
   let t=String(text).toLowerCase().replace(/₹/g,' rupees ')
@@ -138,9 +139,9 @@ function parse(text,products){
   }else{
     const PEOPLE=/^(person|persons|people|peru|per$|பேர்|பேரு|customer|customers|kasttamar|aal|ஆள்|ஆளு|நபர்)/;
     const pc=nums.find(n=>free(n)&&!rupeeTagged(n)&&n.v<=100&&PEOPLE.test(toks[n.j+1]||''));
-    if(pc){const vi=toks.findIndex((t,i)=>i>pc.j&&has(t,KW.sale));const w=vi>0?toks.slice(pc.j+2,vi).filter(t=>!isKw(t)&&!PEOPLE.test(t)).pop():null;if(w){qty=pc.v;used.add(pc);pname=cap(w)}}
+    if(pc){const vi=toks.findIndex((t,i)=>i>pc.j&&has(t,KW.sale));const w=vi>0?toks.slice(pc.j+2,vi).filter(t=>!isKw(t)&&!PEOPLE.test(t)&&!/^(உமே|உம்|ம்|வந்து|நிறைய|niraya|lots|many)$/.test(t)).pop():null;if(w){qty=pc.v;used.add(pc);pname=GENERIC.test(w)?'Items':cap(w)}}
     const SHOP=/^(shop|kadai|kada|கடை|store|business|பிசினஸ்|ஷாப்|market|மார்க்கெட்|mart|supermarket)/;
-    if(!pname)for(const n of nums){if(!free(n)||rupeeTagged(n)||n.v>100)continue;const w=toks[n.j+1];if(w&&!isKw(w)&&!SHOP.test(toks[n.j+2]||'')){qty=n.v;used.add(n);pname=cap(w);break}}
+    if(!pname)for(const n of nums){if(!free(n)||rupeeTagged(n)||n.v>100)continue;const w=toks[n.j+1];if(w&&!isKw(w)&&!SHOP.test(toks[n.j+2]||'')&&!PEOPLE.test(w)&&!SHOP.test(w)&&!/^(super)$/.test(w)){qty=n.v;used.add(n);pname=cap(w);break}}
     if(!pname){const w=toks.filter(t=>!isKw(t));if(w.length)pname=cap(w[0])}
   }
   if(price==null){const saleAt=toks.map((t,i)=>has(t,KW.sale)?i:-1).filter(i=>i>=0);
@@ -374,7 +375,6 @@ function soldWords(text){const toks=tokenize(text),nums=parseNums(toks),out=[];
     if(/^(shop|kadai|kada|கடை|store|person|persons|people|பேர்|customer|super|market|mart)/.test(w)||/^(shop|kadai|கடை|store|market|மார்க்கெட்|mart|supermarket)/.test(nx))continue;
     out.push(w.replace(SUF,''))}
   return [...new Set(out)]}
-const GENERIC=/^(things|thing|items|item|stuff|saaman|samaan|பொருட்கள்|பொருள்|பொருளு|சாமான்|ஐட்டம்|ஐட்டம்ஸ்)$/;
 function fixProduct(x,text){
   if(!x||(x.type!=='sale'&&x.type!=='return')||!x.product)return x;
   const toks=tokenize(text),sw=soldWords(text).filter(w=>!GENERIC.test(w));
