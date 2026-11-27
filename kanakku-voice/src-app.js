@@ -670,7 +670,7 @@ function startFresh(b){
 // Tap: starts; tap again to finish (it also stops by itself after a long silence).
 // Press and hold: talk as long as you hold, it sends when you let go (like a WhatsApp voice note). Never cuts you off.
 {let downAt=0,holdT=null,wasRec=false;const mic=$('#mic');
-  const blocked=()=>{if(busy)return true;if(voiceOff){status('குரல் ஆஃப்: Gemini API key அமைக்கப்படவில்லை · Voice off: Gemini API key not set',true,'key');$('#typeIn').focus();return true}return false};
+  const blocked=()=>{if(busy)return true;if(voiceOff){status('குரல் ஆஃப்: Gemini API key இல்லை · Voice off: Gemini API key not set',true,'key');$('#typeIn').focus();return true}return false};
   mic.addEventListener('pointerdown',e=>{if(blocked())return;e.preventDefault();downAt=Date.now();wasRec=!!(rec&&rec.state==='recording');
     if(wasRec){stopRec();return}
     holdMode=false;startRec();holdT=setTimeout(()=>{holdMode=true;setRecHint()},450)});
@@ -712,5 +712,5 @@ $('#logoutBtn').addEventListener('click',async()=>{try{await post('/api/logout',
   if(d&&d.login){if(d.user)showUser(d.user);else showLogin()}
   if(d&&d.engine==='gemini')SEG_SEC=MAX_SEC+5;   // Gemini takes the whole recording in one piece
   if(d&&d.voice===false){voiceOff=true;$('#app').classList.add('demo');const tb=$('#tryBox');if(tb)tb.hidden=false;
-    const l=$('#lab');if(l)l.innerHTML='<b data-l="ta">உதாரணத்தைத் தட்டிப் பாருங்கள்</b><b data-l="en">Tap an example to try</b><span data-l="ta">ஒரு விற்பனையையோ கேள்வியையோ தட்டுங்கள்</span><span data-l="en">Pick a sale or a question below</span>';status('குரல் ஆஃப்: Gemini API key அமைக்கப்படவில்லை · Voice off: Gemini API key not set',true,'key')}}catch(e){}})();
+    const l=$('#lab');if(l)l.innerHTML='<b data-l="ta">உதாரணத்தைத் தட்டிப் பாருங்கள்</b><b data-l="en">Tap an example to try</b><span data-l="ta">ஒரு விற்பனையையோ கேள்வியையோ தட்டுங்கள்</span><span data-l="en">Pick a sale or a question below</span>';status('குரல் ஆஃப்: Gemini API key இல்லை · Voice off: Gemini API key not set',true,'key')}}catch(e){}})();
 }
