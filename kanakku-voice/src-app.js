@@ -244,6 +244,11 @@ function newRecorder(){
       if(!segs.length){status('கேட்கவில்லை · Too short. Please try again.',true);return}handleAudio(segs)}
     else{rec=newRecorder();rec.start()}};          // next piece starts straight away
   return r}
+const NO=/^(தப்பு|தப்பா|இல்ல|இல்லை|வேண்டாம்|அது தப்பு|thappu|illa|venam|vendam|no|nope|wrong|undo|cancel|delete( it)?|remove( it)?)[\s.!,]*(போச்சு|it|that)?[\s.!]*$/i;
+let lastSavedAt=0;
+function undoLast(lang){const e=S.entries.pop();if(!e)return;save();renderToday();lastSavedAt=0;
+  $('#result').innerHTML=`<article class="card"><span class="tag">எடுத்துட்டேன் · REMOVED</span><div class="box note">${esc(e.p||'')} · ${esc(rsSigned(e.net))} — removed. Say the sale again.</div></article>`;
+  speak(lang==='en'?'Okay, I removed it. Say it again.':'சரி, அதை எடுத்துட்டேன். திரும்ப சொல்லுங்க.',lang)}
 const YES=/^(சரி|சரிதான்|ஆமா|ஆமாம்|ஓகே|ok|okay|yes|yeah|correct|save|sari|seri|aama|aamaa|crct|சேவ் பண்ணு|save pannu)[\s.!,]*(சரி|பண்ணு|pannu|it)?[\s.!]*$/i;
 /* ---------- hands-free: stops by itself when you pause, and listens again after each answer ---------- */
 let handsFree=false,vad=null;
@@ -253,15 +258,18 @@ function startVad(){try{const AC=window.AudioContext||window.webkitAudioContext;
   const buf=new Float32Array(an.fftSize),t0=Date.now();let floor=0.005,heard=false,voiceAt=0,loud=0;
   const iv=setInterval(()=>{if(stopping){stopVad();return}an.getFloatTimeDomainData(buf);let sum=0;for(const v of buf)sum+=v*v;const rms=Math.sqrt(sum/buf.length),now=Date.now();
     floor=rms<floor?rms:Math.min(0.05,floor*1.01+0.00005);   // background noise level, follows the quietest moments
-    const thr=Math.max(0.015,floor*3);
-    if(rms>thr){loud+=1;if(loud>=2){heard=true;voiceAt=now}}else loud=0;
+    const thr=Math.max(0.02,floor*3.5);
+    if(rms>thr){loud+=1;if(loud>=4){heard=true;voiceAt=now}}else loud=0;
     if(heard&&now-voiceAt>SIL_MS)stopRec();
     else if(!heard&&now-t0>NOSPEECH_MS)cancelRec()},80);
   vad={ctx,iv}}catch(e){vad=null}}
 function stopVad(){if(!vad)return;clearInterval(vad.iv);try{vad.ctx.close()}catch(e){}vad=null}
 function cancelRec(){stopVad();segs=[];stopping=true;handsFree=false;canceled=true;if(rec&&rec.state==='recording')rec.stop()}
 let canceled=false;
-function listenAgain(){if(handsFree&&!busy&&!(rec&&rec.state==='recording'))setTimeout(()=>{if(handsFree&&!busy)startRec()},350)}
+const saveable=d=>d&&!d.amb&&!(d.type==='need_price'||(d.type==='sale'&&!d.costKnown));
+function listenAgain(){if(!handsFree||busy||(rec&&rec.state==='recording'))return;
+  if(saveable(current)){commit();return}                 // finished entry: save it by itself, then keep listening
+  setTimeout(()=>{if(handsFree&&!busy&&!(rec&&rec.state==='recording'))startRec()},900)}
 async function startRec(){
   if(!navigator.mediaDevices||!window.MediaRecorder){status('This browser cannot record. Please use Chrome, or type below.',true);return}
   try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}})}
@@ -291,6 +299,7 @@ async function handleText(text){
   text=str(text,1500);if(!text){status('கொஞ்சம் திரும்ப சொல்லுங்க · Please say it again',true);return}
   lastQ=text;
   if(current&&current.type!=='need_price'&&!(current.type==='sale'&&!current.costKnown)&&YES.test(text.trim())){commit();return}
+  if(!current&&NO.test(text.trim())&&lastSavedAt&&Date.now()-lastSavedAt<180000){undoLast(detectLang(text));return}
   // answering "how much each?" with just a number completes the pending sale
   // a follow-up answer is just a number; a sentence with a sale/expense/return word is a NEW entry
   const isNew=tokenize(text).some(t=>has(t,KW.sale)||has(t,KW.exp)||has(t,KW.ret));
@@ -461,19 +470,19 @@ const enRs=n=>`${Math.round(Math.abs(n)).toLocaleString('en-IN')} rupees`;
 const sing=n=>String(n).replace(/([a-z]{2,})s$/i,'$1');
 function replyTextEn(d){const q=d.qty||1,nm=q===1?sing(d.name||'item'):(d.name||'items'),one=sing(d.name||'item');
   if(d.type==='sale'&&!d.costKnown)return `${q} ${nm}. Total ${enRs(d.rev)}. How much did one ${one} cost you?`;
-  if(d.type==='sale')return `${d.net<0?'Careful. ':''}${q} ${nm}. Total ${enRs(d.rev)}. ${d.net<0?'Loss':'Profit'} ${enRs(d.net)}. Correct?`;
-  if(d.type==='return')return `${q} ${nm} returned. Loss ${enRs(d.net)}. Correct?`;
-  if(d.type==='expense')return `Expense ${enRs(d.amount)}. Correct?`;
-  if(d.type==='product_price')return `${nm}. Cost ${enRs(d.cost)}. Selling price ${enRs(d.price)}. Correct?`;
+  if(d.type==='sale')return `${d.net<0?'Careful. ':''}${q} ${nm}. Total ${enRs(d.rev)}. ${d.net<0?'Loss':'Profit'} ${enRs(d.net)}. Saving it.`;
+  if(d.type==='return')return `${q} ${nm} returned. Loss ${enRs(d.net)}. Saving it.`;
+  if(d.type==='expense')return `Expense ${enRs(d.amount)}. Saving it.`;
+  if(d.type==='product_price')return `${nm}. Cost ${enRs(d.cost)}. Selling price ${enRs(d.price)}. Saving it.`;
   if(d.type==='need_price')return `${q} ${nm}. How much for each one?`;
   return ''}
 function replyText(d){
   if(d&&d.lang==='en')return replyTextEn(d);
   if(d.type==='sale'&&!d.costKnown)return `${taQty(d.qty)} ${d.ta}. மொத்தம் ${taRs(d.rev)}. ஒரு ${d.ta} வாங்கின விலை எவ்வளவு?`;
-  if(d.type==='sale')return `${d.net<0?'கவனம். ':''}${taQty(d.qty)} ${d.ta}. மொத்தம் ${taRs(d.rev)}. ${d.net<0?'நஷ்டம்':'லாபம்'} ${taRs(d.net)}. சரியா?`;
-  if(d.type==='return')return `${taQty(d.qty)} ${d.ta} ரிட்டர்ன். நஷ்டம் ${taRs(d.net)}. சரியா?`;
-  if(d.type==='expense')return `செலவு ${taRs(d.amount)}. சரியா?`;
-  if(d.type==='product_price')return `${d.ta}. வாங்கின விலை ${taRs(d.cost)}. விக்கிற விலை ${taRs(d.price)}. சரியா?`;
+  if(d.type==='sale')return `${d.net<0?'கவனம். ':''}${taQty(d.qty)} ${d.ta}. மொத்தம் ${taRs(d.rev)}. ${d.net<0?'நஷ்டம்':'லாபம்'} ${taRs(d.net)}. சேவ் பண்றேன்.`;
+  if(d.type==='return')return `${taQty(d.qty)} ${d.ta} ரிட்டர்ன். நஷ்டம் ${taRs(d.net)}. சேவ் பண்றேன்.`;
+  if(d.type==='expense')return `செலவு ${taRs(d.amount)}. சேவ் பண்றேன்.`;
+  if(d.type==='product_price')return `${d.ta}. வாங்கின விலை ${taRs(d.cost)}. விக்கிற விலை ${taRs(d.price)}. சேவ் பண்றேன்.`;
   if(d.type==='need_price')return `${taQty(d.qty)} ${d.ta}. ஒன்னுக்கு எவ்வளவு ரூபா?`;
   return '';
 }
@@ -552,7 +561,8 @@ async function speak(text,lang='ta'){
   catch(e){dbg.tts_error=e.message;showDbg();
     try{const v=speechSynthesis.getVoices().find(v=>(lang==='en'?/^en/i:/^ta/i).test(v.lang));if(v){const u=new SpeechSynthesisUtterance(text);u.voice=v;u.lang=v.lang;u.onend=listenAgain;speechSynthesis.speak(u)}else listenAgain()}catch(e2){}}
 }
-async function play(){if(!lastAudio)return;try{const a=new Audio(lastAudio);a.onended=listenAgain;await a.play()}catch(e){status('Tap 🔁 Hear again to play the voice.')}}
+const RATE=0.9;   // Gemini's voice is quick; 0.9 = a little slower (pitch kept)
+async function play(){if(!lastAudio)return;try{const a=new Audio(lastAudio);a.playbackRate=RATE;a.preservesPitch=true;a.onended=listenAgain;await a.play()}catch(e){status('Tap 🔁 Hear again to play the voice.')}}
 function showFix(text){$('#fixBox').hidden=false;$('#fixText').value=text||'';$('#fixText').focus()}
 function commit(){
   const d=current;if(!d)return;
@@ -561,16 +571,17 @@ function commit(){
     if(d.type==='product_price'){p.cost=d.cost;p.price=d.price}else{if(d.costChanged)p.cost=d.cost;if(!p.price)p.price=d.price}}
   if(d.type!=='product_price')S.entries.push({ts:Date.now(),net:d.type==='expense'?-d.amount:d.net,text:str(d.text,120),
     k:d.type,p:str(d.type==='expense'?d.label:d.name,40),ta:str(d.ta||'',40),q:d.qty||0,r:d.type==='sale'?d.rev:0});
-  save();renderToday();$('#saidBox').hidden=true;status('');current=null;
+  save();renderToday();$('#saidBox').hidden=true;status('');current=null;lastSavedAt=Date.now();
   const t0=new Date();t0.setHours(0,0,0,0);const today=S.entries.filter(e=>e.ts>=t0.getTime()).reduce((a,e)=>a+e.net,0);
   const what=d.type==='sale'?`${esc(d.name)} (${d.qty} × ${rs(d.price)})`:d.type==='expense'?esc(d.label):esc(d.name||'');
   const amt=d.type==='product_price'?null:d.type==='expense'?-d.amount:d.net;
   $('#result').innerHTML=`<article class="card saved"><div class="tick">${IC.tick}</div><h2>சேமிக்கப்பட்டது</h2><p class="note" style="margin:-8px 0 0">Saved</p>
     <div class="box" style="width:100%;text-align:left"><b>${what}</b>${amt===null?'<div class="note">Prices saved</div>':`<div class="row"><span>${amt<0?'நஷ்டம் · Loss':'லாபம் · Profit'}</span><b class="num ${amt<0?'neg':'pos'}">${esc(rsSigned(amt))}</b></div>`}
     <div class="row"><span>${today<0?'இன்னைக்கு நஷ்டம் · Today\'s loss':'இன்னைக்கு லாபம் · Today\'s profit'}</span><b class="num ${today<0?'neg':'pos'}">${esc(rsSigned(today))}</b></div></div>
-    <button class="btn pri" id="nextBtn">🎙️ அடுத்த கணக்கு · Next sale</button></article>`;
+    <div class="two"><button class="btn" id="undoBtn">↩ தப்பு · Undo</button><button class="btn pri" id="nextBtn">🎙️ அடுத்தது · Next</button></div>
+    <p class="note" style="margin:0">தப்பா இருந்தா “தப்பு” சொல்லுங்க · Wrong? Just say “wrong”.</p></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'center'})});
-  if(handsFree){const en=d.lang==='en';lastReply=null;speak(en?'Saved. Tell me the next one.':'சேமிச்சுட்டேன். அடுத்தது சொல்லுங்க.',en?'en':'ta')}
+  if(handsFree){const en=d.lang==='en';lastReply=null;speak(en?'Saved. Tell me the next one.':'சேவ் பண்ணிட்டேன். அடுத்தது சொல்லுங்க.',en?'en':'ta')}
 }
 
 /* ---------- start fresh: delete every sale and every remembered product ---------- */
@@ -601,6 +612,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.dataset.try){window.scrollTo({top:0,behavior:'smooth'});handleText(b.dataset.try)}
   else if(b.id==='resetBtn'){handsFree=false;startFresh(b)}
   else if(b.dataset.per){lastQ='';showSummary(b.dataset.per,sumFocus,sumLang)}
+  else if(b.id==='undoBtn')undoLast('ta');
   else if(b.id==='closeBtn'){handsFree=false;$('#result').innerHTML='';$('#saidBox').hidden=true;window.scrollTo({top:0,behavior:'smooth'})}
   else if(b.id==='today'){$('#saidBox').hidden=true;lastQ='';showSummary('today')}
   else if(b.id==='nextBtn'){handsFree=true;$('#result').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});startRec()}});

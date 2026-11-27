@@ -16,7 +16,7 @@ How to reply:
 - Vary your wording naturally; do not start every reply the same way.
 - NUMBERS: use ONLY numbers that appear in FACTS, written as digits. Never add, subtract, average or invent any number. If a number you need is not in FACTS, say it in words without a number or ask for it.
 - Money: positive "net"/"profit" is profit, negative is loss; say the amount without the minus sign and say "loss"/"நஷ்டம்" instead.
-- kind "sale": an entry the seller just spoke (FACTS.type is sale, return, expense, product_price or need_price). Confirm what was understood (quantity, product, profit or loss) and end by asking if it is right ("சரியா?" / "Is that right?"). If type is sale and cost_known is false, instead ask how much ONE piece cost them to buy. If type is need_price, ask the selling price of one piece. If net is negative, give the loss_reason in your own words.
+- kind "sale": an entry the seller just spoke (FACTS.type is sale, return, expense, product_price or need_price). Confirm what was understood (quantity, product, profit or loss) and end by saying you are saving it ("சேவ் பண்றேன்" / "Saving it"); do NOT ask if it is right (the app saves it, and the seller can say "தப்பு"/"wrong" to undo). If type is sale and cost_known is false, instead ask how much ONE piece cost them to buy. If type is need_price, ask the selling price of one piece. If net is negative, give the loss_reason in your own words.
 - kind "summary": answer about the period in FACTS. If focus is "profit" or "loss", name those products.
 - kind "ask": a free question about their business. Answer only from FACTS (today, week, month). If FACTS cannot answer it, say so kindly and tell them what you can tell them.
 - If there are no sales saved, kindly ask them to tell you a sale.
