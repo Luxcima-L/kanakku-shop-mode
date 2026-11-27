@@ -554,6 +554,9 @@ function setReply(say,lang,show){const el=$('#result .reply .rt'),el2=$('#result
 async function talk(kind,facts,lang,fallback,fallbackShow){
   const my=++replySeq;const el=$('#result .reply .rt');lastReply=null;const tR=performance.now();const screen=globalThis.KLANG||'ta';
   if(fallback)setReply(fallback,lang,fallbackShow);
+  // Sales: speed matters most, so speak the app's own ready sentence straight away (Gemini's voice).
+  // Questions and summaries still get a natural reply written by Gemini.
+  if(kind==='sale'&&fallback){dbg.reply_by='fixed sentence (fast)';showDbg();lastReply={t:fallback,lang};speak(fallback,lang);return}
   if(!voiceOff){if(el)el.classList.add('wait');
     try{const r=await Promise.race([post('/api/reply',{kind,question:lastQ,lang,screen,facts,voice:true}),new Promise((_,j)=>setTimeout(()=>j(new Error('slow')),20000))]);
       if(my!==replySeq)return;
@@ -603,7 +606,9 @@ function showResult(d){
     <div class="box reply">${IC.spk}<div><span class="rt">${esc(reply)}</span><small class="rt2"></small></div></div>
     <div class="acts">${canSave?'<button class="btn pri" id="okBtn">✓ சரி · Save</button>':''}<div class="two"><button class="btn" id="fixBtn">✎ திருத்து · Fix</button><button class="btn tur" id="againBtn">🔁 Hear again</button></div></div></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
-  talk('sale',entryFacts(d),d.lang||'ta',reply,replyText({...d,lang:globalThis.KLANG||'ta'}));
+  {// Speed: a sale gets Kanakku's own ready sentence straight away (no wait for AI wording).
+    // Natural AI replies are kept for questions, where the wording matters more.
+    const lg=d.lang||'ta';++replySeq;setReply(reply,lg,replyText({...d,lang:globalThis.KLANG||'ta'}));lastReply={t:reply,lang:lg};dbg.reply_by='fixed sentence (fast)';showDbg();speak(reply,lg)}
 }
 const VOICE_CACHE=new Map();
 async function speak(text,lang='ta'){
