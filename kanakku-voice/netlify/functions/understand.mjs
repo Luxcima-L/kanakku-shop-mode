@@ -5,7 +5,8 @@ import { guard, sarvam, fail, ok, clampNum, cleanStr } from "../lib/guard.mjs";
 const SYSTEM = `You read one spoken bookkeeping sentence from a small seller in Tamil Nadu.
 It may be Tamil, English or Tanglish, in Tamil or Latin script, with filler words (vandhu, so, apram, naan).
 Return ONLY a JSON object with these keys:
-{"type":"sale"|"expense"|"return"|"product_price"|"unknown",
+{"type":"sale"|"expense"|"return"|"product_price"|"summary"|"unknown",
+ "period":"today"|"yesterday"|"week"|"month"|null,   // only for "summary"
  "product":"English singular Title Case name, e.g. Diary, Sticker book, or null",
  "product_ta":"the product name in Tamil script, e.g. டைரி, or null",
  "qty":number|null,
@@ -23,9 +24,11 @@ Rules:
 - "return", "ரிட்டர்ன்", "திரும்ப வந்துச்சு" = type "return".
 - If the speaker says they SOLD something (sale pannen, sale பண்ணேன், vithen, வித்தேன், விற்றேன், sold, kuduthen), the type is ALWAYS "sale", even if they also mention the original/buying cost. Put the buying cost in cost_each and the selling price in price_each. "oru dress" / "ஒரு dress" means qty 1.
 - "product_price" is ONLY for setting prices when nothing was sold (e.g. "diary vaangina vilai 60, vikkura vilai 150").
+- A QUESTION about profit with no new sale (e.g. "இன்னைக்கு லாபம் எவ்வளவு?", "indha vaaram evlo sambathichen?", "this month profit?") is type "summary" with period "today", "yesterday", "week" or "month" (default "today"). All other fields null.
 - Use the known products list to match names. Never invent numbers that were not said; use null.`;
 
-const TYPES = ["sale", "expense", "return", "product_price", "unknown"];
+const TYPES = ["sale", "expense", "return", "product_price", "summary", "unknown"];
+const PERIODS = ["today", "yesterday", "week", "month"];
 
 export default async (req) => {
   const refused = await guard(req, "ai", 400);
@@ -63,6 +66,7 @@ export default async (req) => {
   // Whitelist and clamp everything the AI returns.
   return ok({
     type: TYPES.includes(x.type) ? x.type : "unknown",
+    period: PERIODS.includes(x.period) ? x.period : null,
     product: cleanStr(x.product, 40) || null,
     product_ta: cleanStr(x.product_ta, 40) || null,
     qty: clampNum(x.qty, 0, 100000),

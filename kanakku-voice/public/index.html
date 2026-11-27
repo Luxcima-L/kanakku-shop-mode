@@ -101,9 +101,16 @@ main{flex:1;padding:20px 16px 18px;display:flex;flex-direction:column;gap:16px}
 @media (prefers-reduced-motion:reduce){.waves i,.ring::before,.ring::after,.spin{animation:none!important}}
 
 /* today chip */
-.today{min-height:44px;padding:8px 16px;border-radius:999px;background:var(--lowest);border:1px solid var(--line);display:inline-flex;align-items:center;gap:8px;font-weight:700}
+.today{font:inherit;color:var(--ink);cursor:pointer;min-height:44px;padding:8px 16px;border-radius:999px;background:var(--lowest);border:1px solid var(--line);display:inline-flex;align-items:center;gap:8px;font-weight:700}
 .today svg{width:20px;height:20px}
 .today .pos,.today .neg{font-weight:800}
+
+/* summary period buttons */
+.segs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--low);border:1px solid var(--line);border-radius:var(--r-md);padding:4px}
+.seg{font:inherit;min-height:48px;border:0;border-radius:var(--r);background:transparent;color:var(--mut);font-weight:700;font-size:15px;line-height:1.15;cursor:pointer}
+.seg small{display:block;font-size:12px;font-weight:500}
+.seg.on{background:var(--pri);color:var(--on-pri)}
+.row small{color:var(--mut)}
 
 /* status line (thinking / messages) */
 .status{min-height:0;text-align:center;color:var(--mut);font-size:15px;display:flex;align-items:center;justify-content:center;gap:10px}
@@ -199,8 +206,8 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
       </button>
     </div>
     <div class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="lab" id="lab"><b>தட்டி பேசுங்கள்</b><span>Tap, speak your sale, then tap again</span></div>
-    <div class="today" id="today" hidden></div>
+    <div class="lab" id="lab"><b>தட்டி பேசுங்கள்</b><span>Speak a sale · or ask “இன்னைக்கு லாபம் எவ்வளவு?”</span></div>
+    <button class="today" id="today" type="button" aria-label="Show today's profit summary" hidden></button>
   </section>
 
   <div class="status" id="status" aria-live="polite"></div>
