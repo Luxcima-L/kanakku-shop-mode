@@ -68,6 +68,14 @@ body{margin:0;color:var(--ink);font:400 16px/1.5 "Mukta Malar",system-ui,sans-se
 .top>div:nth-child(2){flex:1;min-width:0}
 .segs.langsw{flex:none;padding:3px;gap:2px;grid-template-columns:repeat(2,auto)}.langsw .seg{padding:6px 10px;font-size:14px;min-height:36px}
 .lx{display:none!important}
+.login{padding:28px 16px;display:flex;justify-content:center}
+.login form{width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px}
+.login h2{margin:0;font-size:24px}.login label{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:15px}
+.login input{font:inherit;font-size:17px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--lowest);color:inherit}
+.login input:focus{outline:3px solid color-mix(in srgb,var(--saffron) 60%,transparent);outline-offset:1px}
+.lgerr{color:var(--bad);font-weight:700;min-height:1.2em}
+.app.locked main{display:none}
+.who{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}.who button{font:inherit;font-size:13px;border:1px solid var(--line);background:transparent;border-radius:999px;padding:4px 10px;cursor:pointer;color:inherit}
 html[lang=en] [data-l=ta],html[lang=ta] [data-l=en]{display:none!important}
 .lab span{text-wrap:balance;max-width:34ch;margin-inline:auto}
 
@@ -208,12 +216,26 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
   <div>
     <h1>கணக்கு · Kanakku</h1>
     <p>பேசுங்க, லாபம் தெரியும் · Speak, know your profit</p>
+    <div class="who" id="who" hidden><span id="whoName"></span><button type="button" id="logoutBtn"><span data-l="ta">வெளியேறு</span><span data-l="en">Log out</span></button></div>
   </div>
   <div class="segs langsw" id="langSw" role="group" aria-label="Language">
     <button class="seg" data-lang="ta" aria-pressed="true">தமிழ்</button>
     <button class="seg" data-lang="en" aria-pressed="false">English</button>
   </div>
 </header>
+
+<section class="login" id="login" hidden aria-labelledby="loginTitle">
+  <form id="loginForm" class="card" autocomplete="on">
+    <h2 id="loginTitle"><span data-l="ta">உள்நுழையுங்கள்</span><span data-l="en">Log in</span></h2>
+    <p class="note"><span data-l="ta">உங்கள் பயனர் பெயரும் கடவுச்சொல்லும் போடுங்கள்</span><span data-l="en">Enter your username and password</span></p>
+    <label><span data-l="ta">பயனர் பெயர்</span><span data-l="en">Username</span>
+      <input id="lgUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" required></label>
+    <label><span data-l="ta">கடவுச்சொல்</span><span data-l="en">Password</span>
+      <input id="lgPass" name="password" type="password" autocomplete="current-password" maxlength="100" required></label>
+    <div class="lgerr" id="lgErr" role="alert"></div>
+    <button class="btn pri" type="submit" id="lgGo"><span data-l="ta">உள்ளே போ</span><span data-l="en">Log in</span></button>
+  </form>
+</section>
 
 <main>
   <section class="hero" aria-label="Voice input">

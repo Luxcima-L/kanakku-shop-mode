@@ -19,6 +19,7 @@ import tts, { config as ttsCfg } from "./netlify/functions/tts.mjs";
 import status from "./netlify/functions/status.mjs";
 import { voiceReady, provider } from "./netlify/lib/guard.mjs";
 import reply, { config as replyCfg } from "./netlify/functions/reply.mjs";
+import login from "./netlify/functions/login.mjs";
 
 const ROOT = fileURLToPath(new URL("./public/", import.meta.url));
 const PORT = Number(process.env.PORT) || 8080;
@@ -32,6 +33,8 @@ const ROUTES = {
   "/api/understand": { handler: understand, limit: aiCfg.rateLimit.windowLimit },
   "/api/tts": { handler: tts, limit: ttsCfg.rateLimit.windowLimit },
   "/api/reply": { handler: reply, limit: replyCfg.rateLimit.windowLimit },
+  "/api/login": { handler: login, limit: 20 },
+  "/api/logout": { handler: login, limit: 20 },
 };
 
 const MIME = {

@@ -89,6 +89,7 @@ The live version is hosted on Netlify (same code, Netlify Functions).
 
 ## Security
 
+- **Optional login.** Set `APP_USERS="name:password,name2:password2"` to show a login screen. Accounts live only in that environment variable. Sessions are signed, HttpOnly, SameSite=Strict cookies (7 days); wrong passwords are limited to 8 tries per 15 minutes; every voice API refuses requests without a valid session. Leave it empty (the Docker default) and the app opens straight to the main screen.
 - **No secrets in this repository.** Keys are read only from the `GEMINI_API_KEY` (and optional `SARVAM_API_KEY`) environment variables (`.env` is git-ignored).
 - API accepts **POST only, from this website only** (origin check). Other sites get `403`.
 - **Rate limits** per visitor and **daily caps** (STT 200, AI 400, TTS 120 per day; change with `DAILY_CAP_*`) so nobody can drain the credits.

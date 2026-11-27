@@ -2,6 +2,7 @@
 // The Sarvam key lives only in the SARVAM_API_KEY environment variable
 // (Netlify site settings, or the .env file used by docker compose). Never in code.
 import { getStore } from "@netlify/blobs";
+import { createHmac, createHash, timingSafeEqual } from "node:crypto";
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
@@ -82,10 +83,63 @@ export const useGemini = () => provider() === "gemini";
 // a friendly "key not set" message instead of failing.
 export const voiceReady = () => Boolean(useGemini() ? geminiKey() : apiKey());
 
+// ---------- login (optional) ----------
+// Accounts come ONLY from the APP_USERS environment variable, e.g.  APP_USERS="seller1:pass1,judge:pass2"
+// (never stored in the code). When APP_USERS is empty (default for Docker), there is no login screen.
+export function users() {
+  const raw = envStr("APP_USERS", "");
+  return raw.split(",").map((p) => p.trim()).filter(Boolean).map((p) => {
+    const i = p.indexOf(":");
+    return i > 0 ? { name: p.slice(0, i).trim(), pass: p.slice(i + 1) } : null;
+  }).filter((u) => u && u.name && u.pass);
+}
+export const loginOn = () => users().length > 0;
+const sha = (x) => createHash("sha256").update(String(x)).digest();
+const sessionSecret = () => sha(envStr("SESSION_SECRET", "") || ("kanakku|" + envStr("APP_USERS", "") + "|" + geminiKey() + "|" + apiKey()));
+const b64 = (x) => Buffer.from(x).toString("base64url");
+const sign = (payload) => createHmac("sha256", sessionSecret()).update(payload).digest("base64url");
+export const SESSION_DAYS = 7;
+
+// Checks a username and password in constant time. Returns the account name or null.
+export function checkLogin(name, pass) {
+  let found = null;
+  for (const u of users()) {
+    const okName = timingSafeEqual(sha(String(name).toLowerCase()), sha(u.name.toLowerCase()));
+    const okPass = timingSafeEqual(sha(pass), sha(u.pass));
+    if (okName && okPass) found = u.name;
+  }
+  return found;
+}
+export function makeSession(name) {
+  const payload = b64(JSON.stringify({ u: name, e: Date.now() + SESSION_DAYS * 864e5 }));
+  return `${payload}.${sign(payload)}`;
+}
+export function sessionUser(req) {
+  const m = /(?:^|;\s*)kk_s=([A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+)/.exec(req.headers.get("cookie") || "");
+  if (!m) return null;
+  const [payload, sig] = m[1].split(".");
+  const good = sign(payload);
+  if (sig.length !== good.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null;
+  try {
+    const x = JSON.parse(Buffer.from(payload, "base64url").toString());
+    if (!x || typeof x.u !== "string" || !(x.e > Date.now())) return null;
+    return users().some((u) => u.name === x.u) ? x.u : null;   // removed accounts stop working at once
+  } catch { return null; }
+}
+export function sessionCookie(req, value, maxAge) {
+  const https = new URL(req.url).protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
+  return `kk_s=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${https ? "; Secure" : ""}`;
+}
+export function clientIp(req) {
+  return (req.headers.get("x-nf-client-connection-ip") || req.headers.get("x-forwarded-for") || "?").split(",")[0].trim().slice(0, 64);
+}
+export const sameSite = (req) => sameOrigin(req);
+
 // Runs every check. Returns a Response if the request must be refused, otherwise null.
 export async function guard(req, kind, defaultCap) {
   if (req.method !== "POST") return fail(405, "Method not allowed");
   if (!sameOrigin(req)) return fail(403, "Forbidden");
+  if (loginOn() && !sessionUser(req)) return fail(401, "Please log in.");
   if (!voiceReady()) return fail(503, "Voice key not set (GEMINI_API_KEY). Typing still works.");
   const cap = envNum(`DAILY_CAP_${kind.toUpperCase()}`, defaultCap);
   try {

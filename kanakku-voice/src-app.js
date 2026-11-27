@@ -217,6 +217,7 @@ async function post(path,body,isForm){
   const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),30000);
   try{const r=await fetch(path,{method:'POST',body:isForm?body:JSON.stringify(body),headers:isForm?{}:{'content-type':'application/json'},signal:ctrl.signal,credentials:'same-origin'});
     let d=null;try{d=await r.json()}catch(e){}
+    if(r.status===401&&path!=='/api/login'&&globalThis.kShowLogin)globalThis.kShowLogin();
     if(!r.ok){const er=new Error((d&&typeof d.error==='string'?d.error:'Server error').slice(0,120));er.data=d;er.status=r.status;throw er}return d}
   finally{clearTimeout(t)}
 }
@@ -685,7 +686,18 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='nextBtn'){$('#result').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});startRec()}});
 
 /* ---------- is voice switched on? (no key = typing still works) ---------- */
+/* ---------- login (only when the server has accounts set in APP_USERS) ---------- */
+function showLogin(){$('#app').classList.add('locked');$('#login').hidden=false;$('#who').hidden=true;setTimeout(()=>{const u=$('#lgUser');if(u)u.focus()},50)}
+function showUser(name){$('#app').classList.remove('locked');$('#login').hidden=true;if(name){$('#whoName').textContent='👤 '+name;$('#who').hidden=false}}
+globalThis.kShowLogin=showLogin;
+$('#loginForm').addEventListener('submit',async e=>{e.preventDefault();const err=$('#lgErr'),go=$('#lgGo');err.textContent='';go.disabled=true;
+  try{const d=await post('/api/login',{username:$('#lgUser').value.trim(),password:$('#lgPass').value});$('#lgPass').value='';showUser(d&&d.user)}
+  catch(x){err.textContent=x.status===401?(globalThis.KLANG==='en'?'Wrong username or password.':'பயனர் பெயர் அல்லது கடவுச்சொல் தவறு.'):x.status===429?(globalThis.KLANG==='en'?'Too many tries. Please wait 15 minutes.':'அதிக முயற்சி. 15 நிமிடம் கழித்து முயலுங்கள்.'):x.message}
+  finally{go.disabled=false}});
+$('#logoutBtn').addEventListener('click',async()=>{try{await post('/api/logout',{})}catch(e){}showLogin()});
+
 (async()=>{try{const r=await fetch('/api/status',{credentials:'same-origin'});const d=await r.json();
+  if(d&&d.login){if(d.user)showUser(d.user);else showLogin()}
   if(d&&d.engine==='gemini')SEG_SEC=MAX_SEC+5;   // Gemini takes the whole recording in one piece
   if(d&&d.voice===false){voiceOff=true;const tb=$('#tryBox');if(tb)tb.hidden=false;status('🔑 Voice key not set (GEMINI_API_KEY) · குரல் இப்போ இல்லை. கீழே type பண்ணுங்க — typing works.',true);
     const l=$('#lab');if(l)l.innerHTML='<b data-l="ta">குரல் இப்போ இல்லை</b><b data-l="en">Voice is off</b><span data-l="ta">கீழே type பண்ணுங்க, இல்ல ஒரு உதாரணத்தை தட்டுங்க</span><span data-l="en">Type below, or tap an example</span>'}}catch(e){}})();
