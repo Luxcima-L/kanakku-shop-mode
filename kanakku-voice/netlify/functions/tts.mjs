@@ -18,7 +18,8 @@ async function geminiVoice(text, en) {
   const models = [...new Set([envStr("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts"), "gemini-3.8-flash-lite-tts"])];
   for (const model of models) {
     const r = await gemini(model, {
-      contents: [{ role: "user", parts: [{ text }]   // only the reply itself: any instruction here would be read out loud }],
+      // Only the reply itself: any instruction added here would be read out loud.
+      contents: [{ role: "user", parts: [{ text }] }],
       generationConfig: {
         responseModalities: ["AUDIO"],
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: envStr("GEMINI_VOICE", "Puck") } } },
