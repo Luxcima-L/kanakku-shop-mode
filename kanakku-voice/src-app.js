@@ -227,7 +227,7 @@ const status=(m,err,kind)=>{const s=$('#status');s.textContent=m||'';s.classList
 const dbg={};const showDbg=()=>{$('#debug').textContent=JSON.stringify(dbg,null,2)};
 function renderToday(){const t0=new Date();t0.setHours(0,0,0,0);const v=S.entries.filter(e=>e.ts>=t0.getTime()).reduce((a,e)=>a+e.net,0);
   const t=$('#today');if(!S.entries.length){t.hidden=true;return}t.hidden=false;
-  t.innerHTML=`<span class="${v<0?'neg':'pos'}">${v<0?IC.down:IC.up}</span><span>${v<0?'இன்னைக்கு நஷ்டம் · Loss':'இன்னைக்கு லாபம் · Profit'}</span><span class="amt num ${v<0?'neg':'pos'}">${esc(rsSigned(v))}</span>`}
+  t.innerHTML=`<span class="${v<0?'neg':'pos'}">${v<0?IC.down:IC.up}</span><span>${v<0?'இன்னைக்கு நஷ்டம் · Today\'s loss':'இன்னைக்கு லாபம் · Today\'s profit'}</span><span class="amt num ${v<0?'neg':'pos'}">${esc(rsSigned(v))}</span>`}
 renderToday();
 
 /* ---------- one language at a time: தமிழ் or English (switch at the top) ---------- */
@@ -463,6 +463,10 @@ function soldWords(text){const toks=tokenize(text),nums=parseNums(toks),out=[];
   return [...new Set(out)]}
 function fixProduct(x,text){
   if(!x||(x.type!=='sale'&&x.type!=='return')||!x.product)return x;
+  // amount words are never a product ("ஒரு லட்சத்துக்கு sale" -> not a product called "Lakh")
+  const AMT=/^(lakh|lac|laksh|crore|thousand|hundred|rupee|rs$|amount|money|cash|லட்ச|கோடி|ஆயிர|ரூபா|பணம்|காசு)/i;
+  if(AMT.test(String(x.product).trim())||AMT.test(String(x.product_ta||'').trim())){const sw0=soldWords(text).filter(w=>!GENERIC.test(w)&&!AMT.test(w));
+    x=sw0.length===1?{...x,product:/[஀-௿]/.test(sw0[0])?sw0[0]:cap(sw0[0]),product_ta:/[஀-௿]/.test(sw0[0])?sw0[0]:null}:{...x,product:'Items',product_ta:'பொருட்கள்'};return x}
   const toks=tokenize(text),sw=soldWords(text).filter(w=>!GENERIC.test(w));
   const said=a=>{if(!a)return false;const f=String(a).toLowerCase().split(/\s+/)[0];return f.length>1&&toks.some(t=>{const r=t.replace(SUF,'');return t.startsWith(f)||(r.length>2&&f.startsWith(r))})};
   const pn=String(x.product).toLowerCase(),pt=String(x.product_ta||'').toLowerCase();
