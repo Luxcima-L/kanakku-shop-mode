@@ -74,6 +74,7 @@ body{margin:0;color:var(--ink);font:400 16px/1.5 "Mukta Malar",system-ui,sans-se
 .login input{font:inherit;font-size:17px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--lowest);color:inherit}
 .login input:focus{outline:3px solid color-mix(in srgb,var(--saffron) 60%,transparent);outline-offset:1px}
 .lgerr{color:var(--bad);font-weight:700;min-height:1.2em}
+.lghint{margin:0;font-size:14px;color:var(--mut)}
 .app.locked main{display:none}
 .who{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}.who button{font:inherit;font-size:13px;border:1px solid var(--line);background:transparent;border-radius:999px;padding:4px 10px;cursor:pointer;color:inherit}
 html[lang=en] [data-l=ta],html[lang=ta] [data-l=en]{display:none!important}
@@ -249,6 +250,7 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
     <label><span data-l="ta">கடவுச்சொல்</span><span data-l="en">Password</span>
       <input id="lgPass" name="password" type="password" autocomplete="current-password" maxlength="100" required></label>
     <div class="lgerr" id="lgErr" role="alert"></div>
+    <p class="note lghint"><span data-l="ta">நடுவர்களுக்கு: உள்நுழைவு விவரம் pitch deck-இன் கடைசி பக்கத்தில் உள்ளது.</span><span data-l="en">Judges: the login details are on the last page of the pitch deck.</span></p>
     <button class="btn pri" type="submit" id="lgGo"><span data-l="ta">உள்ளே போ</span><span data-l="en">Log in</span></button>
   </form>
 </section>
