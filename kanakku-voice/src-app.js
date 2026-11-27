@@ -174,7 +174,7 @@ const rs=n=>(n<0?'−':'')+'₹'+Math.abs(Math.round(n)).toLocaleString('en-IN')
 const rsSigned=n=>(n>0?'+':'')+rs(n);
 const num=(x,min=0,max=1e7)=>{if(x===null||x===undefined||x==='')return null;x=Number(x);return Number.isFinite(x)?Math.min(max,Math.max(min,x)):null};
 const str=(x,n=60)=>typeof x==='string'?x.replace(/[\u0000-\u001f\u007f<>]/g,'').trim().slice(0,n):'';
-const KEY='kanakku-voice-v2',MAX_SEC=25;
+const KEY='kanakku-voice-v2',MAX_SEC=55;
 
 /* ---------- local data (this device only) ---------- */
 const DEFAULT_PRODUCTS=[];
@@ -223,31 +223,44 @@ renderToday();
 let rec=null,chunks=[],stream=null,tick=null,startAt=0,busy=false;
 function setRec(on){$('#app').classList.toggle('is-rec',on);$('#mic').setAttribute('aria-label',on?'Tap to finish':'Tap to start speaking');
   $('#lab').innerHTML=on?'<b>முடிஞ்சதும் திரும்ப தட்டுங்க</b><span>Listening… tap again when you finish</span>':'<b>தட்டி பேசுங்கள்</b><span>Speak a sale · or ask “இன்னைக்கு லாபம் எவ்வளவு?”</span>'}
+// Sarvam's quick speech-to-text takes at most 30 s per file, so a long recording is
+// cut into pieces of SEG_SEC seconds (each a complete audio file) and the texts are joined.
+const SEG_SEC=28;let segs=[],mime='',stopping=false;
+function newRecorder(){
+  const r=new MediaRecorder(stream,mime?{mimeType:mime,audioBitsPerSecond:32000}:{});const parts=[];
+  r.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
+  r.onstop=()=>{const blob=new Blob(parts,{type:r.mimeType||mime||'audio/webm'});if(blob.size>=1500)segs.push(blob);
+    if(stopping){stream.getTracks().forEach(t=>t.stop());clearInterval(tick);$('#timer').textContent='';setRec(false);
+      if(!segs.length){status('கேட்கவில்லை · Too short. Please try again.',true);return}handleAudio(segs)}
+    else{rec=newRecorder();rec.start()}};          // next piece starts straight away
+  return r}
 async function startRec(){
   if(!navigator.mediaDevices||!window.MediaRecorder){status('This browser cannot record. Please use Chrome, or type below.',true);return}
   try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}})}
   catch(e){status('மைக் அனுமதி தேவை · Please allow the microphone.',true);return}
-  const type=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
-  chunks=[];rec=new MediaRecorder(stream,type?{mimeType:type,audioBitsPerSecond:32000}:{});
-  rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-  rec.onstop=()=>{stream.getTracks().forEach(t=>t.stop());clearInterval(tick);$('#timer').textContent='';setRec(false);
-    const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});if(blob.size<1500){status('கேட்கவில்லை · Too short. Please try again.',true);return}handleAudio(blob)};
-  rec.start();startAt=Date.now();setRec(true);status('');
-  tick=setInterval(()=>{const s=Math.floor((Date.now()-startAt)/1000);$('#timer').textContent=`0:${String(s).padStart(2,'0')}`;if(s>=MAX_SEC)stopRec()},250);
+  mime=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+  segs=[];stopping=false;rec=newRecorder();rec.start();startAt=Date.now();let segAt=startAt;setRec(true);status('');
+  tick=setInterval(()=>{const now=Date.now(),s=Math.floor((now-startAt)/1000);$('#timer').textContent=`0:${String(s).padStart(2,'0')}`;
+    if(s>=MAX_SEC){stopRec();return}
+    if(now-segAt>=SEG_SEC*1000&&rec&&rec.state==='recording'){segAt=now;rec.stop()}},250);
 }
-function stopRec(){if(rec&&rec.state==='recording')rec.stop()}
+function stopRec(){stopping=true;if(rec&&rec.state==='recording')rec.stop()}
 
 /* ---------- pipeline ---------- */
-async function handleAudio(blob){
+async function handleAudio(blobs){
+  blobs=Array.isArray(blobs)?blobs:[blobs];
   busy=true;$('#mic').disabled=true;status('கேட்டதை எழுதுறேன்… · Writing what you said…',false,'work');
-  const fd=new FormData();fd.append('file',blob,blob.type.includes('mp4')?'a.m4a':'a.webm');
-  const t0=performance.now();
-  try{const d=await post('/api/stt',fd,true);dbg.stt_ms=Math.round(performance.now()-t0);dbg.transcript=d.text;await handleText(d.text)}
+  const t0=performance.now();const texts=[];
+  try{for(const blob of blobs){const fd=new FormData();fd.append('file',blob,blob.type.includes('mp4')?'a.m4a':'a.webm');
+      try{const d=await post('/api/stt',fd,true);if(d&&d.text)texts.push(d.text)}catch(e){if(!texts.length&&blob===blobs[blobs.length-1])throw e;dbg.stt_piece_error=e.message}}
+    dbg.stt_ms=Math.round(performance.now()-t0);dbg.stt_pieces=blobs.length;dbg.transcript=texts.join(' ');
+    if(!texts.length)throw new Error('Could not hear clearly');
+    await handleText(texts.join(' '))}
   catch(e){status(`${e.message} · கொஞ்சம் திரும்ப சொல்லுங்க`,true);dbg.stt_error=e.message;dbg.stt_detail=e.data||null;dbg.stt_http=e.status||null;showDbg()}
   finally{busy=false;$('#mic').disabled=false}
 }
 async function handleText(text){
-  text=str(text,600);if(!text){status('கொஞ்சம் திரும்ப சொல்லுங்க · Please say it again',true);return}
+  text=str(text,1500);if(!text){status('கொஞ்சம் திரும்ப சொல்லுங்க · Please say it again',true);return}
   // answering "how much each?" with just a number completes the pending sale
   // a follow-up answer is just a number; a sentence with a sale/expense/return word is a NEW entry
   const isNew=tokenize(text).some(t=>has(t,KW.sale)||has(t,KW.exp)||has(t,KW.ret));

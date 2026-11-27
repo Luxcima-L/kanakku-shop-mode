@@ -40,7 +40,7 @@ export default async (req) => {
 
   let body;
   try { body = await req.json(); } catch { return fail(400, "Bad request"); }
-  const text = cleanStr(body?.text, 600);
+  const text = cleanStr(body?.text, 1500);
   if (!text) return fail(400, "No text");
   const known = Array.isArray(body?.products)
     ? body.products.slice(0, 30).map((p) => cleanStr(p?.name, 40)).filter(Boolean)

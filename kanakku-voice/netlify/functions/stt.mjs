@@ -9,7 +9,7 @@ export default async (req) => {
   if (refused) return refused;
 
   const len = Number(req.headers.get("content-length") || 0);
-  if (len > MAX_BYTES + 10_000) return fail(413, "Recording too long. Keep it under 25 seconds.");
+  if (len > MAX_BYTES + 10_000) return fail(413, "Recording too long. Keep it under 30 seconds.");
 
   let file;
   try {
@@ -19,7 +19,7 @@ export default async (req) => {
     return fail(400, "Bad request");
   }
   if (!file || typeof file === "string" || !file.size) return fail(400, "No audio");
-  if (file.size > MAX_BYTES) return fail(413, "Recording too long. Keep it under 25 seconds.");
+  if (file.size > MAX_BYTES) return fail(413, "Recording too long. Keep it under 30 seconds.");
   if (file.type && !/^audio\/|^video\/webm|^video\/mp4/.test(file.type)) return fail(415, "Unsupported audio");
 
   // Clean the format label (e.g. "audio/webm;codecs=opus" -> "audio/webm") before sending.

@@ -53,7 +53,7 @@ SARVAM_API_KEY=your_key npm start      # key is optional
              mixed speech)     price, cost, courier)  the AI)
 ```
 
-1. The browser records up to 25 seconds of speech.
+1. The browser records up to 55 seconds of speech, in pieces of 28 seconds (Sarvam's quick speech-to-text takes up to 30 seconds per file); the texts are joined.
 2. **`/api/stt`**: Sarvam *Saaras v4* (code-mix mode) turns Tamil and English mixed speech into text.
 3. **`/api/understand`**: Sarvam AI returns only structured fields (type, product, qty, price, cost, courier, packing, return). Every field is whitelisted and range-checked. If the AI is unavailable, an **on-device parser** takes over.
 4. **The app calculates the profit itself**: revenue − cost × qty − courier − packing − commission. The AI never does the maths, so the numbers are always exact.
@@ -85,7 +85,7 @@ The live version is hosted on Netlify (same code, Netlify Functions).
 - **No secrets in this repository.** The Sarvam key is read only from the `SARVAM_API_KEY` environment variable (`.env` is git-ignored).
 - API accepts **POST only, from this website only** (origin check). Other sites get `403`.
 - **Rate limits** per visitor and **daily caps** (STT 200, AI 400, TTS 120 per day; change with `DAILY_CAP_*`) so nobody can drain the credits.
-- Size limits: audio ≤ 1.5 MB / 25 s, text ≤ 600 chars, voice text ≤ 300 chars (Tamil/Latin only).
+- Size limits: audio ≤ 1.5 MB / 30 s per piece, text ≤ 1500 chars, voice text ≤ 300 chars (Tamil/Latin only).
 - Errors from Sarvam are never passed to the browser raw.
 - Strict Content-Security-Policy, no third-party scripts, fonts or trackers, no embedding (`frame-ancestors 'none'`).
 - Docker container runs as a non-root user with a read-only filesystem.
