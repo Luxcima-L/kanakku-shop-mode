@@ -466,6 +466,21 @@ function fixTotal(x,text){
   const said=(String(text).replace(/(\d),(\d)/g,'$1$2').match(/\d+(\.\d+)?/g)||[]).map(Number);
   if(said.includes(pe)&&!said.includes(qty*pe))return {...x,price_each:null,total:pe};   // the AI took the total as "each"
   return x}
+// "Bought 5 laptops for 5,20,000, sold to 5 people for 6 lakh": amounts for a whole lot.
+// Turn a total buying cost into a per-piece cost, and when it isn't said whether an amount is each or for all,
+// pick the reading where selling and buying amounts are closest (a 5x margin is far less likely than a 15%).
+function fixLot(x,text){
+  if(!x||x.type!=='sale')return x;
+  const qty=num(x.qty,0,1e5)||1;let ct=num(x.cost_total),ce=num(x.cost_each),pe=num(x.price_each),pt=num(x.total);
+  if(ct!=null&&ce==null&&qty>0){ce=ct/qty;x={...x,cost_each:ce}}
+  if(qty<2||tokenize(text).some(t=>has(t,KW.each))||TOGETHER.test(text))return x;
+  const p=pe!=null?pe:pt,c=ce;if(p==null||c==null||!(p>0&&c>0))return x;
+  const opts=[];for(const pEach of [true,false])for(const cEach of (ct!=null?[true]:[true,false])){
+    const S=pEach?p*qty:p,C=cEach?c*qty:c;opts.push({pEach,cEach,score:Math.abs(Math.log(S/C))})}
+  opts.sort((a,b)=>a.score-b.score);const best=opts[0];
+  const aiOpt=opts.find(o=>o.pEach===(pe!=null)&&o.cEach===true)||best;   // how the AI read it
+  if(!(aiOpt.score>Math.log(4)&&best.score<Math.log(2)))return x;          // only overrule a clearly unlikely reading (over 4x margin)
+  return {...x,price_each:best.pEach?p:null,total:best.pEach?null:p,cost_each:best.cEach?c:c/qty}}
 // Words right after a quantity ("2 கண்ணாடி", "3 diary") = the thing actually sold
 function soldWords(text){const toks=tokenize(text),nums=parseNums(toks),out=[];
   const isKw=t=>Object.values(KW).some(l=>has(t,l))||FILL.includes(t)||numVal(t)||/^\d/.test(t);
@@ -496,7 +511,7 @@ function fixProduct(x,text){
 const singular=w=>{if(!w||/[஀-௿]/.test(w)||w.length<4)return w;if(/ies$/i.test(w))return w.slice(0,-3)+'y';if(/(ss|us|is)$/i.test(w))return w;if(/(sh|ch|x|s)es$/i.test(w))return w.slice(0,-2);if(/s$/i.test(w))return w.slice(0,-1);return w};
 function toDraft(x,text){
   if(!x||x.type==='unknown')return null;
-  x=fixTotal(x,text);x=fixProduct(x,text);if(x&&x.product&&!/^(items|sales)$/i.test(x.product))x={...x,product:singular(String(x.product))};
+  x=fixTotal(x,text);x=fixLot(x,text);x=fixProduct(x,text);if(x&&x.product&&!/^(items|sales)$/i.test(x.product))x={...x,product:singular(String(x.product))};
   // safety net: a sentence with a sale word is a sale, not just price setting
   if(x.type==='product_price'&&tokenize(text).some(t=>has(t,KW.sale)))x={...x,type:'sale',qty:x.qty??1};
   const known=findProd(x.product,x.product_ta);

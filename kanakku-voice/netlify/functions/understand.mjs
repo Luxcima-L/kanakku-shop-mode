@@ -13,6 +13,7 @@ Return ONLY a JSON object with these keys:
  "qty":number|null,
  "price_each":number|null,   // SELLING price for one piece (vithen, sold, sale, vikkura vilai, விற்றேன், சேல்)
  "cost_each":number|null,    // COST/BUYING price for one piece (vaangina, cost, original cost, வாங்கின, காஸ்ட்)
+ "cost_total":number|null,   // only if the speaker gives the TOTAL buying cost for all pieces ("bought 5 laptops for 520000")
  "total":number|null,        // only if the speaker gives a total amount instead of a per-piece price
  "courier":number|null, "packing":number|null,
  "return_charge":number|null,
@@ -21,6 +22,7 @@ Rules:
 - Convert every number word to digits: "one fifty" = 150, "நூத்தி அம்பது" = 150, "ஃபிஃப்டி" = 50, "rendu" = 2, "moonu" = 3.
 - "ovvonnum", "each", "per piece", "ஒவ்வொன்னும்", "ஒவ்வொரு" mean the amount is per piece.
 - If the speaker repeats the same quantity twice, it is still one quantity.
+- An amount for a whole lot is a TOTAL: "bought 5 laptops for 520000" = cost_total 520000 (not cost_each). "sold them to 5 persons for 6 lakh" = qty 5, total 600000 (not price_each). Use price_each / cost_each only when the speaker says each / per piece / ஒவ்வொன்னும், or the amount is clearly for one piece.
 - Filler like "ஒரு 2 bag" or "oru 2 bag" means qty 2 (ignore the "oru"). Repeating the product ("2 bag ... 2 bag-um") is still one sale.
 - "ரெண்டும் / bag-உமே / rendum / ellam / serthu / both / total / மொத்தம்" with an amount means the amount is for ALL pieces together: put it in "total", not "price_each". Example: "2 bag-உமே 10,000-க்கு sale பண்ணேன்" = qty 2, total 10000, price_each null.
 - Buying stock (e.g. "50 diary vaanginen, 5 rupees each") with no selling is type "expense" with expense_amount = qty x cost and expense_label like "Diary stock".
@@ -108,6 +110,7 @@ export function normalize(x) {
     qty: clampNum(x.qty, 0, 100000),
     price_each: clampNum(x.price_each),
     cost_each: clampNum(x.cost_each),
+    cost_total: clampNum(x.cost_total),
     total: clampNum(x.total),
     courier: clampNum(x.courier),
     packing: clampNum(x.packing),
