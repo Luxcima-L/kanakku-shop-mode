@@ -66,8 +66,9 @@ body{margin:0;color:var(--ink);font:400 16px/1.5 "Mukta Malar",system-ui,sans-se
 .top h1{margin:0;font-size:20px;line-height:1.25;font-weight:700;color:var(--pri)}
 .top p{margin:0;font-size:14px;color:var(--mut);font-weight:500}
 .top>div:nth-child(2){flex:1;min-width:0}
-.langsw{flex:none;padding:3px;gap:2px;grid-template-columns:repeat(2,auto)}.langsw .seg{padding:6px 10px;font-size:14px;min-height:36px}
+.segs.langsw{flex:none;padding:3px;gap:2px;grid-template-columns:repeat(2,auto)}.langsw .seg{padding:6px 10px;font-size:14px;min-height:36px}
 .lx{display:none!important}
+html[lang=en] [data-l=ta],html[lang=ta] [data-l=en]{display:none!important}
 
 main{flex:1;padding:20px 16px 18px;display:flex;flex-direction:column;gap:16px}
 
@@ -221,7 +222,7 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
       </button>
     </div>
     <div class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="lab" id="lab"><b>தட்டி பேசுங்கள்</b><span>Speak a sale · or ask “இன்னைக்கு லாபம் எவ்வளவு?”</span></div>
+    <div class="lab" id="lab"><b data-l="ta">தட்டி பேசுங்க</b><b data-l="en">Tap and speak</b><span data-l="ta">ஒரு விற்பனை சொல்லுங்க, இல்ல “இன்னைக்கு லாபம் எவ்வளவு?”னு கேளுங்க</span><span data-l="en">Say a sale, or ask “How much profit today?”</span></div>
     <button class="today" id="today" type="button" aria-label="Show today's profit summary" hidden></button>
   </section>
 
@@ -267,8 +268,8 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
 
 <footer>
   <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> உங்கள் கணக்கு இந்த phone-ல மட்டும் · Your sales stay on this device</div>
-  <div>Voice is processed securely by Google Gemini and not stored by Kanakku.</div>
-  <div>© 2026 Luxcima L · Kanakku (கணக்கு). All rights reserved.</div>
+  <div data-l="ta">குரல் Google Gemini மூலம் பாதுகாப்பா புரிஞ்சுக்கப்படுது; Kanakku அதை சேமிக்காது.</div><div data-l="en">Voice is processed securely by Google Gemini and not stored by Kanakku.</div>
+  <div>© 2026 Luxcima L, Kanakku (கணக்கு)</div>
 </footer>
 </div>
 <script src="app.js"></script>

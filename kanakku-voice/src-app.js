@@ -240,10 +240,10 @@ function pickText(node){                       // "தமிழ் · English" i
   const i=o.indexOf(' · '),a=o.slice(0,i),b=o.slice(i+3);let keep=null;
   if(isTa(a)&&isEn(b))keep=UI_LANG==='ta'?a:b;else if(isEn(a)&&isTa(b))keep=UI_LANG==='ta'?b:a;
   if(keep===null)return;ORIG.set(node,o);if(node.nodeValue!==keep)node.nodeValue=keep}
-function pickPair(el){                         // <b>தமிழ்</b><span>English</span> side by side -> hide one
+function pickPair(el){if(el.querySelector(':scope>[data-l]'))return;                         // <b>தமிழ்</b><span>English</span> side by side -> hide one
   const kids=[...el.childNodes].filter(n=>n.nodeType===1?!/^(svg|button|input)$/i.test(n.tagName):n.nodeValue.trim());
   if(kids.length!==2||kids.some(n=>n.nodeType===1&&n.matches('[data-keep],[data-keep] *')))return;const [x,y]=kids,tx=(ORIG.get(x)??x.textContent).trim(),ty=(ORIG.get(y)??y.textContent).trim();
-  if(!(isTa(tx)&&isEn(ty)))return;
+  if(!(isTa(tx)&&isEn(ty))){kids.forEach(n=>n.nodeType===1&&n.classList.remove('lx'));return}
   for(const [n,lang] of [[x,'ta'],[y,'en']]){const show=UI_LANG===lang;
     if(n.nodeType===1){n.classList.toggle('lx',!show)}else{ORIG.has(n)||ORIG.set(n,n.nodeValue);const v=show?ORIG.get(n):'';if(n.nodeValue!==v)n.nodeValue=v}}}
 function applyLang(root=document.body){if(langBusy)return;langBusy=true;
@@ -260,7 +260,7 @@ globalThis.setKLang=setLang;setLang(UI_LANG);
 /* ---------- recording ---------- */
 let rec=null,chunks=[],stream=null,tick=null,startAt=0,busy=false;
 function setRec(on){$('#app').classList.toggle('is-rec',on);$('#mic').setAttribute('aria-label',on?'Listening. Tap to finish now':'Tap to start speaking');
-  $('#lab').innerHTML=on?'<b>முடிஞ்சதும் திரும்ப தட்டுங்க</b><span>Listening… tap again when you finish</span>':'<b>தட்டி பேசுங்கள்</b><span>Speak a sale · or ask “இன்னைக்கு லாபம் எவ்வளவு?”</span>'}
+  $('#lab').innerHTML=on?'<b data-l="ta">பேசுங்க… முடிஞ்சதும் திரும்ப தட்டுங்க</b><b data-l="en">Listening… tap again when you finish</b>':'<b data-l="ta">தட்டி பேசுங்க</b><b data-l="en">Tap and speak</b><span data-l="ta">ஒரு விற்பனை சொல்லுங்க, இல்ல “இன்னைக்கு லாபம் எவ்வளவு?”னு கேளுங்க</span><span data-l="en">Say a sale, or ask “How much profit today?”</span>'}
 // Sarvam's quick speech-to-text takes at most 30 s per file, so a long recording is
 // cut into pieces of SEG_SEC seconds (each a complete audio file) and the texts are joined.
 let SEG_SEC=28;let segs=[],mime='',stopping=false;
@@ -656,5 +656,5 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 (async()=>{try{const r=await fetch('/api/status',{credentials:'same-origin'});const d=await r.json();
   if(d&&d.engine==='gemini')SEG_SEC=MAX_SEC+5;   // Gemini takes the whole recording in one piece
   if(d&&d.voice===false){voiceOff=true;const tb=$('#tryBox');if(tb)tb.hidden=false;status('🔑 Voice key not set (GEMINI_API_KEY) · குரல் இப்போ இல்லை. கீழே type பண்ணுங்க — typing works.',true);
-    const l=$('#lab');if(l)l.innerHTML='<b>குரல் இப்போ இல்லை</b><span>Voice is off · type your sale below</span>'}}catch(e){}})();
+    const l=$('#lab');if(l)l.innerHTML='<b data-l="ta">குரல் இப்போ இல்லை</b><b data-l="en">Voice is off</b><span data-l="ta">கீழே type பண்ணுங்க, இல்ல ஒரு உதாரணத்தை தட்டுங்க</span><span data-l="en">Type below, or tap an example</span>'}}catch(e){}})();
 }
