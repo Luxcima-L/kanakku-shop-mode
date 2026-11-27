@@ -230,8 +230,8 @@ renderToday();
 
 /* ---------- recording ---------- */
 let rec=null,chunks=[],stream=null,tick=null,startAt=0,busy=false;
-function setRec(on){$('#app').classList.toggle('is-rec',on);$('#mic').setAttribute('aria-label',on?'Tap to finish':'Tap to start speaking');
-  $('#lab').innerHTML=on?'<b>முடிஞ்சதும் திரும்ப தட்டுங்க</b><span>Listening… tap again when you finish</span>':'<b>தட்டி பேசுங்கள்</b><span>Speak a sale · or ask “இன்னைக்கு லாபம் எவ்வளவு?”</span>'}
+function setRec(on){$('#app').classList.toggle('is-rec',on);$('#mic').setAttribute('aria-label',on?'Listening. Tap to finish now':'Tap to start speaking');
+  $('#lab').innerHTML=on?'<b>கேட்டுக்கிட்டு இருக்கேன்…</b><span>Listening… just stop talking, I\'ll answer</span>':'<b>தட்டி பேசுங்கள்</b><span>Speak a sale · or ask “இன்னைக்கு லாபம் எவ்வளவு?”</span>'}
 // Sarvam's quick speech-to-text takes at most 30 s per file, so a long recording is
 // cut into pieces of SEG_SEC seconds (each a complete audio file) and the texts are joined.
 const SEG_SEC=28;let segs=[],mime='',stopping=false;
@@ -239,16 +239,35 @@ function newRecorder(){
   const r=new MediaRecorder(stream,mime?{mimeType:mime,audioBitsPerSecond:32000}:{});const parts=[];
   r.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
   r.onstop=()=>{const blob=new Blob(parts,{type:r.mimeType||mime||'audio/webm'});if(blob.size>=1500)segs.push(blob);
-    if(stopping){stream.getTracks().forEach(t=>t.stop());clearInterval(tick);$('#timer').textContent='';setRec(false);
+    if(stopping){stopVad();stream.getTracks().forEach(t=>t.stop());clearInterval(tick);$('#timer').textContent='';setRec(false);
+      if(canceled){canceled=false;status('மைக் நிறுத்திட்டேன் · Mic off. Tap the mic to talk again.');return}
       if(!segs.length){status('கேட்கவில்லை · Too short. Please try again.',true);return}handleAudio(segs)}
     else{rec=newRecorder();rec.start()}};          // next piece starts straight away
   return r}
+const YES=/^(சரி|சரிதான்|ஆமா|ஆமாம்|ஓகே|ok|okay|yes|yeah|correct|save|sari|seri|aama|aamaa|crct|சேவ் பண்ணு|save pannu)[\s.!,]*(சரி|பண்ணு|pannu|it)?[\s.!]*$/i;
+/* ---------- hands-free: stops by itself when you pause, and listens again after each answer ---------- */
+let handsFree=false,vad=null;
+const SIL_MS=1400,NOSPEECH_MS=8000;
+function startVad(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  const ctx=new AC(),src=ctx.createMediaStreamSource(stream),an=ctx.createAnalyser();an.fftSize=1024;src.connect(an);
+  const buf=new Float32Array(an.fftSize),t0=Date.now();let floor=0.005,heard=false,voiceAt=0,loud=0;
+  const iv=setInterval(()=>{if(stopping){stopVad();return}an.getFloatTimeDomainData(buf);let sum=0;for(const v of buf)sum+=v*v;const rms=Math.sqrt(sum/buf.length),now=Date.now();
+    floor=rms<floor?rms:Math.min(0.05,floor*1.01+0.00005);   // background noise level, follows the quietest moments
+    const thr=Math.max(0.015,floor*3);
+    if(rms>thr){loud+=1;if(loud>=2){heard=true;voiceAt=now}}else loud=0;
+    if(heard&&now-voiceAt>SIL_MS)stopRec();
+    else if(!heard&&now-t0>NOSPEECH_MS)cancelRec()},80);
+  vad={ctx,iv}}catch(e){vad=null}}
+function stopVad(){if(!vad)return;clearInterval(vad.iv);try{vad.ctx.close()}catch(e){}vad=null}
+function cancelRec(){stopVad();segs=[];stopping=true;handsFree=false;canceled=true;if(rec&&rec.state==='recording')rec.stop()}
+let canceled=false;
+function listenAgain(){if(handsFree&&!busy&&!(rec&&rec.state==='recording'))setTimeout(()=>{if(handsFree&&!busy)startRec()},350)}
 async function startRec(){
   if(!navigator.mediaDevices||!window.MediaRecorder){status('This browser cannot record. Please use Chrome, or type below.',true);return}
   try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}})}
   catch(e){status('மைக் அனுமதி தேவை · Please allow the microphone.',true);return}
   mime=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
-  segs=[];stopping=false;rec=newRecorder();rec.start();startAt=Date.now();let segAt=startAt;setRec(true);status('');
+  segs=[];stopping=false;canceled=false;rec=newRecorder();rec.start();startVad();startAt=Date.now();let segAt=startAt;setRec(true);status('');
   tick=setInterval(()=>{const now=Date.now(),s=Math.floor((now-startAt)/1000);$('#timer').textContent=`0:${String(s).padStart(2,'0')}`;
     if(s>=MAX_SEC){stopRec();return}
     if(now-segAt>=SEG_SEC*1000&&rec&&rec.state==='recording'){segAt=now;rec.stop()}},250);
@@ -271,6 +290,7 @@ async function handleAudio(blobs){
 async function handleText(text){
   text=str(text,1500);if(!text){status('கொஞ்சம் திரும்ப சொல்லுங்க · Please say it again',true);return}
   lastQ=text;
+  if(current&&current.type!=='need_price'&&!(current.type==='sale'&&!current.costKnown)&&YES.test(text.trim())){commit();return}
   // answering "how much each?" with just a number completes the pending sale
   // a follow-up answer is just a number; a sentence with a sale/expense/return word is a NEW entry
   const isNew=tokenize(text).some(t=>has(t,KW.sale)||has(t,KW.exp)||has(t,KW.ret));
@@ -478,7 +498,7 @@ function entryFacts(d){const f={type:d.type,product:d.name||d.label||null,produc
 async function talk(kind,facts,lang,fallback){
   const my=++replySeq;const el=$('#result .reply span');lastReply=null;
   if(!voiceOff){if(el)el.classList.add('wait');
-    try{const r=await Promise.race([post('/api/reply',{kind,question:lastQ,lang,facts}),new Promise((_,j)=>setTimeout(()=>j(new Error('slow')),8000))]);
+    try{const r=await Promise.race([post('/api/reply',{kind,question:lastQ,lang,facts}),new Promise((_,j)=>setTimeout(()=>j(new Error('slow')),12000))]);
       if(my!==replySeq)return;
       if(r&&r.text){dbg.reply_by=r.by;delete dbg.reply_error;showDbg();if(el){el.textContent=r.text;el.classList.remove('wait')}lastReply={t:sayable(r.text,lang),lang};speak(lastReply.t,lang);return}}
     catch(e){if(my!==replySeq)return;dbg.reply_error=e.message;showDbg()}
@@ -530,9 +550,9 @@ async function speak(text,lang='ta'){
   if(!text)return;lastAudio=null;const t0=performance.now();
   try{const d=await post('/api/tts',{text,lang:lang==='en'?'en':'ta'});dbg.tts_ms=Math.round(performance.now()-t0);if(d.by)dbg.tts_by=d.by;showDbg();lastAudio=`data:${d.mime||'audio/mpeg'};base64,${d.audio}`;await play()}
   catch(e){dbg.tts_error=e.message;showDbg();
-    try{const v=speechSynthesis.getVoices().find(v=>(lang==='en'?/^en/i:/^ta/i).test(v.lang));if(v){const u=new SpeechSynthesisUtterance(text);u.voice=v;u.lang=v.lang;speechSynthesis.speak(u)}}catch(e2){}}
+    try{const v=speechSynthesis.getVoices().find(v=>(lang==='en'?/^en/i:/^ta/i).test(v.lang));if(v){const u=new SpeechSynthesisUtterance(text);u.voice=v;u.lang=v.lang;u.onend=listenAgain;speechSynthesis.speak(u)}else listenAgain()}catch(e2){}}
 }
-async function play(){if(!lastAudio)return;try{const a=new Audio(lastAudio);await a.play()}catch(e){status('Tap 🔁 Hear again to play the voice.')}}
+async function play(){if(!lastAudio)return;try{const a=new Audio(lastAudio);a.onended=listenAgain;await a.play()}catch(e){status('Tap 🔁 Hear again to play the voice.')}}
 function showFix(text){$('#fixBox').hidden=false;$('#fixText').value=text||'';$('#fixText').focus()}
 function commit(){
   const d=current;if(!d)return;
@@ -550,6 +570,7 @@ function commit(){
     <div class="row"><span>${today<0?'இன்னைக்கு நஷ்டம் · Today\'s loss':'இன்னைக்கு லாபம் · Today\'s profit'}</span><b class="num ${today<0?'neg':'pos'}">${esc(rsSigned(today))}</b></div></div>
     <button class="btn pri" id="nextBtn">🎙️ அடுத்த கணக்கு · Next sale</button></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'center'})});
+  if(handsFree){const en=d.lang==='en';lastReply=null;speak(en?'Saved. Tell me the next one.':'சேமிச்சுட்டேன். அடுத்தது சொல்லுங்க.',en?'en':'ta')}
 }
 
 /* ---------- start fresh: delete every sale and every remembered product ---------- */
@@ -566,7 +587,7 @@ function startFresh(b){
   status('எல்லாம் அழிக்கப்பட்டது. புதுசா தொடங்கலாம் · Everything cleared. Start fresh.',false,'ok');window.scrollTo({top:0,behavior:'smooth'})}
 
 /* ---------- events ---------- */
-$('#mic').addEventListener('click',()=>{if(busy)return;if(voiceOff){status('🔑 Voice key not set (GEMINI_API_KEY). Please type your sale below.',true);$('#typeIn').focus();return}if(rec&&rec.state==='recording')stopRec();else startRec()});
+$('#mic').addEventListener('click',()=>{if(busy)return;if(voiceOff){status('🔑 Voice key not set (GEMINI_API_KEY). Please type your sale below.',true);$('#typeIn').focus();return}if(rec&&rec.state==='recording')stopRec();else{handsFree=true;startRec()}});
 $('#typeForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#typeIn').value;if(v.trim()){$('#typeIn').value='';handleText(v)}});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.id==='okBtn')commit();
@@ -578,11 +599,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
     if(want!==c.amb){const y={...c.src,price_each:want==='each'?c.said:null,total:want==='total'?c.said:null,cost_each:c.costKnown?c.cost:c.src.cost_each};
       const d=toDraft(y,c.text);if(d){d.amb=want;d.said=c.said;d.lang=c.lang;showResult(d)}}}
   else if(b.dataset.try){window.scrollTo({top:0,behavior:'smooth'});handleText(b.dataset.try)}
-  else if(b.id==='resetBtn')startFresh(b);
+  else if(b.id==='resetBtn'){handsFree=false;startFresh(b)}
   else if(b.dataset.per){lastQ='';showSummary(b.dataset.per,sumFocus,sumLang)}
-  else if(b.id==='closeBtn'){$('#result').innerHTML='';$('#saidBox').hidden=true;window.scrollTo({top:0,behavior:'smooth'})}
+  else if(b.id==='closeBtn'){handsFree=false;$('#result').innerHTML='';$('#saidBox').hidden=true;window.scrollTo({top:0,behavior:'smooth'})}
   else if(b.id==='today'){$('#saidBox').hidden=true;lastQ='';showSummary('today')}
-  else if(b.id==='nextBtn'){$('#result').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});startRec()}});
+  else if(b.id==='nextBtn'){handsFree=true;$('#result').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});startRec()}});
 
 /* ---------- is voice switched on? (no key = typing still works) ---------- */
 (async()=>{try{const r=await fetch('/api/status',{credentials:'same-origin'});const d=await r.json();
