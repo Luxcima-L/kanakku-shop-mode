@@ -22,7 +22,7 @@ const FILL=['பார்த்தேன்னா','பார்த்தீங�
 // Which language to reply in: Tamil (Tamil script or Tanglish words) or plain English
 const TANGLISH=/\b(vithen|vitten|vithom|pannen|pannom|panninen|vaangi|vaangin|vaangina|vangina|vangitu|vaangitu|ponanga|vandhu|vanthu|naan|enna|evlo|evvalavu|evlavu|innaiku|inniki|innaikku|nethu|rendu|moonu|naalu|anju|pathu|ovvonnum|ovvoru|rendum|serthu|ku|kku|la|um|aachu|achu|irukku|sari|illa|venum|kuduthen|koduthen|vikkura|vilai|selavu|laabam|labam|nashtam|kanakku|vaaram|maasam|masam|ponen|vandhuchu|ellam|indha|antha|andha)\b/i;
 const EN_WORDS=/\b(sold|sell|sale|bought|buy|cost|price|each|profit|loss|today|week|month|how much|which|returned|return|courier|packing|total|for|and|the|i|we|items?|pieces?)\b/i;
-function detectLang(text){const t=String(text||'');
+function detectLang(text){if(globalThis.KLANG)return globalThis.KLANG;const t=String(text||'');
   if(/[\u0B80-\u0BFF]/.test(t))return 'ta';
   if(TANGLISH.test(t))return 'ta';
   return EN_WORDS.test(t)?'en':'ta'}
@@ -228,6 +228,33 @@ function renderToday(){const t0=new Date();t0.setHours(0,0,0,0);const v=S.entrie
   t.innerHTML=`<span class="${v<0?'neg':'pos'}">${v<0?IC.down:IC.up}</span><span>${v<0?'இன்னைக்கு நஷ்டம் · Loss':'இன்னைக்கு லாபம் · Profit'}</span><span class="amt num ${v<0?'neg':'pos'}">${esc(rsSigned(v))}</span>`}
 renderToday();
 
+/* ---------- one language at a time: தமிழ் or English (switch at the top) ---------- */
+let UI_LANG='ta';try{const v=localStorage.getItem('kanakku-lang');if(v==='en'||v==='ta')UI_LANG=v}catch(e){}
+const TA=/[\u0B80-\u0BFF]/,LAT=/[A-Za-z]/;
+const isTa=t=>TA.test(t),isEn=t=>LAT.test(t)&&!TA.test(t);
+const ORIG=new WeakMap();let langBusy=false;
+function pickText(node){                       // "தமிழ் · English" in one piece of text -> keep one side
+  const o=ORIG.has(node)?ORIG.get(node):node.nodeValue;if(!o||o.indexOf(' · ')<0)return;
+  const i=o.indexOf(' · '),a=o.slice(0,i),b=o.slice(i+3);let keep=null;
+  if(isTa(a)&&isEn(b))keep=UI_LANG==='ta'?a:b;else if(isEn(a)&&isTa(b))keep=UI_LANG==='ta'?b:a;
+  if(keep===null)return;ORIG.set(node,o);if(node.nodeValue!==keep)node.nodeValue=keep}
+function pickPair(el){                         // <b>தமிழ்</b><span>English</span> side by side -> hide one
+  const kids=[...el.childNodes].filter(n=>n.nodeType===1?!/^(svg|button|input)$/i.test(n.tagName):n.nodeValue.trim());
+  if(kids.length!==2||kids.some(n=>n.nodeType===1&&n.matches('[data-keep],[data-keep] *')))return;const [x,y]=kids,tx=(ORIG.get(x)??x.textContent).trim(),ty=(ORIG.get(y)??y.textContent).trim();
+  if(!(isTa(tx)&&isEn(ty)))return;
+  for(const [n,lang] of [[x,'ta'],[y,'en']]){const show=UI_LANG===lang;
+    if(n.nodeType===1){n.classList.toggle('lx',!show)}else{ORIG.has(n)||ORIG.set(n,n.nodeValue);const v=show?ORIG.get(n):'';if(n.nodeValue!==v)n.nodeValue=v}}}
+function applyLang(root=document.body){if(langBusy)return;langBusy=true;
+  try{const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const ts=[];while(w.nextNode())ts.push(w.currentNode);ts.forEach(pickText);
+    root.querySelectorAll('b,span,small,h2,p,button,label,div').forEach(el=>{if(el.childNodes.length<=4)pickPair(el)})}
+  finally{langBusy=false}}
+function setLang(l){UI_LANG=l;globalThis.KLANG=l;try{localStorage.setItem('kanakku-lang',l)}catch(e){}document.documentElement.lang=l;
+  document.querySelectorAll('#langSw .seg').forEach(b=>{const on=b.dataset.lang===l;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+  const tb=$('#tryBox');if(tb)tb.querySelectorAll('[data-try]').forEach(c=>{c.hidden=l==='en'?isTa(c.dataset.try):false});
+  $('#typeIn').placeholder=l==='en'?'Type here':'டைப் பண்ணுங்க';applyLang()}
+new MutationObserver(()=>applyLang()).observe(document.body,{childList:true,subtree:true,characterData:true});
+globalThis.setKLang=setLang;setLang(UI_LANG);
+
 /* ---------- recording ---------- */
 let rec=null,chunks=[],stream=null,tick=null,startAt=0,busy=false;
 function setRec(on){$('#app').classList.toggle('is-rec',on);$('#mic').setAttribute('aria-label',on?'Listening. Tap to finish now':'Tap to start speaking');
@@ -252,15 +279,16 @@ function undoLast(lang){const e=S.entries.pop();if(!e)return;save();renderToday(
 const YES=/^(சரி|சரிதான்|ஆமா|ஆமாம்|ஓகே|ok|okay|yes|yeah|correct|save|sari|seri|aama|aamaa|crct|சேவ் பண்ணு|save pannu)[\s.!,]*(சரி|பண்ணு|pannu|it)?[\s.!]*$/i;
 /* ---------- hands-free: stops by itself when you pause, and listens again after each answer ---------- */
 let handsFree=false,vad=null;
-const SIL_MS=1400,NOSPEECH_MS=8000;
+const SIL_MS=2000,SIL_LONG=2600,NOSPEECH_MS=9000;
 function startVad(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
   const ctx=new AC(),src=ctx.createMediaStreamSource(stream),an=ctx.createAnalyser();an.fftSize=1024;src.connect(an);
-  const buf=new Float32Array(an.fftSize),t0=Date.now();let floor=0.005,heard=false,voiceAt=0,loud=0;
+  const buf=new Float32Array(an.fftSize),t0=Date.now();let floor=0.005,heard=false,voiceAt=0,firstAt=0,loud=0;
   const iv=setInterval(()=>{if(stopping){stopVad();return}an.getFloatTimeDomainData(buf);let sum=0;for(const v of buf)sum+=v*v;const rms=Math.sqrt(sum/buf.length),now=Date.now();
     floor=rms<floor?rms:Math.min(0.05,floor*1.01+0.00005);   // background noise level, follows the quietest moments
     const thr=Math.max(0.02,floor*3.5);
-    if(rms>thr){loud+=1;if(loud>=4){heard=true;voiceAt=now}}else loud=0;
-    if(heard&&now-voiceAt>SIL_MS)stopRec();
+    if(rms>thr){loud+=1;if(loud>=4){if(!heard)firstAt=now;heard=true;voiceAt=now}}else loud=0;
+    // people pause to think: wait longer while the sentence is still short
+    if(heard&&now-voiceAt>(voiceAt-firstAt<3000?SIL_LONG:SIL_MS))stopRec();
     else if(!heard&&now-t0>NOSPEECH_MS)cancelRec()},80);
   vad={ctx,iv}}catch(e){vad=null}}
 function stopVad(){if(!vad)return;clearInterval(vad.iv);try{vad.ctx.close()}catch(e){}vad=null}
@@ -369,7 +397,7 @@ function summaryReply(m,focus,lang){if(lang==='en')return summaryReplyEn(m,focus
   return t.replace(/\s+/g,' ').trim()}
 let sumFocus=null,sumLang='ta';
 function showSummary(per,focus=null,lang=sumLang){
-  sumFocus=focus;sumLang=lang||'ta';current=null;$('#fixBox').hidden=true;
+  sumFocus=focus;sumLang=globalThis.KLANG||lang||'ta';current=null;$('#fixBox').hidden=true;
   const m=summarize(per);const pt=PERIODS[per][0],pe=PERIODS[per][1];
   const tabs=['today','week','month'].map(k=>`<button class="seg${k===per?' on':''}" data-per="${k}" aria-pressed="${k===per}">${PERIODS[k][0]}<small>${PERIODS[k][1]}</small></button>`).join('');
   let body;
@@ -575,7 +603,7 @@ function commit(){
   const t0=new Date();t0.setHours(0,0,0,0);const today=S.entries.filter(e=>e.ts>=t0.getTime()).reduce((a,e)=>a+e.net,0);
   const what=d.type==='sale'?`${esc(d.name)} (${d.qty} × ${rs(d.price)})`:d.type==='expense'?esc(d.label):esc(d.name||'');
   const amt=d.type==='product_price'?null:d.type==='expense'?-d.amount:d.net;
-  $('#result').innerHTML=`<article class="card saved"><div class="tick">${IC.tick}</div><h2>சேமிக்கப்பட்டது</h2><p class="note" style="margin:-8px 0 0">Saved</p>
+  $('#result').innerHTML=`<article class="card saved"><div class="tick">${IC.tick}</div><h2>சேமிக்கப்பட்டது · Saved</h2>
     <div class="box" style="width:100%;text-align:left"><b>${what}</b>${amt===null?'<div class="note">Prices saved</div>':`<div class="row"><span>${amt<0?'நஷ்டம் · Loss':'லாபம் · Profit'}</span><b class="num ${amt<0?'neg':'pos'}">${esc(rsSigned(amt))}</b></div>`}
     <div class="row"><span>${today<0?'இன்னைக்கு நஷ்டம் · Today\'s loss':'இன்னைக்கு லாபம் · Today\'s profit'}</span><b class="num ${today<0?'neg':'pos'}">${esc(rsSigned(today))}</b></div></div>
     <div class="two"><button class="btn" id="undoBtn">↩ தப்பு · Undo</button><button class="btn pri" id="nextBtn">🎙️ அடுத்தது · Next</button></div>
@@ -612,7 +640,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.dataset.try){window.scrollTo({top:0,behavior:'smooth'});handleText(b.dataset.try)}
   else if(b.id==='resetBtn'){handsFree=false;startFresh(b)}
   else if(b.dataset.per){lastQ='';showSummary(b.dataset.per,sumFocus,sumLang)}
-  else if(b.id==='undoBtn')undoLast('ta');
+  else if(b.dataset.lang)globalThis.setKLang(b.dataset.lang);
+  else if(b.id==='undoBtn')undoLast(globalThis.KLANG||'ta');
   else if(b.id==='closeBtn'){handsFree=false;$('#result').innerHTML='';$('#saidBox').hidden=true;window.scrollTo({top:0,behavior:'smooth'})}
   else if(b.id==='today'){$('#saidBox').hidden=true;lastQ='';showSummary('today')}
   else if(b.id==='nextBtn'){handsFree=true;$('#result').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});startRec()}});

@@ -65,6 +65,9 @@ body{margin:0;color:var(--ink);font:400 16px/1.5 "Mukta Malar",system-ui,sans-se
 .logo svg{width:22px;height:22px}
 .top h1{margin:0;font-size:20px;line-height:1.25;font-weight:700;color:var(--pri)}
 .top p{margin:0;font-size:14px;color:var(--mut);font-weight:500}
+.top>div:nth-child(2){flex:1;min-width:0}
+.langsw{flex:none;padding:3px;gap:2px;grid-template-columns:repeat(2,auto)}.langsw .seg{padding:6px 10px;font-size:14px;min-height:36px}
+.lx{display:none!important}
 
 main{flex:1;padding:20px 16px 18px;display:flex;flex-direction:column;gap:16px}
 
@@ -202,6 +205,10 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
     <h1>கணக்கு · Kanakku</h1>
     <p>பேசுங்க, லாபம் தெரியும் · Speak, know your profit</p>
   </div>
+  <div class="segs langsw" id="langSw" role="group" aria-label="Language">
+    <button class="seg" data-lang="ta" aria-pressed="true">தமிழ்</button>
+    <button class="seg" data-lang="en" aria-pressed="false">English</button>
+  </div>
 </header>
 
 <main>
@@ -233,7 +240,7 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
     </div>
   </section>
 
-  <div id="saidBox" class="box said" hidden><small>நீங்க சொன்னது · You said</small><span id="said"></span></div>
+  <div id="saidBox" class="box said" hidden><small>நீங்க சொன்னது · You said</small><span id="said" data-keep></span></div>
 
   <div id="fixBox" class="box" hidden>
     <small>சரி செய்யுங்க · Correct the text</small>
