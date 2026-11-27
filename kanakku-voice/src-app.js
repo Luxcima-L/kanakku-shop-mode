@@ -139,7 +139,7 @@ function parse(text,products){
     const PEOPLE=/^(person|persons|people|peru|per$|பேர்|பேரு|customer|customers|kasttamar|aal|ஆள்|ஆளு|நபர்)/;
     const pc=nums.find(n=>free(n)&&!rupeeTagged(n)&&n.v<=100&&PEOPLE.test(toks[n.j+1]||''));
     if(pc){const vi=toks.findIndex((t,i)=>i>pc.j&&has(t,KW.sale));const w=vi>0?toks.slice(pc.j+2,vi).filter(t=>!isKw(t)&&!PEOPLE.test(t)).pop():null;if(w){qty=pc.v;used.add(pc);pname=cap(w)}}
-    const SHOP=/^(shop|kadai|kada|கடை|store|business|பிசினஸ்|ஷாப்)/;
+    const SHOP=/^(shop|kadai|kada|கடை|store|business|பிசினஸ்|ஷாப்|market|மார்க்கெட்|mart|supermarket)/;
     if(!pname)for(const n of nums){if(!free(n)||rupeeTagged(n)||n.v>100)continue;const w=toks[n.j+1];if(w&&!isKw(w)&&!SHOP.test(toks[n.j+2]||'')){qty=n.v;used.add(n);pname=cap(w);break}}
     if(!pname){const w=toks.filter(t=>!isKw(t));if(w.length)pname=cap(w[0])}
   }
@@ -371,17 +371,25 @@ function soldWords(text){const toks=tokenize(text),nums=parseNums(toks),out=[];
   const isKw=t=>Object.values(KW).some(l=>has(t,l))||FILL.includes(t)||numVal(t)||/^\d/.test(t);
   for(const n of nums){const w=toks[n.j+1],nx=toks[n.j+2]||'';if(n.v>100||!w||isKw(w))continue;
     if(has(toks[n.i-1]||'',KW.rupee)||has(w,KW.rupee))continue;
-    if(/^(shop|kadai|kada|கடை|store|person|persons|people|பேர்|customer)/.test(w)||/^(shop|kadai|கடை|store)/.test(nx))continue;
+    if(/^(shop|kadai|kada|கடை|store|person|persons|people|பேர்|customer|super|market|mart)/.test(w)||/^(shop|kadai|கடை|store|market|மார்க்கெட்|mart|supermarket)/.test(nx))continue;
     out.push(w.replace(SUF,''))}
   return [...new Set(out)]}
+const GENERIC=/^(things|thing|items|item|stuff|saaman|samaan|பொருட்கள்|பொருள்|பொருளு|சாமான்|ஐட்டம்|ஐட்டம்ஸ்)$/;
 function fixProduct(x,text){
   if(!x||(x.type!=='sale'&&x.type!=='return')||!x.product)return x;
-  const sw=soldWords(text);if(sw.length!==1)return x;
-  const pn=String(x.product).toLowerCase(),pt=String(x.product_ta||'').toLowerCase(),w=sw[0].toLowerCase();
-  const same=a=>a&&(a.startsWith(w)||w.startsWith(a.split(' ')[0]));
-  if(same(pn)||same(pt))return x;
-  // the AI chose a product that was only mentioned in passing; use the word next to the quantity
-  return {...x,product:/[஀-௿]/.test(sw[0])?sw[0]:cap(sw[0]),product_ta:/[஀-௿]/.test(sw[0])?sw[0]:null}}
+  const toks=tokenize(text),sw=soldWords(text).filter(w=>!GENERIC.test(w));
+  const said=a=>{if(!a)return false;const f=String(a).toLowerCase().split(/\s+/)[0];return f.length>1&&toks.some(t=>{const r=t.replace(SUF,'');return t.startsWith(f)||(r.length>2&&f.startsWith(r))})};
+  const pn=String(x.product).toLowerCase(),pt=String(x.product_ta||'').toLowerCase();
+  const mentioned=said(pn)||said(pt);
+  const use=w=>({...x,product:/[஀-௿]/.test(w)?w:cap(w),product_ta:/[஀-௿]/.test(w)?w:null});
+  const generic=()=>({...x,product:'Items',product_ta:'பொருட்கள்'});
+  if(!mentioned){                                  // the AI invented / remembered a name the seller never said
+    if(sw.length===1)return use(sw[0]);
+    return generic()}
+  if(sw.length===1){const w=sw[0].toLowerCase();const same=a=>a&&(a.startsWith(w)||w.startsWith(a.split(' ')[0]));
+    if(!same(pn)&&!same(pt))return use(sw[0])}    // a product mentioned only in passing
+  return x}
+
 function toDraft(x,text){
   if(!x||x.type==='unknown')return null;
   x=fixTotal(x,text);x=fixProduct(x,text);
