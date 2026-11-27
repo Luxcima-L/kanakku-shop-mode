@@ -266,9 +266,9 @@ async function handleText(text){
   // a follow-up answer is just a number; a sentence with a sale/expense/return word is a NEW entry
   const isNew=tokenize(text).some(t=>has(t,KW.sale)||has(t,KW.exp)||has(t,KW.ret));
   if(!isNew&&current&&current.type==='sale'&&!current.costKnown){const n=parseNums(tokenize(text));if(n.length&&!findProduct(tokenize(text),S.products)){
-    const p=current;const allTogether=p.qty>1&&TOGETHER.test(text),cv=allTogether?Math.max(...n.map(z=>z.v))/p.qty:n[n.length-1].v;const d=toDraft({type:'sale',product:p.name,product_ta:p.ta,qty:p.qty,price_each:p.price,cost_each:cv,courier:p.courier||null,packing:p.packing||null},p.text+' · '+text);if(d){$('#said').textContent=d.text;status('');showResult(d);return}}}
+    const p=current;const allTogether=p.qty>1&&TOGETHER.test(text),cv=allTogether?Math.max(...n.map(z=>z.v))/p.qty:n[n.length-1].v;const d=toDraft({noAmb:true,type:'sale',product:p.name,product_ta:p.ta,qty:p.qty,price_each:p.price,cost_each:cv,courier:p.courier||null,packing:p.packing||null},p.text+' · '+text);if(d){$('#said').textContent=d.text;status('');showResult(d);return}}}
   if(!isNew&&current&&current.type==='need_price'){const n=parseNums(tokenize(text));if(n.length&&!findProduct(tokenize(text),S.products)){
-    const p=current;const d=toDraft({type:'sale',product:p.name,product_ta:p.ta,qty:p.qty,price_each:n[n.length-1].v},p.text+' · '+text);if(d){$('#said').textContent=d.text;status('');showResult(d);return}}}
+    const p=current;const d=toDraft({noAmb:true,type:'sale',product:p.name,product_ta:p.ta,qty:p.qty,price_each:n[n.length-1].v},p.text+' · '+text);if(d){$('#said').textContent=d.text;status('');showResult(d);return}}}
   $('#saidBox').hidden=false;$('#said').textContent=text;$('#fixBox').hidden=true;
   {const per=askPeriod(text);if(per){const f=askFocus(text);status('');dbg.engine='summary (on device)';dbg.ai={type:'summary',period:per,focus:f};showDbg();showSummary(per,f);return}}
   status('கணக்கு போடுறேன்… · Calculating…',false,'work');
@@ -366,9 +366,25 @@ function fixTotal(x,text){
   const said=(String(text).replace(/(\d),(\d)/g,'$1$2').match(/\d+(\.\d+)?/g)||[]).map(Number);
   if(said.includes(pe)&&!said.includes(qty*pe))return {...x,price_each:null,total:pe};   // the AI took the total as "each"
   return x}
+// Words right after a quantity ("2 கண்ணாடி", "3 diary") = the thing actually sold
+function soldWords(text){const toks=tokenize(text),nums=parseNums(toks),out=[];
+  const isKw=t=>Object.values(KW).some(l=>has(t,l))||FILL.includes(t)||numVal(t)||/^\d/.test(t);
+  for(const n of nums){const w=toks[n.j+1],nx=toks[n.j+2]||'';if(n.v>100||!w||isKw(w))continue;
+    if(has(toks[n.i-1]||'',KW.rupee)||has(w,KW.rupee))continue;
+    if(/^(shop|kadai|kada|கடை|store|person|persons|people|பேர்|customer)/.test(w)||/^(shop|kadai|கடை|store)/.test(nx))continue;
+    out.push(w.replace(SUF,''))}
+  return [...new Set(out)]}
+function fixProduct(x,text){
+  if(!x||(x.type!=='sale'&&x.type!=='return')||!x.product)return x;
+  const sw=soldWords(text);if(sw.length!==1)return x;
+  const pn=String(x.product).toLowerCase(),pt=String(x.product_ta||'').toLowerCase(),w=sw[0].toLowerCase();
+  const same=a=>a&&(a.startsWith(w)||w.startsWith(a.split(' ')[0]));
+  if(same(pn)||same(pt))return x;
+  // the AI chose a product that was only mentioned in passing; use the word next to the quantity
+  return {...x,product:/[஀-௿]/.test(sw[0])?sw[0]:cap(sw[0]),product_ta:/[஀-௿]/.test(sw[0])?sw[0]:null}}
 function toDraft(x,text){
   if(!x||x.type==='unknown')return null;
-  x=fixTotal(x,text);
+  x=fixTotal(x,text);x=fixProduct(x,text);
   // safety net: a sentence with a sale word is a sale, not just price setting
   if(x.type==='product_price'&&tokenize(text).some(t=>has(t,KW.sale)))x={...x,type:'sale',qty:x.qty??1};
   const known=findProd(x.product,x.product_ta);
@@ -387,7 +403,9 @@ function toDraft(x,text){
   if(x.type==='return'){const lost=qty*(price-cost-price*comm/100),charge=num(x.return_charge)??num(x.courier)??0;
     return {type:'return',name,ta,qty,price,charge,net:-(lost+charge),text}}
   const rev=qty*price,cogs=qty*cost,commission=rev*comm/100,courier=num(x.courier)||0,packing=num(x.packing)||0;
-  return {type:'sale',name,ta,qty,price,cost,comm,rev,cogs,commission,courier,packing,net:rev-cogs-commission-courier-packing,
+  const eachWord=tokenize(text).some(t=>has(t,KW.each)),tog=TOGETHER.test(text);
+  const amb=!x.noAmb&&x.type==='sale'&&qty>1&&!eachWord&&!tog?(num(x.price_each)!=null&&num(x.total)==null?'each':num(x.total)!=null&&num(x.price_each)==null?'total':null):null;
+  return {type:'sale',amb,said:amb==='each'?price:amb==='total'?rev:null,src:x,name,ta,qty,price,cost,comm,rev,cogs,commission,courier,packing,net:rev-cogs-commission-courier-packing,
     costChanged:num(x.cost_each)!=null&&(!known||known.cost!==x.cost_each),costKnown:num(x.cost_each)!=null||!!(known&&known.cost),costFromMemory:num(x.cost_each)==null&&!!(known&&known.cost),priceFromMemory,isNew:!known,text};
 }
 
@@ -413,6 +431,7 @@ function showResult(d){
   current=d;let body='',tag='';
   if(d.type==='sale'){tag='விற்பனை · SALE';
     body=`<div class="chead"><div><h2>${esc(d.name)}</h2><p class="num">${d.qty} × ${rs(d.price)}</p></div><span class="big num">${rs(d.rev)}</span></div>
+    ${d.amb?`<div class="segs two" role="group" aria-label="Each or total"><button class="seg${d.amb==='each'?' on':''}" id="asEach" aria-pressed="${d.amb==='each'}">${rs(d.said)} ஒன்னுக்கு<small>each</small></button><button class="seg${d.amb==='total'?' on':''}" id="asTotal" aria-pressed="${d.amb==='total'}">${rs(d.said)} மொத்தம்<small>for all ${d.qty}</small></button></div>`:''}
     <div class="rows">${d.costKnown?row('வாங்கின விலை','Cost',`−${rs(d.cogs)}`):row('வாங்கின விலை','Cost','?','q')}
     ${d.commission?row('கமிஷன்',`Commission ${d.comm}%`,`−${rs(d.commission)}`):''}${d.courier?row('கொரியர்','Courier',`−${rs(d.courier)}`):''}${d.packing?row('பேக்கிங்','Packing',`−${rs(d.packing)}`):''}</div>
     ${d.costKnown?totalBox(d.net,d.net<0?'நஷ்டம்':'லாபம்',d.net<0?'Loss':'Profit'):''}
@@ -482,6 +501,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='againBtn')lastAudio?play():speak(current?replyText(current):'');
   else if(b.id==='fixGo'){const v=$('#fixText').value;if(v.trim())handleText(v)}
   else if(b.id==='fixCancel')$('#fixBox').hidden=true;
+  else if((b.id==='asEach'||b.id==='asTotal')&&current&&current.amb){const c=current,want=b.id==='asEach'?'each':'total';
+    if(want!==c.amb){const y={...c.src,price_each:want==='each'?c.said:null,total:want==='total'?c.said:null,cost_each:c.costKnown?c.cost:c.src.cost_each};
+      const d=toDraft(y,c.text);if(d){d.amb=want;d.said=c.said;showResult(d)}}}
   else if(b.id==='resetBtn')startFresh(b);
   else if(b.dataset.per)showSummary(b.dataset.per,sumFocus);
   else if(b.id==='closeBtn'){$('#result').innerHTML='';$('#saidBox').hidden=true;window.scrollTo({top:0,behavior:'smooth'})}

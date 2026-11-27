@@ -30,7 +30,8 @@ Rules:
 - If the speaker says they SOLD something (sale pannen, sale பண்ணேன், vithen, வித்தேன், விற்றேன், sold, kuduthen), the type is ALWAYS "sale", even if they also mention the original/buying cost. Put the buying cost in cost_each and the selling price in price_each. "oru dress" / "ஒரு dress" means qty 1.
 - "product_price" is ONLY for setting prices when nothing was sold (e.g. "diary vaangina vilai 60, vikkura vilai 150").
 - A QUESTION about profit with no new sale (e.g. "இன்னைக்கு லாபம் எவ்வளவு?", "indha vaaram evlo sambathichen?", "this month profit?") is type "summary" with period "today", "yesterday", "week" or "month" (default "today"). If they ask WHICH product made profit, focus "profit"; WHICH made a loss, focus "loss"; otherwise null. All other fields null.
-- Use the known products list to match names. Never invent numbers that were not said; use null.`;
+- The product is the thing that was SOLD: the word next to the quantity and the sale verb ("2 கண்ணாடி sale பண்ணேன்" -> product கண்ணாடி / Spectacles). A product name mentioned only in passing (e.g. "sticker book" said once with no quantity or sale) is NOT the product.
+- Use the known products list ONLY to match the spelling of the product that was sold; never pick a known product just because its name appears. Never invent numbers that were not said; use null.`;
 
 const TYPES = ["sale", "expense", "return", "product_price", "summary", "unknown"];
 const PERIODS = ["today", "yesterday", "week", "month"];
