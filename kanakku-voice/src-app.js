@@ -260,7 +260,7 @@ globalThis.setKLang=setLang;setLang(UI_LANG);
 /* ---------- recording ---------- */
 let rec=null,chunks=[],stream=null,tick=null,startAt=0,busy=false;
 function setRec(on){$('#app').classList.toggle('is-rec',on);$('#mic').setAttribute('aria-label',on?'Listening. Tap to finish now':'Tap to start speaking');
-  $('#lab').innerHTML=on?'<b data-l="ta">பேசுங்க… முடிஞ்சதும் திரும்ப தட்டுங்க</b><b data-l="en">Listening… tap again when you finish</b>':'<b data-l="ta">தட்டி பேசுங்க</b><b data-l="en">Tap and speak</b><span data-l="ta">என்ன வித்தீங்கன்னு சொல்லுங்க, இல்ல “இன்னைக்கு லாபம் எவ்வளவு?”னு கேளுங்க</span><span data-l="en">Say a sale, or ask “How much profit today?”</span>'}
+  $('#lab').innerHTML=on?'<b data-l="ta">பேசுங்க… முடிஞ்சதும் திரும்ப தட்டுங்க</b><b data-l="en">Listening… tap again when you finish</b>':'<b data-l="ta">தட்டி பேசுங்க</b><b data-l="en">Tap and speak</b><span data-l="ta">என்ன விற்றீங்கன்னு சொல்லுங்க, இல்ல “இன்னைக்கு லாபம் எவ்வளவு?”னு கேளுங்க</span><span data-l="en">Say a sale, or ask “How much profit today?”</span>'}
 // Sarvam's quick speech-to-text takes at most 30 s per file, so a long recording is
 // cut into pieces of SEG_SEC seconds (each a complete audio file) and the texts are joined.
 let SEG_SEC=28;let segs=[],mime='',stopping=false;
@@ -415,10 +415,10 @@ function showSummary(per,focus=null,lang=sumLang){
     ${m.expense?row('செலவு','Expenses',`−${rs(m.expense)}`,'neg'):''}</div>`;
   const reply=summaryReply(m,focus,sumLang);
   $('#result').innerHTML=`<article class="card"><span class="tag">கணக்கு · SUMMARY</span><div class="segs" role="group" aria-label="Period">${tabs}</div>${body}
-    <div class="box reply">${IC.spk}<span>${esc(reply)}</span></div>
+    <div class="box reply">${IC.spk}<div><span class="rt">${esc(reply)}</span><small class="rt2"></small></div></div>
     <div class="acts"><div class="two"><button class="btn tur" id="againBtn">🔁 Hear again</button><button class="btn" id="closeBtn">✕ மூடு · Close</button></div></div></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
-  talk('summary',{...summFacts(m),focus},sumLang,reply);
+  talk('summary',{...summFacts(m),focus},sumLang,reply,summaryReply(m,focus,globalThis.KLANG||'ta'));
 }
 // Is this sentence a question about profit (not a new sale)? Works without the AI.
 // "Which product made a profit / a loss?" -> 'profit' / 'loss'; a plain "how much?" -> null
@@ -538,19 +538,26 @@ function entryFacts(d){const f={type:d.type,product:d.name||d.label||null,produc
   else if(d.type==='expense')Object.assign(f,{expense:R(d.amount)});
   else if(d.type==='product_price')Object.assign(f,{cost_each:d.cost,price_each:d.price,margin_each:R(d.price-d.cost)});
   return f}
-async function talk(kind,facts,lang,fallback){
-  const my=++replySeq;const el=$('#result .reply span');lastReply=null;
+// The reply is SPOKEN in the seller's language; the screen shows it in the language chosen at the top
+// (and the spoken words underneath, smaller, when the two differ).
+function setReply(say,lang,show){const el=$('#result .reply .rt'),el2=$('#result .reply .rt2');if(!el)return;
+  const scr=globalThis.KLANG||'ta';el.classList.remove('wait');
+  if(show&&lang!==scr){el.textContent=show;if(el2)el2.textContent=say}else{el.textContent=say;if(el2)el2.textContent=''}}
+async function talk(kind,facts,lang,fallback,fallbackShow){
+  const my=++replySeq;const el=$('#result .reply .rt');lastReply=null;const screen=globalThis.KLANG||'ta';
+  if(fallback)setReply(fallback,lang,fallbackShow);
   if(!voiceOff){if(el)el.classList.add('wait');
-    try{const r=await Promise.race([post('/api/reply',{kind,question:lastQ,lang,facts}),new Promise((_,j)=>setTimeout(()=>j(new Error('slow')),12000))]);
+    try{const r=await Promise.race([post('/api/reply',{kind,question:lastQ,lang,screen,facts}),new Promise((_,j)=>setTimeout(()=>j(new Error('slow')),12000))]);
       if(my!==replySeq)return;
-      if(r&&r.text){dbg.reply_by=r.by;delete dbg.reply_error;showDbg();if(el){el.textContent=r.text;el.classList.remove('wait')}lastReply={t:sayable(r.text,lang),lang};speak(lastReply.t,lang);return}}
+      if(r&&r.text){dbg.reply_by=r.by;delete dbg.reply_error;showDbg();setReply(r.text,lang,r.show);lastReply={t:sayable(r.text,lang),lang};speak(lastReply.t,lang);return}}
     catch(e){if(my!==replySeq)return;dbg.reply_error=e.message;showDbg()}
     if(el)el.classList.remove('wait')}
-  if(!fallback){if(el)el.textContent=lang==='en'?'Sorry, I could not answer that. Try asking about today, this week or this month.':'மன்னிக்கணும், அதுக்கு பதில் சொல்ல முடியல. இன்னைக்கு, இந்த வாரம், இந்த மாசம் லாபம் பத்தி கேளுங்க.';fallback=el?el.textContent:''}
+  if(!fallback){const sorry=l=>l==='en'?'Sorry, I could not answer that. Try asking about today, this week or this month.':'மன்னிக்கணும், அதுக்கு பதில் சொல்ல முடியல. இன்னைக்கு, இந்த வாரம், இந்த மாசம் லாபம் பத்தி கேளுங்க.';
+    fallback=sorry(lang);setReply(fallback,lang,sorry(screen))}
   lastReply={t:fallback,lang};speak(fallback,lang)}
 function showAsk(text){const lang=detectLang(text);current=null;$('#fixBox').hidden=true;
   $('#result').innerHTML=`<article class="card"><span class="tag">கணக்கு · ANSWER</span>
-    <div class="box reply">${IC.spk}<span>…</span></div>
+    <div class="box reply">${IC.spk}<div><span class="rt">…</span><small class="rt2"></small></div></div>
     <div class="acts"><div class="two"><button class="btn tur" id="againBtn">🔁 Hear again</button><button class="btn" id="closeBtn">✕ மூடு · Close</button></div></div></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
   talk('ask',{today:summFacts(summarize('today')),week:summFacts(summarize('week')),month:summFacts(summarize('month')),
@@ -584,10 +591,10 @@ function showResult(d){
     body=`<div class="chead"><div><h2>${esc(d.name)}</h2><p class="num">${d.qty} pieces</p></div></div><div class="ask">${IC.ask}<div><b>ஒன்னுக்கு எவ்வளவு ரூபா?</b><span>How much for each ${esc(d.name)}? Tap the mic and say the price, or type it below.</span></div></div>`}
   const reply=replyText(d);const canSave=!(d.type==='need_price'||(d.type==='sale'&&!d.costKnown));
   $('#result').innerHTML=`<article class="card"><span class="tag">${tag}</span>${body}
-    <div class="box reply">${IC.spk}<span>${esc(reply)}</span></div>
+    <div class="box reply">${IC.spk}<div><span class="rt">${esc(reply)}</span><small class="rt2"></small></div></div>
     <div class="acts">${canSave?'<button class="btn pri" id="okBtn">✓ சரி · Save</button>':''}<div class="two"><button class="btn" id="fixBtn">✎ திருத்து · Fix</button><button class="btn tur" id="againBtn">🔁 Hear again</button></div></div></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
-  talk('sale',entryFacts(d),d.lang||'ta',reply);
+  talk('sale',entryFacts(d),d.lang||'ta',reply,replyText({...d,lang:globalThis.KLANG||'ta'}));
 }
 async function speak(text,lang='ta'){
   if(!text)return;lastAudio=null;const t0=performance.now();

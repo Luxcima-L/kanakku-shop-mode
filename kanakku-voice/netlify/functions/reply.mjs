@@ -21,7 +21,7 @@ How to reply:
 - kind "ask": a free question about their business. Answer only from FACTS (today, week, month). If FACTS cannot answer it, say so kindly and tell them what you can tell them.
 - If there are no sales saved, kindly ask them to tell you a sale.
 - Never give investment, loan or tax advice. Never mention JSON, FACTS, AI or the app.
-Return ONLY the reply sentence(s) as plain spoken text. Never output JSON, quotes, keys, brackets or code.`;
+Return ONLY the reply sentence(s) as plain spoken text, with no quotes, brackets or code (unless the request explicitly asks for a JSON object with "say" and "show").`;
 
 const KINDS = ["sale", "summary", "ask"];
 
@@ -73,12 +73,12 @@ const clean = (t) =>
     .trim()
     .slice(0, 400);
 
-async function askGemini(user) {
+async function askGemini(user, json) {
   const models = [...new Set([envStr("GEMINI_MODEL", "gemini-3.8-flash"), "gemini-3.5-flash"])];
   const body = {
     systemInstruction: { parts: [{ text: SYSTEM }] },
     contents: [{ role: "user", parts: [{ text: user }] }],
-    generationConfig: { temperature: 0.7, maxOutputTokens: 1024 },
+    generationConfig: { temperature: 0.7, maxOutputTokens: 1024, ...(json ? { responseMimeType: "application/json" } : {}) },
   };
   for (const model of models) {
     const r = await gemini(model, body, 9000);
@@ -122,16 +122,28 @@ export default async (req) => {
   const factsText = JSON.stringify(facts);
   if (factsText.length > 4000) return fail(413, "Too much data");
 
-  const user = `lang: ${lang}\nkind: ${kind}\nSeller said: ${question || "(nothing)"}\nFACTS: ${factsText}`;
+  const screen = body?.screen === "en" ? "en" : body?.screen === "ta" ? "ta" : lang;
+  const both = screen !== lang;
+  const user = `lang: ${lang}\nkind: ${kind}\nSeller said: ${question || "(nothing)"}\nFACTS: ${factsText}` +
+    (both ? `\n\nAlso give the SAME reply in ${screen === "en" ? "simple English" : "everyday spoken Tamil (Tamil script)"} for the screen. ` +
+      `Return ONLY JSON: {"say": "<reply in lang ${lang}>", "show": "<same reply in ${screen}>"}` : "");
   const allowed = factNumbers(facts);
   (question.match(/\d[\d,]*/g) || []).forEach((n) => allowed.add(n.replace(/,/g, "")));
 
   const engines = useGemini() ? [askGemini] : [askSarvam];
   for (const run of engines) {
-    const r = await run(user);
-    const text = clean(r?.text);
-    const looksLikeData = /[{}\[\]]|"\s*:|:\s*"|\b(product|qty|price|facts|json)\b\s*[:"]/i.test(r?.text || "");
-    if (text && text.length >= 4 && !looksLikeData && numbersOk(text, allowed)) return ok({ text, by: r.by });
+    const r = await run(user, both);
+    let raw = r?.text, show = "";
+    if (both && raw) {
+      try {
+        const j = JSON.parse(String(raw).replace(/^```(json)?|```$/g, "").trim());
+        raw = j.say; show = clean(j.show);
+        if (show && (!numbersOk(show, allowed) || /[{}\[\]]|"\s*:/.test(show))) show = "";
+      } catch { raw = ""; }
+    }
+    const text = clean(raw);
+    const looksLikeData = /[{}\[\]]|"\s*:|:\s*"|\b(product|qty|price|facts|json)\b\s*[:"]/i.test(raw || "");
+    if (text && text.length >= 4 && !looksLikeData && numbersOk(text, allowed)) return ok({ text, ...(show ? { show } : {}), by: r.by });
   }
   return fail(422, "No safe reply");
 };
