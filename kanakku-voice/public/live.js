@@ -13,7 +13,7 @@
   const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
   const IN_RATE = 16000, OUT_RATE = 24000;
   let ws = null, stream = null, micCtx = null, proc = null, src = null, outCtx = null;
-  let playHead = 0, sources = [], ready = false, endTimer = null, lineEl = null, lineWho = '', lastLang = 'ta';
+  let playHead = 0, sources = [], ready = false, endTimer = null, setupTimer = null, step = '', lineEl = null, lineWho = '', lastLang = 'ta';
 
   const K = () => globalThis.kApp;
   const en = () => (globalThis.KLANG || 'ta') === 'en';
@@ -181,7 +181,7 @@
   async function onMessage(ev) {
     let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch (e) { return; }
     if (m.setupComplete) {
-      ready = true; setState('கேட்கிறேன்… பேசுங்கள்', 'Listening… go ahead', 'listen');
+      ready = true; clearTimeout(setupTimer); setState('கேட்கிறேன்… பேசுங்கள்', 'Listening… go ahead', 'listen');
       ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: 'The owner has just opened Live mode. Greet them in one short Tamil sentence and ask them to tell a sale.' }] }], turnComplete: true } }));
       return;
     }
@@ -220,39 +220,47 @@
       // Both audio contexts are created inside the tap, so phones allow sound and the microphone.
       outCtx = new AC(); try { micCtx = new AC({ sampleRate: IN_RATE }); } catch (e) { micCtx = new AC(); }
       if (outCtx.state === 'suspended') await outCtx.resume();
+      step = '1 pass';
       const r = await fetch('/api/live-token', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
       let d = null; try { d = await r.json(); } catch (e) { /* below */ }
       if (r.status === 401 && globalThis.kShowLogin) { stop(); globalThis.kShowLogin(); return; }
       if (!r.ok || !d || !d.token) throw new Error((d && d.error) || 'Could not start a live session.');
+      step = '2 microphone'; setState('மைக்ரோஃபோன் அனுமதி…', 'Microphone permission…', 'work');
       await startMic();
+      step = '3 opening'; setState('Gemini-உடன் இணைக்கிறேன்…', 'Connecting to Gemini…', 'work');
       ws = new WebSocket(WS_URL + '?access_token=' + encodeURIComponent(d.token));
-      ws.onopen = () => ws.send(JSON.stringify({ setup: {
+      clearTimeout(setupTimer);
+      setupTimer = setTimeout(() => { if (!ready && globalThis.kLiveOn) {
+        setState('Gemini பதில் தரவில்லை (படி ' + step + ')', 'No answer from Gemini (step ' + step + ')', 'err');
+        const w = ws; ws = null; try { if (w) w.close(); } catch (e) { /* ignore */ } cleanup(false); } }, 12000);
+      ws.onopen = () => { step = '4 setup sent'; setState('இணைந்தது, காத்திருக்கிறேன்…', 'Connected, waiting for Gemini…', 'work'); ws.send(JSON.stringify({ setup: {
         model: 'models/' + d.model,
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } } },
         systemInstruction: { parts: [{ text: SYSTEM }] },
         tools: TOOLS,
         inputAudioTranscription: {},
         outputAudioTranscription: {},
-      } }));
+      } })); };
       ws.onmessage = onMessage;
       ws.onerror = () => { if (!ready) setState('இணைக்கிறேன்…', 'Connecting…', 'work'); };   // the close event below says why
       ws.onclose = (e) => {
         const was = ready; ready = false;
         try { console.warn('[Kanakku live] closed', e && e.code, e && e.reason); } catch (x) { /* ignore */ }
         if (globalThis.kLiveOn) {
-          const why = 'code ' + (e && e.code) + (e && e.reason ? ': ' + String(e.reason).slice(0, 160) : '');
+          const why = 'step ' + step + ', code ' + (e && e.code) + (e && e.reason ? ': ' + String(e.reason).slice(0, 160) : '');
           setState(was ? 'உரையாடல் முடிந்தது' : 'தொடங்க முடியவில்லை · ' + why, was ? 'Conversation ended' : 'Could not start · ' + why, was ? '' : 'err');
           cleanup(false);
         }
       };
       clearTimeout(endTimer); endTimer = setTimeout(() => stop(), (Math.min(d.maxSeconds || 300, 540)) * 1000);
     } catch (e) {
-      setState('தொடங்க முடியவில்லை · ' + String(e.message || e).slice(0, 120), 'Could not start · ' + String(e.message || e).slice(0, 120), 'err');
+      const why = '(step ' + step + ') ' + String(e.message || e).slice(0, 120);
+      setState('தொடங்க முடியவில்லை ' + why, 'Could not start ' + why, 'err');
       cleanup(false);
     }
   }
   function cleanup(hidePanel) {
-    ready = false; clearTimeout(endTimer); stopPlayback();
+    ready = false; clearTimeout(endTimer); clearTimeout(setupTimer); stopPlayback();
     try { if (proc) { proc.onaudioprocess = null; proc.disconnect(); } } catch (e) { /* ignore */ }
     try { if (src) src.disconnect(); } catch (e) { /* ignore */ }
     try { if (stream) stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
