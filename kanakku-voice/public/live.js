@@ -61,8 +61,9 @@
     '4. Save only by calling confirm_save after a clear yes. If the owner says no or wrong, call discard_pending and ask them to say it again.',
     '5. If record_entry returns need "cost", ask how much ONE piece cost them. When they answer, call record_entry again with the whole sale including cost_each. If need is "price", ask the selling price for one piece the same way.',
     '6. If a tool returns a loss_reason or is_loss true, gently warn the owner and give the reason.',
-    '7. For questions about profit or loss, call get_profit and answer with its numbers, naming products that made a loss.',
-    '8. If the owner talks about something unrelated, politely say you only help with sales and profit.',
+    '7. For ANY question about their sales, profit, loss or products, call get_profit (today, yesterday, week or month) and answer with its numbers: the total, then each product that made a profit or a loss. Give more detail when they ask.',
+    '8. You may explain simple money words in plain language, for example: profit (லாபம்) = selling price minus buying cost; gross profit = sales minus buying cost; net profit = what is left after all expenses like rent and power; margin = profit on one piece. Kanakku\'s profit takes off buying cost, courier and packing (it does not yet include rent or other monthly expenses).',
+    '8b. Never refuse a question about the owner\'s business, money, prices or products. Only for topics that have nothing to do with their business, politely say you help with sales and profit.',
     '9. Never ask for or repeat passwords, bank details or other private information.',
   ].join('\n');
 
@@ -76,7 +77,7 @@
     panel().dataset.state = kind || '';
   }
   function addLine(who, text) {
-    const log = $('#liveLog'); if (!log || !text) return;
+    const log = $('#liveLog'); if (!log || !text || (!lineEl && !text.trim())) return;
     if (!lineEl || lineWho !== who) {
       lineEl = document.createElement('p'); lineEl.className = 'lline ' + who; lineWho = who;
       const b = document.createElement('b'); b.textContent = who === 'you' ? tx('நீங்கள்', 'You') : 'Kanakku';
@@ -265,10 +266,10 @@
     const app = K(); if (app) app.status('நேரடி உரையாடல் இப்போது இயங்கவில்லை. மைக்கைத் தட்டி பதிவு செய்யுங்கள். · Live isn\'t available right now. Tap the mic to record instead.', true);
   }
   function setModeLabel() {
-    const b = $('#modeBtn'); if (!b) return;
-    b.innerHTML = globalThis.kUseRecord
-      ? '<span data-l="ta">நேரடி உரையாடலுக்கு மாறு</span><span data-l="en">Switch to live conversation</span>'
-      : '<span data-l="ta">பதிவு செய்து அனுப்ப</span><span data-l="en">Record instead</span>';
+    document.querySelectorAll('#modeSw .seg').forEach((b) => {
+      const on = (b.dataset.mode === 'rec') === !!globalThis.kUseRecord;
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    });
     const lab = $('#lab'); if (!lab || (K() && K().voiceOff())) return;
     lab.innerHTML = globalThis.kUseRecord
       ? '<b data-l="ta">தட்டிப் பேசுங்கள்</b><b data-l="en">Tap to speak</b><span data-l="ta">விற்பனையைச் சொல்லுங்கள், மீண்டும் தட்டினால் அனுப்பும். அழுத்திப் பிடித்தும் பேசலாம்.</span><span data-l="en">Say a sale, tap again to send. You can also press and hold.</span>'
@@ -294,7 +295,7 @@
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'liveEnd') stop();
-    else if (b.id === 'modeBtn') { globalThis.kUseRecord = !globalThis.kUseRecord; setModeLabel(); const app = K(); if (app) app.status(''); }
+    else if (b.dataset.mode && !globalThis.kLiveOn) { globalThis.kUseRecord = b.dataset.mode === 'rec'; setModeLabel(); const app = K(); if (app) app.status(''); }
   });
   // The big mic button calls this (see src-app.js): tap once to start, tap again to end.
   globalThis.kLive = Object.freeze({ toggle: () => (globalThis.kLiveOn ? stop() : start()) });

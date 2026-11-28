@@ -225,9 +225,9 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
 /* ---------- Live mode (beta) ---------- */
 .livebtn{font:inherit;color:var(--ink);cursor:pointer;min-height:44px;padding:8px 16px;border-radius:999px;background:var(--tur-box);border:1px solid color-mix(in srgb,var(--tur) 40%,transparent);display:inline-flex;align-items:center;gap:8px;font-weight:700}
 .livebtn svg{width:20px;height:20px}.livebtn small{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:1px 6px;border-radius:999px;background:var(--lowest);color:var(--tur)}
-.app.demo .modebtn{display:none}
-.livepanel{margin:4px 16px 0;padding:14px;border-radius:var(--r-md);background:var(--lowest);border:2px solid var(--saffron);display:flex;flex-direction:column;gap:10px}
-.lphead{display:flex;align-items:center;gap:10px}.lphead b{flex:1}
+.app.demo .modesw{display:none}
+.livepanel{text-align:left;width:100%;max-width:440px;margin:4px 16px 0;padding:14px;border-radius:var(--r-md);background:var(--lowest);border:2px solid var(--saffron);display:flex;flex-direction:column;gap:10px}
+.lphead{display:flex;align-items:center;gap:10px}.lphead b{flex:1;font-size:15px}
 .lphead .dot{width:12px;height:12px;border-radius:50%;background:var(--outline);flex:none}
 .livepanel[data-state="listen"] .dot{background:var(--ok);animation:lpulse 1.4s ease-in-out infinite}
 .livepanel[data-state="speak"] .dot{background:var(--saffron);animation:lpulse .9s ease-in-out infinite}
@@ -235,16 +235,18 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
 @keyframes lpulse{50%{transform:scale(1.35);opacity:.6}}
 @media (prefers-reduced-motion:reduce){.livepanel .dot{animation:none!important}}
 .lphead button{font:inherit;font-weight:700;min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--high);color:var(--ink);cursor:pointer}
-.lplog{max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.lplog{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.45}
 .lplog:empty{display:none}
-.lline{margin:0;padding:6px 10px;border-radius:var(--r);background:var(--low)}.lline b{display:block;font-size:12px;color:var(--mut)}
-.lline.kanakku{background:var(--ok-box);color:var(--on-ok-box)}
+.lline{margin:0;padding:8px 12px;border-radius:16px;max-width:88%;text-align:left}.lline b{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;opacity:.75;margin-bottom:2px}
+.lline.you{align-self:flex-end;background:var(--pri);color:var(--on-pri);border-bottom-right-radius:4px}
+.lline.kanakku{align-self:flex-start;background:var(--high);color:var(--ink);border-bottom-left-radius:4px}
 .livepanel .note{margin:0;font-size:13px;color:var(--mut)}
 .app.is-live .mic{background:var(--maroon);color:var(--on-maroon);border-color:var(--saffron)}
 .app.is-live .mic .i-mic{display:none}.app.is-live .mic .i-stop{display:block}
 .app.is-live .ring{border-color:transparent}.app.is-live .ring::before{animation:pulse 1.6s ease-in-out infinite}
-.app.is-live .modebtn{display:none}
-.modebtn{font:inherit;font-size:14px;color:var(--mut);background:transparent;border:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:36px;padding:4px 10px}
+.app.is-live .modesw{opacity:.5;pointer-events:none}
+.segs.modesw{width:100%;max-width:400px;grid-template-columns:1fr 1fr}.modesw .seg{padding:6px 8px}
+.modesw .seg small{display:block;font-weight:400;font-size:12px;opacity:.85}
 </style>
 </head>
 <body>
@@ -290,7 +292,10 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
     </div>
     <div class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div class="lab" id="lab"><b data-l="ta">தட்டி Kanakku-உடன் பேசுங்கள்</b><b data-l="en">Tap to talk with Kanakku</b><span data-l="ta">போனில் பேசுவது போல் விற்பனையைச் சொல்லுங்கள் அல்லது லாபத்தைக் கேளுங்கள்.</span><span data-l="en">Like a phone call: tell a sale or ask about your profit.</span></div>
-    <button class="modebtn" id="modeBtn" type="button"><span data-l="ta">பதிவு செய்து அனுப்ப</span><span data-l="en">Record instead</span></button>
+    <div class="segs modesw" id="modeSw" role="group" aria-label="How to talk">
+      <button class="seg on" type="button" data-mode="live" aria-pressed="true"><span data-l="ta">நேரடி உரையாடல்</span><span data-l="en">Live conversation</span><small><span data-l="ta">போன் பேசுவது போல்</span><span data-l="en">Like a phone call</span></small></button>
+      <button class="seg" type="button" data-mode="rec" aria-pressed="false"><span data-l="ta">பதிவு செய்து அனுப்ப</span><span data-l="en">Record and send</span><small><span data-l="ta">வாய்ஸ் மெசேஜ் போல்</span><span data-l="en">Like a voice note</span></small></button>
+    </div>
     <section class="livepanel" id="livePanel" hidden aria-live="polite" aria-label="Live conversation">
       <div class="lphead"><span class="dot" aria-hidden="true"></span><b id="liveState"></b><button type="button" id="liveEnd"><span data-l="ta">முடி</span><span data-l="en">End</span></button></div>
       <div class="lplog" id="liveLog"></div>
