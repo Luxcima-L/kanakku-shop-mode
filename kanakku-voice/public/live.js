@@ -266,7 +266,7 @@
   // Live could not start (blocked network, daily limit, Google busy): switch this page to the tap-to-record backup.
   function fallBack(detail) {
     try { console.warn('[Kanakku live] could not start:', detail); } catch (e) { /* ignore */ }
-    setState('நேரடி உரையாடல் இப்போது கிடைக்கவில்லை. “பதிவு செய்து அனுப்ப” முறைக்கு மாற்றப்பட்டது.',
+    setState('நேரடி உரையாடல் இப்போது இயங்கவில்லை. “பதிவு செய்து அனுப்ப” முறைக்கு மாற்றப்பட்டது.',
       'Live conversation isn\'t available right now. Switched to Record and send.', 'err');
     globalThis.kUseRecord = true; setModeLabel();
     const app = K(); if (app) app.status('மைக்கைத் தட்டிப் பேசுங்கள், மீண்டும் தட்டினால் அனுப்பும். · Tap the mic to speak, tap again to send.', false);
