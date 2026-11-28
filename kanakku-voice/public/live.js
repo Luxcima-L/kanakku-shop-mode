@@ -13,7 +13,7 @@
   const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
   const IN_RATE = 16000, OUT_RATE = 24000;
   let ws = null, stream = null, micCtx = null, proc = null, src = null, outCtx = null;
-  let playHead = 0, sources = [], ready = false, endTimer = null, setupTimer = null, step = '', lineEl = null, lineWho = '', lastLang = 'ta';
+  let heard = '', playHead = 0, sources = [], ready = false, endTimer = null, setupTimer = null, step = '', lineEl = null, lineWho = '', lastLang = 'ta';
 
   const K = () => globalThis.kApp;
   const en = () => (globalThis.KLANG || 'ta') === 'en';
@@ -55,6 +55,7 @@
     'Speak naturally and briefly: one or two short sentences at a time, like a helpful shop assistant on a phone call.',
     'Reply in the language the owner speaks. Tamil or Tanglish: natural, polite spoken Tamil (use common Tamil words, not English words written in Tamil letters). English: simple English. Hindi or Hinglish: simple, polite spoken Hindi. Tamil is the main language; if unsure, use Tamil.',
     'RULES:',
+    '0. Owners often tell a sale like a story over several sentences, with pauses ("a girl came to the shop… she bought a chocolate… then she paid 150"). Remember EVERYTHING they said since the last saved entry and combine it into one entry. If the story sounds unfinished, say a short "ம்ம், அப்புறம்?" (then?) and wait. When you call record_entry, put ALL of their sentences for this entry in "said".',
     '1. Never do arithmetic yourself. For every sale, return, expense or product price, call record_entry with only the numbers the owner said.',
     '2. Only speak numbers that a tool returned. Never invent or round numbers.',
     '3. When record_entry returns status "pending", say the profit (or loss) in a short sentence and ask "இது சரியா?" (in English: "Is this right?", in Hindi: "क्या यह सही है?").',
@@ -92,7 +93,7 @@
     }
     lineEl.lastChild.textContent += text;
     log.scrollTop = log.scrollHeight;
-    if (who === 'you') { const all = lineEl.lastChild.textContent; lastLang = /[஀-௿]/.test(all) ? 'ta' : /[a-z]{3,}/i.test(all) ? 'en' : lastLang; }
+    if (who === 'you') { heard = (heard + text).slice(-600); const all = lineEl.lastChild.textContent; lastLang = /[஀-௿]/.test(all) ? 'ta' : /[a-z]{3,}/i.test(all) ? 'en' : lastLang; }
   }
 
   /* ---------- audio out: 24 kHz PCM from Gemini, played in order; stopped at once when the owner interrupts ---------- */
@@ -147,7 +148,11 @@
     for (const k of ['product', 'product_ta', 'expense_label']) o[k] = str(a[k], 40);
     for (const k of ['qty', 'price_each', 'total', 'cost_each', 'cost_total', 'courier', 'packing', 'return_charge', 'expense_amount']) o[k] = num(a[k]);
     o.noAmb = true;   // in Live mode the AI states "each" or "total" explicitly
-    return { x: o, said: str(a.said, 200) || '' };
+    // Everything the owner said for this entry (a story told over several sentences), plus the product
+    // name, so Kanakku's own checks see the whole story, not just the last sentence.
+    let said = (str(heard, 600) || '') + ' ' + (str(a.said, 400) || '');
+    for (const k of ['product', 'product_ta']) if (o[k] && !said.toLowerCase().includes(o[k].toLowerCase())) said += ' ' + o[k];
+    return { x: o, said: said.trim().slice(0, 900) };
   };
   function runTool(name, args) {
     const app = K(); if (!app) return { error: 'app not ready' };
@@ -166,12 +171,12 @@
       const d = app.current();
       if (!d) return { status: 'nothing_pending' };
       if (!app.canSave(d)) return { status: 'cannot_save_yet', need: d.type === 'need_price' ? 'price' : 'cost' };
-      app.commit({ quiet: true });
+      app.commit({ quiet: true }); heard = '';
       const t = app.summarize('today');
       return { status: 'saved', today_profit: R(t.total), today_sales: t.sales };
     }
-    if (name === 'discard_pending') { app.discard(); return { status: 'discarded' }; }
-    if (name === 'undo_last_saved') { app.undoLast(lang, { quiet: true }); return { status: 'removed_last' }; }
+    if (name === 'discard_pending') { app.discard(); heard = ''; return { status: 'discarded' }; }
+    if (name === 'undo_last_saved') { app.undoLast(lang, { quiet: true }); heard = ''; return { status: 'removed_last' }; }
     if (name === 'get_profit') {
       const per = ['today', 'yesterday', 'week', 'month'].includes(args && args.period) ? args.period : 'today';
       const focus = args && (args.focus === 'profit' || args.focus === 'loss') ? args.focus : null;
@@ -219,7 +224,7 @@
     if (app.voiceOff()) { app.status('குரல் இயங்கவில்லை. API key அமைக்கப்படவில்லை. · Voice is off. API key not set.', true, 'key'); return; }
     if (!navigator.mediaDevices || !window.WebSocket) { app.status(tx('இந்த பிரவுசரில் நேரடி உரையாடல் இயங்காது.', 'Live mode does not work in this browser.'), true); return; }
     app.stopVoice(); globalThis.kLiveOn = true;
-    panel().hidden = false; $('#liveLog').textContent = ''; lineEl = null; lastLang = globalThis.KLANG || 'ta';
+    panel().hidden = false; $('#liveLog').textContent = ''; lineEl = null; heard = ''; lastLang = globalThis.KLANG || 'ta';
     $('#app').classList.add('is-live');
     setState('இணைக்கிறேன்…', 'Connecting…', 'work');
     try {
@@ -246,6 +251,8 @@
         tools: TOOLS,
         inputAudioTranscription: {},
         outputAudioTranscription: {},
+        // Owners tell a sale like a story, with pauses. Wait for a longer silence before answering.
+        realtimeInputConfig: { automaticActivityDetection: { endOfSpeechSensitivity: 'END_SENSITIVITY_LOW', silenceDurationMs: 1500 } },
       } })); };
       ws.onmessage = onMessage;
       ws.onerror = () => { if (!ready) setState('இணைக்கிறேன்…', 'Connecting…', 'work'); };   // the close event below says why
