@@ -688,13 +688,16 @@ function startFresh(b){
 // Press and hold: talk as long as you hold, it sends when you let go (like a WhatsApp voice note). Never cuts you off.
 {let downAt=0,holdT=null,wasRec=false;const mic=$('#mic');
   const blocked=()=>{if(busy||globalThis.kLiveOn)return true;if(voiceOff){status('குரல் இயங்கவில்லை. API key அமைக்கப்படவில்லை. · Voice is off. API key not set.',true,'key');$('#typeIn').focus();return true}return false};
-  mic.addEventListener('pointerdown',e=>{if(blocked())return;e.preventDefault();downAt=Date.now();wasRec=!!(rec&&rec.state==='recording');
+  // Main flow: a tap starts (or ends) the live conversation. Tap-to-record is the backup when live can't connect.
+  const liveFirst=()=>!!globalThis.kLive&&!voiceOff&&!busy&&!globalThis.kUseRecord&&!(rec&&rec.state==='recording');
+  mic.addEventListener('pointerdown',e=>{if(liveFirst()||globalThis.kLiveOn){e.preventDefault();if(globalThis.kLive)globalThis.kLive.toggle();return}
+    if(blocked())return;e.preventDefault();downAt=Date.now();wasRec=!!(rec&&rec.state==='recording');
     if(wasRec){stopRec();return}
     holdMode=false;startRec();holdT=setTimeout(()=>{holdMode=true;setRecHint()},450)});
   const up=()=>{clearTimeout(holdT);if(holdMode&&rec&&rec.state==='recording'){holdMode=false;stopRec()}};
   mic.addEventListener('pointerup',up);mic.addEventListener('pointercancel',up);mic.addEventListener('pointerleave',e=>{if(e.buttons)up()});
   mic.addEventListener('contextmenu',e=>e.preventDefault());
-  mic.addEventListener('click',e=>{if(e.detail!==0||blocked())return;if(rec&&rec.state==='recording')stopRec();else{holdMode=false;startRec()}})}   // keyboard
+  mic.addEventListener('click',e=>{if(e.detail!==0)return;if(liveFirst()||globalThis.kLiveOn){if(globalThis.kLive)globalThis.kLive.toggle();return}if(blocked())return;if(rec&&rec.state==='recording')stopRec();else{holdMode=false;startRec()}})}   // keyboard
 $('#typeForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#typeIn').value;if(v.trim()){$('#typeIn').value='';handleText(v)}});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.id==='okBtn')commit();
@@ -713,7 +716,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='undoBtn')undoLast(globalThis.KLANG||'ta');
   else if(b.id==='closeBtn'){handsFree=false;$('#result').innerHTML='';$('#saidBox').hidden=true;window.scrollTo({top:0,behavior:'smooth'})}
   else if(b.id==='today'){$('#saidBox').hidden=true;lastQ='';showSummary('today',null,globalThis.KLANG||'ta')}
-  else if(b.id==='nextBtn'){$('#result').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});startRec()}});
+  else if(b.id==='nextBtn'){$('#result').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});if(!globalThis.kLiveOn&&globalThis.kUseRecord)startRec()}});
 
 /* ---------- is voice switched on? (no key = typing still works) ---------- */
 /* ---------- login (only when the server has accounts set in APP_USERS) ---------- */

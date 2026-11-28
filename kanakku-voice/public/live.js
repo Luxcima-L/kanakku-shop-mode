@@ -232,7 +232,7 @@
       clearTimeout(setupTimer);
       setupTimer = setTimeout(() => { if (!ready && globalThis.kLiveOn) {
         setState('Gemini பதில் தரவில்லை (படி ' + step + ')', 'No answer from Gemini (step ' + step + ')', 'err');
-        const w = ws; ws = null; try { if (w) w.close(); } catch (e) { /* ignore */ } cleanup(false); } }, 12000);
+        const w = ws; ws = null; try { if (w) w.close(); } catch (e) { /* ignore */ } cleanup(false); fallBack(); } }, 12000);
       ws.onopen = () => { step = '4 setup sent'; setState('இணைந்தது, காத்திருக்கிறேன்…', 'Connected, waiting for Gemini…', 'work'); ws.send(JSON.stringify({ setup: {
         model: 'models/' + d.model,
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } } },
@@ -249,15 +249,30 @@
         if (globalThis.kLiveOn) {
           const why = 'step ' + step + ', code ' + (e && e.code) + (e && e.reason ? ': ' + String(e.reason).slice(0, 160) : '');
           setState(was ? 'உரையாடல் முடிந்தது' : 'தொடங்க முடியவில்லை · ' + why, was ? 'Conversation ended' : 'Could not start · ' + why, was ? '' : 'err');
-          cleanup(false);
+          cleanup(false); if (!was) fallBack();
         }
       };
       clearTimeout(endTimer); endTimer = setTimeout(() => stop(), (Math.min(d.maxSeconds || 300, 540)) * 1000);
     } catch (e) {
       const why = '(step ' + step + ') ' + String(e.message || e).slice(0, 120);
       setState('தொடங்க முடியவில்லை ' + why, 'Could not start ' + why, 'err');
-      cleanup(false);
+      cleanup(false); fallBack();
     }
+  }
+  // Live could not start (blocked network, daily limit, Google busy): switch this page to the tap-to-record backup.
+  function fallBack() {
+    globalThis.kUseRecord = true; setModeLabel();
+    const app = K(); if (app) app.status('நேரடி உரையாடல் இப்போது இயங்கவில்லை. மைக்கைத் தட்டி பதிவு செய்யுங்கள். · Live isn\'t available right now. Tap the mic to record instead.', true);
+  }
+  function setModeLabel() {
+    const b = $('#modeBtn'); if (!b) return;
+    b.innerHTML = globalThis.kUseRecord
+      ? '<span data-l="ta">நேரடி உரையாடலுக்கு மாறு</span><span data-l="en">Switch to live conversation</span>'
+      : '<span data-l="ta">பதிவு செய்து அனுப்ப</span><span data-l="en">Record instead</span>';
+    const lab = $('#lab'); if (!lab || (K() && K().voiceOff())) return;
+    lab.innerHTML = globalThis.kUseRecord
+      ? '<b data-l="ta">தட்டிப் பேசுங்கள்</b><b data-l="en">Tap to speak</b><span data-l="ta">விற்பனையைச் சொல்லுங்கள், மீண்டும் தட்டினால் அனுப்பும். அழுத்திப் பிடித்தும் பேசலாம்.</span><span data-l="en">Say a sale, tap again to send. You can also press and hold.</span>'
+      : '<b data-l="ta">தட்டி Kanakku-உடன் பேசுங்கள்</b><b data-l="en">Tap to talk with Kanakku</b><span data-l="ta">போனில் பேசுவது போல் விற்பனையைச் சொல்லுங்கள் அல்லது லாபத்தைக் கேளுங்கள்.</span><span data-l="en">Like a phone call: tell a sale or ask about your profit.</span>';
   }
   function cleanup(hidePanel) {
     ready = false; clearTimeout(endTimer); clearTimeout(setupTimer); stopPlayback();
@@ -278,8 +293,10 @@
 
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.id === 'liveBtn') { if (globalThis.kLiveOn) stop(); else start(); }
-    else if (b.id === 'liveEnd') stop();
+    if (b.id === 'liveEnd') stop();
+    else if (b.id === 'modeBtn') { globalThis.kUseRecord = !globalThis.kUseRecord; setModeLabel(); const app = K(); if (app) app.status(''); }
   });
+  // The big mic button calls this (see src-app.js): tap once to start, tap again to end.
+  globalThis.kLive = Object.freeze({ toggle: () => (globalThis.kLiveOn ? stop() : start()) });
   document.addEventListener('visibilitychange', () => { if (document.hidden && globalThis.kLiveOn) stop(); });
 })();
