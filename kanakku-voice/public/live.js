@@ -65,6 +65,7 @@
     '8. You may explain simple money words in plain language, for example: profit (லாபம்) = selling price minus buying cost; gross profit = sales minus buying cost; net profit = what is left after all expenses like rent and power; margin = profit on one piece. Kanakku\'s profit takes off buying cost, courier and packing (it does not yet include rent or other monthly expenses).',
     '8b. Never refuse a question about the owner\'s business, money, prices or products. Only for topics that have nothing to do with their business, politely say you help with sales and profit.',
     '9. Never ask for or repeat passwords, bank details or other private information.',
+    '10. Write and speak only in Tamil script or English. Never use letters from any other language.',
   ].join('\n');
 
   /* ---------- UI ---------- */
@@ -77,8 +78,12 @@
     panel().dataset.state = kind || '';
   }
   function addLine(who, text) {
-    const log = $('#liveLog'); if (!log || !text || (!lineEl && !text.trim())) return;
-    if (!lineEl || lineWho !== who) {
+    const log = $('#liveLog'); if (!log || !text) return;
+    // Show only Tamil, English letters, numbers and common punctuation (the AI sometimes slips in a stray foreign letter).
+    text = text.replace(/[^\u0B80-\u0BFF\u0020-\u007E\u00A0\u20B9\u2018-\u201D\u2013\u2014\u2026\n]/g, '');
+    const newLine = !lineEl || lineWho !== who;
+    if (newLine && !text.trim()) return;   // never start an empty bubble
+    if (newLine) {
       lineEl = document.createElement('p'); lineEl.className = 'lline ' + who; lineWho = who;
       const b = document.createElement('b'); b.textContent = who === 'you' ? tx('நீங்கள்', 'You') : 'Kanakku';
       lineEl.append(b, document.createElement('span')); log.append(lineEl);
