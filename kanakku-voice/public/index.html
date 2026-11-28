@@ -222,6 +222,25 @@ details summary{font-size:13px;color:var(--mut);opacity:.7}
 details{font-size:13px;color:var(--mut)}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
 footer{padding:10px 16px 14px;text-align:center;border-top:1px solid color-mix(in srgb,var(--line) 50%,transparent);background:var(--low);font-size:12px;line-height:1.5;color:var(--mut)}
 footer svg{width:13px;height:13px;vertical-align:-2px}
+/* ---------- Live mode (beta) ---------- */
+.livebtn{font:inherit;color:var(--ink);cursor:pointer;min-height:44px;padding:8px 16px;border-radius:999px;background:var(--tur-box);border:1px solid color-mix(in srgb,var(--tur) 40%,transparent);display:inline-flex;align-items:center;gap:8px;font-weight:700}
+.livebtn svg{width:20px;height:20px}.livebtn small{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:1px 6px;border-radius:999px;background:var(--lowest);color:var(--tur)}
+.app.demo .livebtn{opacity:.5}
+.livepanel{margin:4px 16px 0;padding:14px;border-radius:var(--r-md);background:var(--lowest);border:2px solid var(--saffron);display:flex;flex-direction:column;gap:10px}
+.lphead{display:flex;align-items:center;gap:10px}.lphead b{flex:1}
+.lphead .dot{width:12px;height:12px;border-radius:50%;background:var(--outline);flex:none}
+.livepanel[data-state="listen"] .dot{background:var(--ok);animation:lpulse 1.4s ease-in-out infinite}
+.livepanel[data-state="speak"] .dot{background:var(--saffron);animation:lpulse .9s ease-in-out infinite}
+.livepanel[data-state="err"] .dot{background:var(--bad)}.livepanel[data-state="err"] #liveState{color:var(--bad)}
+@keyframes lpulse{50%{transform:scale(1.35);opacity:.6}}
+@media (prefers-reduced-motion:reduce){.livepanel .dot{animation:none!important}}
+.lphead button{font:inherit;font-weight:700;min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--high);color:var(--ink);cursor:pointer}
+.lplog{max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:6px;font-size:15px}
+.lplog:empty{display:none}
+.lline{margin:0;padding:6px 10px;border-radius:var(--r);background:var(--low)}.lline b{display:block;font-size:12px;color:var(--mut)}
+.lline.kanakku{background:var(--ok-box);color:var(--on-ok-box)}
+.livepanel .note{margin:0;font-size:13px;color:var(--mut)}
+.app.is-live .mic{opacity:.4;pointer-events:none}
 </style>
 </head>
 <body>
@@ -267,6 +286,15 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
     </div>
     <div class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div class="lab" id="lab"><b data-l="ta">தட்டிப் பேசுங்கள்</b><b data-l="en">Tap to speak</b><span data-l="ta">விற்பனையைச் சொல்லுங்கள் அல்லது லாபத்தைக் கேளுங்கள். அழுத்திப் பிடித்தும் பேசலாம்.</span><span data-l="en">Record a sale or ask about your profit. You can also press and hold.</span></div>
+    <button class="livebtn" id="liveBtn" type="button" aria-controls="livePanel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h2M7 8v8M11 5v14M15 8v8M19 11v2"/></svg>
+      <span data-l="ta">நேரடி உரையாடல்</span><span data-l="en">Live conversation</span><small>beta</small>
+    </button>
+    <section class="livepanel" id="livePanel" hidden aria-live="polite" aria-label="Live conversation">
+      <div class="lphead"><span class="dot" aria-hidden="true"></span><b id="liveState"></b><button type="button" id="liveEnd"><span data-l="ta">முடி</span><span data-l="en">End</span></button></div>
+      <div class="lplog" id="liveLog"></div>
+      <p class="note"><span data-l="ta">தொலைபேசியில் பேசுவது போல் பேசுங்கள். Kanakku பேசும்போதும் இடையில் பேசலாம். “சரி” சொன்ன பிறகுதான் சேமிக்கும்.</span><span data-l="en">Talk like a phone call. You can interrupt Kanakku any time. Nothing is saved until you say “சரி” (yes).</span></p>
+    </section>
     <button class="today" id="today" type="button" aria-label="Show today's profit summary" hidden></button>
     <div class="periodbar" role="group" aria-label="Profit summary">
       <span class="pblab"><span data-l="ta">லாபம் பாருங்கள்</span><span data-l="en">See profit</span></span>
@@ -334,5 +362,6 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
 </footer>
 </div>
 <script src="app.js"></script>
+<script src="live.js" defer></script>
 </body>
 </html>

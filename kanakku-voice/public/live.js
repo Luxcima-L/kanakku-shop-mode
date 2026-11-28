@@ -1,0 +1,274 @@
+/*! Kanakku (கணக்கு) Live mode (beta) © 2026 Luxcima L. All rights reserved. */
+// A real-time, phone-call style conversation with Gemini Live.
+// Kept fully separate from the normal tap-to-speak flow: if anything here fails, the normal flow is untouched.
+//
+// Safety and accuracy (same rules as the normal flow):
+//   • The real API key never reaches the browser. /api/live-token gives a short-lived, single-use token.
+//   • The AI never does maths. It only passes the numbers the owner said to record_entry();
+//     Kanakku's own code (kApp.toDraft) calculates the profit and shows the receipt.
+//   • Nothing is saved until the owner says yes and the AI calls confirm_save().
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
+  const IN_RATE = 16000, OUT_RATE = 24000;
+  let ws = null, stream = null, micCtx = null, proc = null, src = null, outCtx = null;
+  let playHead = 0, sources = [], ready = false, endTimer = null, lineEl = null, lineWho = '', lastLang = 'ta';
+
+  const K = () => globalThis.kApp;
+  const en = () => (globalThis.KLANG || 'ta') === 'en';
+  const tx = (ta, e) => (en() ? e : ta);
+
+  /* ---------- what the AI may do: only these 5 actions ---------- */
+  const S = (type, description, extra = {}) => ({ type, description, ...extra });
+  const TOOLS = [{ functionDeclarations: [
+    { name: 'record_entry',
+      description: 'Call this for every sale, return, expense or product price the owner says. Pass ONLY the numbers the owner actually said. Never calculate anything yourself: the app calculates the profit and shows a receipt.',
+      parameters: { type: 'OBJECT', properties: {
+        type: S('STRING', 'sale, return, expense or product_price', { enum: ['sale', 'return', 'expense', 'product_price'] }),
+        said: S('STRING', "The owner's words for this entry, as spoken."),
+        product: S('STRING', 'Product name in English or Tanglish, e.g. saree'),
+        product_ta: S('STRING', 'Product name in Tamil script, if known'),
+        qty: S('NUMBER', 'Number of pieces'),
+        price_each: S('NUMBER', 'Selling price for ONE piece, only if said per piece'),
+        total: S('NUMBER', 'Selling amount for ALL pieces together, only if said as a total'),
+        cost_each: S('NUMBER', 'Buying cost for ONE piece'),
+        cost_total: S('NUMBER', 'Buying cost for ALL pieces together'),
+        courier: S('NUMBER', 'Courier or delivery charge'),
+        packing: S('NUMBER', 'Packing charge'),
+        return_charge: S('NUMBER', 'Return courier charge, for returns'),
+        expense_amount: S('NUMBER', 'Amount spent, for expenses'),
+        expense_label: S('STRING', 'What the expense was for'),
+      }, required: ['type', 'said'] } },
+    { name: 'confirm_save', description: 'Save the entry shown on screen. Call ONLY after the owner clearly says yes (சரி, ஆமா, ok, correct, save).' },
+    { name: 'discard_pending', description: 'The owner says the entry on screen is wrong (தப்பு, இல்ல, no). Removes it without saving.' },
+    { name: 'undo_last_saved', description: 'The owner wants to remove the last entry that was already saved.' },
+    { name: 'get_profit', description: 'Get profit figures to answer questions like "how much profit today?" or "which product made a loss?".',
+      parameters: { type: 'OBJECT', properties: {
+        period: S('STRING', 'today, yesterday, week or month', { enum: ['today', 'yesterday', 'week', 'month'] }),
+        focus: S('STRING', 'total, profit (which products made profit) or loss (which products made a loss)', { enum: ['total', 'profit', 'loss'] }),
+      }, required: ['period'] } },
+  ] }];
+
+  const SYSTEM = [
+    'You are Kanakku (கணக்கு), a friendly voice profit assistant for small business owners in Tamil Nadu.',
+    'Speak naturally and briefly: one or two short sentences at a time, like a helpful shop assistant on a phone call.',
+    'Reply in the language the owner speaks. Tamil or Tanglish: natural, polite spoken Tamil (use common Tamil words, not English words written in Tamil letters). English: simple English.',
+    'RULES:',
+    '1. Never do arithmetic yourself. For every sale, return, expense or product price, call record_entry with only the numbers the owner said.',
+    '2. Only speak numbers that a tool returned. Never invent or round numbers.',
+    '3. When record_entry returns status "pending", say the profit (or loss) in a short sentence and ask "இது சரியா?" (in English: "Is this right?").',
+    '4. Save only by calling confirm_save after a clear yes. If the owner says no or wrong, call discard_pending and ask them to say it again.',
+    '5. If record_entry returns need "cost", ask how much ONE piece cost them. When they answer, call record_entry again with the whole sale including cost_each. If need is "price", ask the selling price for one piece the same way.',
+    '6. If a tool returns a loss_reason or is_loss true, gently warn the owner and give the reason.',
+    '7. For questions about profit or loss, call get_profit and answer with its numbers, naming products that made a loss.',
+    '8. If the owner talks about something unrelated, politely say you only help with sales and profit.',
+    '9. Never ask for or repeat passwords, bank details or other private information.',
+  ].join('\n');
+
+  /* ---------- UI ---------- */
+  const panel = () => $('#livePanel');
+  function setState(ta, e, kind) {
+    const el = $('#liveState'); if (!el) return;
+    el.textContent = tx(ta, e);
+    panel().dataset.state = kind || '';
+  }
+  function addLine(who, text) {
+    const log = $('#liveLog'); if (!log || !text) return;
+    if (!lineEl || lineWho !== who) {
+      lineEl = document.createElement('p'); lineEl.className = 'lline ' + who; lineWho = who;
+      const b = document.createElement('b'); b.textContent = who === 'you' ? tx('நீங்கள்', 'You') : 'Kanakku';
+      lineEl.append(b, document.createElement('span')); log.append(lineEl);
+      while (log.children.length > 40) log.firstChild.remove();
+    }
+    lineEl.lastChild.textContent += text;
+    log.scrollTop = log.scrollHeight;
+    if (who === 'you') { const all = lineEl.lastChild.textContent; lastLang = /[஀-௿]/.test(all) ? 'ta' : /[a-z]{3,}/i.test(all) ? 'en' : lastLang; }
+  }
+
+  /* ---------- audio out: 24 kHz PCM from Gemini, played in order; stopped at once when the owner interrupts ---------- */
+  function playPcm(b64) {
+    if (!outCtx) return;
+    const bin = atob(b64), n = bin.length >> 1, buf = outCtx.createBuffer(1, n, OUT_RATE), ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
+    const s = outCtx.createBufferSource(); s.buffer = buf; s.connect(outCtx.destination);
+    const t = Math.max(outCtx.currentTime + 0.02, playHead); s.start(t); playHead = t + buf.duration;
+    sources.push(s); s.onended = () => { sources = sources.filter((x) => x !== s); };
+    setState('Kanakku பேசுகிறது…', 'Kanakku is speaking…', 'speak');
+  }
+  function stopPlayback() {
+    for (const s of sources) { try { s.stop(); } catch (e) { /* already stopped */ } }
+    sources = []; playHead = 0;
+  }
+
+  /* ---------- audio in: microphone → 16 kHz 16-bit PCM → Gemini ---------- */
+  function toB64(int16) {
+    const u8 = new Uint8Array(int16.buffer); let s = '';
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  function resample(f32, from) {
+    if (from === IN_RATE) return f32;
+    const ratio = from / IN_RATE, out = new Float32Array(Math.floor(f32.length / ratio));
+    for (let i = 0; i < out.length; i++) { const p = i * ratio, j = Math.floor(p), k = Math.min(j + 1, f32.length - 1); out[i] = f32[j] + (f32[k] - f32[j]) * (p - j); }
+    return out;
+  }
+  async function startMic() {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    const AC = window.AudioContext || window.webkitAudioContext;
+    try { src = micCtx.createMediaStreamSource(stream); }
+    catch (e) { try { micCtx.close(); } catch (e2) { /* ignore */ } micCtx = new AC(); src = micCtx.createMediaStreamSource(stream); }   // e.g. Firefox: resample ourselves
+    if (micCtx.state === 'suspended') { try { await micCtx.resume(); } catch (e) { /* ignore */ } }
+    proc = micCtx.createScriptProcessor(2048, 1, 1);
+    proc.onaudioprocess = (e) => {
+      if (!ready || !ws || ws.readyState !== 1) return;
+      const f = resample(e.inputBuffer.getChannelData(0), micCtx.sampleRate), pcm = new Int16Array(f.length);
+      for (let i = 0; i < f.length; i++) { const v = Math.max(-1, Math.min(1, f[i])); pcm[i] = v < 0 ? v * 32768 : v * 32767; }
+      ws.send(JSON.stringify({ realtimeInput: { audio: { data: toB64(pcm), mimeType: 'audio/pcm;rate=16000' } } }));
+    };
+    src.connect(proc); proc.connect(micCtx.destination);   // outputs silence; needed so the processor runs
+  }
+
+  /* ---------- the 5 actions, run by Kanakku's own code ---------- */
+  const R = (n) => Math.round(n || 0);
+  const cleanArgs = (a) => {
+    const o = {}, str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n) : null);
+    const num = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1e8 ? v : null);
+    o.type = ['sale', 'return', 'expense', 'product_price'].includes(a.type) ? a.type : 'sale';
+    for (const k of ['product', 'product_ta', 'expense_label']) o[k] = str(a[k], 40);
+    for (const k of ['qty', 'price_each', 'total', 'cost_each', 'cost_total', 'courier', 'packing', 'return_charge', 'expense_amount']) o[k] = num(a[k]);
+    o.noAmb = true;   // in Live mode the AI states "each" or "total" explicitly
+    return { x: o, said: str(a.said, 200) || '' };
+  };
+  function runTool(name, args) {
+    const app = K(); if (!app) return { error: 'app not ready' };
+    const lang = lastLang;
+    if (name === 'record_entry') {
+      const { x, said } = cleanArgs(args || {});
+      const d = app.toDraft(x, said);
+      if (!d) return { status: 'not_understood', hint: 'Ask the owner to say the product, how many, and the price.' };
+      d.lang = lang; app.showResult(d, { quiet: true });
+      const f = app.entryFacts(d);
+      if (d.type === 'need_price') return { status: 'need_price', need: 'price', product: d.ta || d.name, qty: d.qty };
+      if (d.type === 'sale' && !d.costKnown) return { status: 'need_cost', need: 'cost', ...f };
+      return { status: 'pending', is_loss: (d.net ?? 0) < 0, ...f };
+    }
+    if (name === 'confirm_save') {
+      const d = app.current();
+      if (!d) return { status: 'nothing_pending' };
+      if (!app.canSave(d)) return { status: 'cannot_save_yet', need: d.type === 'need_price' ? 'price' : 'cost' };
+      app.commit({ quiet: true });
+      const t = app.summarize('today');
+      return { status: 'saved', today_profit: R(t.total), today_sales: t.sales };
+    }
+    if (name === 'discard_pending') { app.discard(); return { status: 'discarded' }; }
+    if (name === 'undo_last_saved') { app.undoLast(lang, { quiet: true }); return { status: 'removed_last' }; }
+    if (name === 'get_profit') {
+      const per = ['today', 'yesterday', 'week', 'month'].includes(args && args.period) ? args.period : 'today';
+      const focus = args && (args.focus === 'profit' || args.focus === 'loss') ? args.focus : null;
+      const m = app.summarize(per);
+      app.showSummary(per, focus, lang, { quiet: true });
+      return { period: per, saved_entries: m.count, total_profit: R(m.total), sales: m.sales, pieces: m.pieces, expenses: R(m.expense),
+        products: m.prods.slice(0, 8).map((g) => ({ name: g.ta || g.name, profit: R(g.net), pieces: g.q })),
+        products_in_loss: m.losers.slice(0, 5).map((g) => ({ name: g.ta || g.name, loss: R(-g.net) })) };
+    }
+    return { error: 'unknown action' };
+  }
+
+  /* ---------- messages from Gemini ---------- */
+  async function onMessage(ev) {
+    let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch (e) { return; }
+    if (m.setupComplete) {
+      ready = true; setState('கேட்கிறேன்… பேசுங்கள்', 'Listening… go ahead', 'listen');
+      ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: 'The owner has just opened Live mode. Greet them in one short Tamil sentence and ask them to tell a sale.' }] }], turnComplete: true } }));
+      return;
+    }
+    if (m.toolCall && Array.isArray(m.toolCall.functionCalls)) {
+      const functionResponses = m.toolCall.functionCalls.slice(0, 5).map((fc) => {
+        let response; try { response = runTool(fc.name, fc.args || {}); } catch (e) { response = { error: 'failed' }; }
+        return { id: fc.id, name: fc.name, response };
+      });
+      ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
+      return;
+    }
+    const sc = m.serverContent;
+    if (sc) {
+      if (sc.interrupted) { stopPlayback(); setState('கேட்கிறேன்…', 'Listening…', 'listen'); }
+      if (sc.inputTranscription && sc.inputTranscription.text) addLine('you', sc.inputTranscription.text);
+      if (sc.outputTranscription && sc.outputTranscription.text) addLine('kanakku', sc.outputTranscription.text);
+      const parts = sc.modelTurn && Array.isArray(sc.modelTurn.parts) ? sc.modelTurn.parts : [];
+      for (const p of parts) if (p.inlineData && typeof p.inlineData.data === 'string' && /audio\/pcm/.test(p.inlineData.mimeType || '')) playPcm(p.inlineData.data);
+      if (sc.turnComplete) { lineEl = null; setTimeout(() => { if (!sources.length && ready) setState('கேட்கிறேன்… பேசுங்கள்', 'Listening… go ahead', 'listen'); }, 300); }
+    }
+    if (m.goAway) setState('நேரம் முடியப்போகிறது…', 'Session ending soon…', 'warn');
+  }
+
+  /* ---------- start / stop ---------- */
+  async function start() {
+    const app = K();
+    if (!app) return;
+    if (app.voiceOff()) { app.status('குரல் இயங்கவில்லை. API key அமைக்கப்படவில்லை. · Voice is off. API key not set.', true, 'key'); return; }
+    if (!navigator.mediaDevices || !window.WebSocket) { app.status(tx('இந்த பிரவுசரில் நேரடி உரையாடல் இயங்காது.', 'Live mode does not work in this browser.'), true); return; }
+    app.stopVoice(); globalThis.kLiveOn = true;
+    panel().hidden = false; $('#liveLog').textContent = ''; lineEl = null; lastLang = globalThis.KLANG || 'ta';
+    $('#app').classList.add('is-live');
+    setState('இணைக்கிறேன்…', 'Connecting…', 'work');
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      // Both audio contexts are created inside the tap, so phones allow sound and the microphone.
+      outCtx = new AC(); try { micCtx = new AC({ sampleRate: IN_RATE }); } catch (e) { micCtx = new AC(); }
+      if (outCtx.state === 'suspended') await outCtx.resume();
+      const r = await fetch('/api/live-token', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+      let d = null; try { d = await r.json(); } catch (e) { /* below */ }
+      if (r.status === 401 && globalThis.kShowLogin) { stop(); globalThis.kShowLogin(); return; }
+      if (!r.ok || !d || !d.token) throw new Error((d && d.error) || 'Could not start a live session.');
+      await startMic();
+      ws = new WebSocket(WS_URL + '?access_token=' + encodeURIComponent(d.token));
+      ws.onopen = () => ws.send(JSON.stringify({ setup: {
+        model: 'models/' + d.model,
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } } },
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        tools: TOOLS,
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+      } }));
+      ws.onmessage = onMessage;
+      ws.onerror = () => setState('இணைப்பில் பிழை', 'Connection error', 'err');
+      ws.onclose = (e) => {
+        const was = ready; ready = false;
+        if (globalThis.kLiveOn) {
+          const why = (e && e.reason ? String(e.reason).slice(0, 120) : '') || (e && e.code ? 'code ' + e.code : '');
+          setState(was ? 'உரையாடல் முடிந்தது' : 'தொடங்க முடியவில்லை · ' + why, was ? 'Conversation ended' : 'Could not start · ' + why, was ? '' : 'err');
+          cleanup(false);
+        }
+      };
+      clearTimeout(endTimer); endTimer = setTimeout(() => stop(), (Math.min(d.maxSeconds || 300, 540)) * 1000);
+    } catch (e) {
+      setState('தொடங்க முடியவில்லை · ' + String(e.message || e).slice(0, 120), 'Could not start · ' + String(e.message || e).slice(0, 120), 'err');
+      cleanup(false);
+    }
+  }
+  function cleanup(hidePanel) {
+    ready = false; clearTimeout(endTimer); stopPlayback();
+    try { if (proc) { proc.onaudioprocess = null; proc.disconnect(); } } catch (e) { /* ignore */ }
+    try { if (src) src.disconnect(); } catch (e) { /* ignore */ }
+    try { if (stream) stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
+    try { if (micCtx) micCtx.close(); } catch (e) { /* ignore */ }
+    try { if (outCtx) outCtx.close(); } catch (e) { /* ignore */ }
+    proc = src = stream = micCtx = outCtx = null;
+    globalThis.kLiveOn = false; $('#app').classList.remove('is-live');
+    if (hidePanel) panel().hidden = true;
+  }
+  function stop() {
+    const w = ws; ws = null; globalThis.kLiveOn = false;
+    try { if (w && w.readyState <= 1) w.close(1000, 'owner ended'); } catch (e) { /* ignore */ }
+    cleanup(true);
+  }
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'liveBtn') { if (globalThis.kLiveOn) stop(); else start(); }
+    else if (b.id === 'liveEnd') stop();
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && globalThis.kLiveOn) stop(); });
+})();

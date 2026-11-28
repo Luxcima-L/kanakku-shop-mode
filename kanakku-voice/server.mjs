@@ -20,6 +20,7 @@ import status from "./netlify/functions/status.mjs";
 import { voiceReady, provider } from "./netlify/lib/guard.mjs";
 import reply, { config as replyCfg } from "./netlify/functions/reply.mjs";
 import login from "./netlify/functions/login.mjs";
+import liveToken, { config as liveCfg } from "./netlify/functions/live-token.mjs";
 
 const ROOT = fileURLToPath(new URL("./public/", import.meta.url));
 const PORT = Number(process.env.PORT) || 8080;
@@ -35,6 +36,7 @@ const ROUTES = {
   "/api/reply": { handler: reply, limit: replyCfg.rateLimit.windowLimit },
   "/api/login": { handler: login, limit: 20 },
   "/api/logout": { handler: login, limit: 20 },
+  "/api/live-token": { handler: liveToken, limit: liveCfg.rateLimit.windowLimit },
 };
 
 const MIME = {

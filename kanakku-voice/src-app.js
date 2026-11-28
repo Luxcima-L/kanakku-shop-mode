@@ -289,9 +289,9 @@ function newRecorder(){
   return r}
 const NO=/^(தப்பு|தப்பா|இல்ல|இல்லை|வேண்டாம்|அது தப்பு|thappu|illa|venam|vendam|no|nope|wrong|undo|cancel|delete( it)?|remove( it)?)[\s.!,]*(போச்சு|it|that)?[\s.!]*$/i;
 let lastSavedAt=0;
-function undoLast(lang){const e=S.entries.pop();if(!e)return;save();renderToday();lastSavedAt=0;
+function undoLast(lang,o={}){const e=S.entries.pop();if(!e)return;save();renderToday();lastSavedAt=0;
   $('#result').innerHTML=`<article class="card"><span class="tag">எடுத்துட்டேன் · REMOVED</span><div class="box note">${esc(e.p||'')} · ${esc(rsSigned(e.net))} — removed. Say the sale again.</div></article>`;
-  speak(lang==='en'?'Okay, I removed it. Say it again.':'சரி, அதை எடுத்துட்டேன். திரும்ப சொல்லுங்க.',lang)}
+  if(!o.quiet)speak(lang==='en'?'Okay, I removed it. Say it again.':'சரி, அதை எடுத்துட்டேன். திரும்ப சொல்லுங்க.',lang)}
 const YES=/^(சரி|சரிதான்|ஆமா|ஆமாம்|ஓகே|ok|okay|yes|yeah|correct|save|sari|seri|aama|aamaa|crct|சேவ் பண்ணு|save pannu)[\s.!,]*(சரி|பண்ணு|pannu|it)?[\s.!]*$/i;
 /* ---------- hands-free: stops by itself when you pause, and listens again after each answer ---------- */
 let handsFree=false,vad=null,holdMode=false;
@@ -419,7 +419,7 @@ function summaryReply(m,focus,lang){if(lang==='en')return summaryReplyEn(m,focus
     else if(winners.length)t+=` அதிக லாபம் ${nm(winners[0])}.`}
   return t.replace(/\s+/g,' ').trim()}
 let sumFocus=null,sumLang='ta';
-function showSummary(per,focus=null,lang=sumLang){globalThis.kPending=null;
+function showSummary(per,focus=null,lang=sumLang,o={}){globalThis.kPending=null;
   sumFocus=focus;sumLang=lang||globalThis.KLANG||'ta';current=null;$('#fixBox').hidden=true;
   const m=summarize(per);const pt=PERIODS[per][0],pe=PERIODS[per][1];
   const tabs=['today','week','month'].map(k=>`<button class="seg${k===per?' on':''}" data-per="${k}" aria-pressed="${k===per}">${PERIODS[k][0]}<small>${PERIODS[k][1]}</small></button>`).join('');
@@ -435,7 +435,7 @@ function showSummary(per,focus=null,lang=sumLang){globalThis.kPending=null;
     <div class="box reply">${IC.spk}<div><span class="rt">${esc(reply)}</span><small class="rt2"></small></div></div>
     <div class="acts"><div class="two"><button class="btn tur" id="againBtn">${IC.replay}மீண்டும் கேள் · Hear again</button><button class="btn" id="closeBtn">${IC.close}மூடு · Close</button></div></div></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
-  talk('summary',{...summFacts(m),focus},sumLang,reply,summaryReply(m,focus,globalThis.KLANG||'ta'));
+  if(!o.quiet)talk('summary',{...summFacts(m),focus},sumLang,reply,summaryReply(m,focus,globalThis.KLANG||'ta'));
 }
 // Is this sentence a question about profit (not a new sale)? Works without the AI.
 // "Which product made a profit / a loss?" -> 'profit' / 'loss'; a plain "how much?" -> null
@@ -609,7 +609,7 @@ function lossWhy(d){
   return['இந்த விற்பனையில் நஷ்டம்.','This sale lost money. Check your price.']}
 const row=(ta,en,val,cls='')=>`<div class="row"><span>${ta} · ${en}</span><b class="num ${cls}">${val}</b></div>`;
 const totalBox=(net,ta,en)=>`<div class="total ${net<0?'neg':'pos'}"><div><span>${ta}</span><small>${en}</small></div><b class="num">${esc(rsSigned(net))}</b></div>`;
-function showResult(d){globalThis.kPending=null;
+function showResult(d,o={}){globalThis.kPending=null;
   current=d;let body='',tag='';
   if(d.type==='sale'){tag='விற்பனை · SALE';
     body=`<div class="chead"><div><h2>${esc(d.name)}</h2><p class="num">${d.qty} × ${rs(d.price)}</p></div><span class="big num">${rs(d.rev)}</span></div>
@@ -635,7 +635,7 @@ function showResult(d){globalThis.kPending=null;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
   {// Speed: a sale gets Kanakku's own ready sentence straight away (no wait for AI wording).
     // Natural AI replies are kept for questions, where the wording matters more.
-    const lg=d.lang||'ta';++replySeq;setReply(reply,lg,replyText({...d,lang:globalThis.KLANG||'ta'}));lastReply={t:reply,lang:lg};dbg.reply_by='fixed sentence (fast)';showDbg();speak(reply,lg)}
+    const lg=d.lang||'ta';++replySeq;setReply(reply,lg,replyText({...d,lang:globalThis.KLANG||'ta'}));lastReply={t:reply,lang:lg};dbg.reply_by=o.quiet?'live mode':'fixed sentence (fast)';showDbg();if(!o.quiet)speak(reply,lg)}
 }
 const VOICE_CACHE=new Map();
 async function speak(text,lang='ta'){
@@ -650,7 +650,7 @@ let curAudio=null,speakSeq=0;
 function stopVoice(){try{if(curAudio){curAudio.onended=null;curAudio.pause()}}catch(e){}curAudio=null;try{speechSynthesis.cancel()}catch(e){}}
 async function play(){if(!lastAudio)return;try{stopVoice();const a=new Audio(lastAudio);curAudio=a;a.playbackRate=RATE;a.preservesPitch=true;a.onended=listenAgain;await a.play()}catch(e){status('மீண்டும் கேள் பொத்தானைத் தட்டுங்கள் · Tap Hear again to play the voice.')}}
 function showFix(text){$('#fixBox').hidden=false;$('#fixText').value=text||'';$('#fixText').focus()}
-function commit(){
+function commit(o={}){
   const d=current;if(!d)return;
   if(d.type==='product_price'||(d.type==='sale'&&(d.costChanged||d.isNew))){let p=findProd(d.name);
     if(!p){p={name:d.name,ta:d.ta,aliases:[d.ta].filter(Boolean),cost:0,price:0,comm:0};S.products.push(p)}
@@ -667,7 +667,7 @@ function commit(){
     <div class="two"><button class="btn" id="undoBtn">${IC.undo}தப்பு · Undo</button><button class="btn pri" id="nextBtn">${IC.mic}அடுத்தது · Next</button></div>
     <p class="note" style="margin:0">தப்பா இருந்தா “தப்பு” சொல்லுங்க · Wrong? Just say “wrong”.</p></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'center'})});
-  if(!voiceOff){const en=d.lang==='en';lastReply=null;speak(en?'Saved. Tell me the next one.':'சேவ் பண்ணிட்டேன். அடுத்தது சொல்லுங்க.',en?'en':'ta')}
+  if(!voiceOff&&!o.quiet){const en=d.lang==='en';lastReply=null;speak(en?'Saved. Tell me the next one.':'சேவ் பண்ணிட்டேன். அடுத்தது சொல்லுங்க.',en?'en':'ta')}
 }
 
 /* ---------- start fresh: delete every sale and every remembered product ---------- */
@@ -687,7 +687,7 @@ function startFresh(b){
 // Tap: starts; tap again to finish (it also stops by itself after a long silence).
 // Press and hold: talk as long as you hold, it sends when you let go (like a WhatsApp voice note). Never cuts you off.
 {let downAt=0,holdT=null,wasRec=false;const mic=$('#mic');
-  const blocked=()=>{if(busy)return true;if(voiceOff){status('குரல் இயங்கவில்லை. API key அமைக்கப்படவில்லை. · Voice is off. API key not set.',true,'key');$('#typeIn').focus();return true}return false};
+  const blocked=()=>{if(busy||globalThis.kLiveOn)return true;if(voiceOff){status('குரல் இயங்கவில்லை. API key அமைக்கப்படவில்லை. · Voice is off. API key not set.',true,'key');$('#typeIn').focus();return true}return false};
   mic.addEventListener('pointerdown',e=>{if(blocked())return;e.preventDefault();downAt=Date.now();wasRec=!!(rec&&rec.state==='recording');
     if(wasRec){stopRec();return}
     holdMode=false;startRec();holdT=setTimeout(()=>{holdMode=true;setRecHint()},450)});
@@ -732,4 +732,10 @@ setTimeout(()=>$('#app').classList.remove('booting'),4000);   // never stay hidd
   if(d&&d.engine==='gemini')SEG_SEC=MAX_SEC+5;   // Gemini takes the whole recording in one piece
   if(d&&d.voice===false){voiceOff=true;$('#app').classList.add('demo');const tb=$('#tryBox');if(tb)tb.hidden=false;
     const l=$('#lab');if(l)l.innerHTML='<b data-l="ta">உதாரணத்தைத் தட்டிப் பாருங்கள்</b><b data-l="en">Tap an example to try</b><span data-l="ta">ஒரு விற்பனையையோ கேள்வியையோ தட்டுங்கள்</span><span data-l="en">Pick a sale or a question below</span>';status('குரல் இயங்கவில்லை. API key அமைக்கப்படவில்லை. · Voice is off. API key not set.',true,'key')}}catch(e){}finally{$('#app').classList.remove('booting')}})();
+
+/* ---------- bridge for Live mode (beta, public/live.js): reuses the SAME maths, receipts and saving ---------- */
+globalThis.kApp=Object.freeze({toDraft,showResult,commit,undoLast,showSummary,summarize,entryFacts,stopVoice,
+  current:()=>current,voiceOff:()=>voiceOff,status,
+  canSave:d=>!!d&&!(d.type==='need_price'||(d.type==='sale'&&!d.costKnown)),
+  discard:()=>{current=null;$('#result').innerHTML=''}});
 }
