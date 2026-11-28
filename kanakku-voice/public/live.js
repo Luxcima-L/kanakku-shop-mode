@@ -70,7 +70,9 @@
   const panel = () => $('#livePanel');
   function setState(ta, e, kind) {
     const el = $('#liveState'); if (!el) return;
-    el.textContent = tx(ta, e);
+    const a = document.createElement('span'), b = document.createElement('span');
+    a.dataset.l = 'ta'; a.textContent = ta; b.dataset.l = 'en'; b.textContent = e;   // both kept; the page shows the chosen language
+    el.replaceChildren(a, b);
     panel().dataset.state = kind || '';
   }
   function addLine(who, text) {
@@ -233,11 +235,12 @@
         outputAudioTranscription: {},
       } }));
       ws.onmessage = onMessage;
-      ws.onerror = () => setState('இணைப்பில் பிழை', 'Connection error', 'err');
+      ws.onerror = () => { if (!ready) setState('இணைக்கிறேன்…', 'Connecting…', 'work'); };   // the close event below says why
       ws.onclose = (e) => {
         const was = ready; ready = false;
+        try { console.warn('[Kanakku live] closed', e && e.code, e && e.reason); } catch (x) { /* ignore */ }
         if (globalThis.kLiveOn) {
-          const why = (e && e.reason ? String(e.reason).slice(0, 120) : '') || (e && e.code ? 'code ' + e.code : '');
+          const why = 'code ' + (e && e.code) + (e && e.reason ? ': ' + String(e.reason).slice(0, 160) : '');
           setState(was ? 'உரையாடல் முடிந்தது' : 'தொடங்க முடியவில்லை · ' + why, was ? 'Conversation ended' : 'Could not start · ' + why, was ? '' : 'err');
           cleanup(false);
         }
