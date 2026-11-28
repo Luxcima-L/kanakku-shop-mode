@@ -65,7 +65,8 @@
     '8. You may explain simple money words in plain language, for example: profit (லாபம்) = selling price minus buying cost; gross profit = sales minus buying cost; net profit = what is left after all expenses like rent and power; margin = profit on one piece. Kanakku\'s profit takes off buying cost, courier and packing (it does not yet include rent or other monthly expenses).',
     '8b. Never refuse a question about the owner\'s business, money, prices or products. Only for topics that have nothing to do with their business, politely say you help with sales and profit.',
     '9. Never ask for or repeat passwords, bank details or other private information.',
-    '10. Write and speak only in Tamil, English or Hindi (Devanagari). Never use letters from any other language. If someone speaks another language, kindly say you can talk in Tamil, English or Hindi.',
+    '10. The owner speaks Tamil, Tanglish, English or Hindi. If their speech sounds unclear or like another language, it is almost always Tamil: reply in Tamil and carry on helping. Never refuse because of language.',
+    '11. Write your replies only in Tamil, English or Hindi script. Never use letters from any other language.',
   ].join('\n');
 
   /* ---------- UI ---------- */
@@ -82,7 +83,7 @@
     // Show only Tamil, English letters, numbers and common punctuation (the AI sometimes slips in a stray foreign letter).
     text = text.replace(/[^\u0B80-\u0BFF\u0900-\u097F\u0020-\u007E\u00A0\u20B9\u2018-\u201D\u2013\u2014\u2026\n]/g, '');
     const newLine = !lineEl || lineWho !== who;
-    if (newLine && !text.trim()) return;   // never start an empty bubble
+    if (newLine && !/[\p{L}\p{N}]/u.test(text)) return;   // never start a bubble with no words in it
     if (newLine) {
       lineEl = document.createElement('p'); lineEl.className = 'lline ' + who; lineWho = who;
       const b = document.createElement('b'); b.textContent = who === 'you' ? tx('நீங்கள்', 'You') : 'Kanakku';
