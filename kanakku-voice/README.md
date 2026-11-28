@@ -73,7 +73,7 @@ If the live connection is unavailable (blocked network, daily limit, Google busy
 ```
 
 ### What Kanakku calculates today
-Profit per sale, and profit by **product, day, week and month**, with a warning for products in loss ("check its price or courier"). It explains terms like net profit and margin, but **does not yet include rent, tax or other monthly expenses**.
+Profit per sale, and profit by **product, day, week and month**, with a warning for products in loss ("check its price or courier"). Expenses the owner says (like rent or electricity) are subtracted too. It explains terms like net profit and margin, but **does not yet add repeating monthly expenses automatically or calculate tax**.
 
 Sales stay **only on the owner's phone** (browser storage). No account, no server database.
 
