@@ -238,8 +238,7 @@
       ws = new WebSocket(WS_URL + '?access_token=' + encodeURIComponent(d.token));
       clearTimeout(setupTimer);
       setupTimer = setTimeout(() => { if (!ready && globalThis.kLiveOn) {
-        setState('Gemini பதில் தரவில்லை (படி ' + step + ')', 'No answer from Gemini (step ' + step + ')', 'err');
-        const w = ws; ws = null; try { if (w) w.close(); } catch (e) { /* ignore */ } cleanup(false); fallBack(); } }, 12000);
+        const w = ws; ws = null; try { if (w) w.close(); } catch (e) { /* ignore */ } cleanup(false); fallBack('no answer, step ' + step); } }, 12000);
       ws.onopen = () => { step = '4 setup sent'; setState('இணைந்தது, காத்திருக்கிறேன்…', 'Connected, waiting for Gemini…', 'work'); ws.send(JSON.stringify({ setup: {
         model: 'models/' + d.model,
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } } },
@@ -255,21 +254,22 @@
         try { console.warn('[Kanakku live] closed', e && e.code, e && e.reason); } catch (x) { /* ignore */ }
         if (globalThis.kLiveOn) {
           const why = 'step ' + step + ', code ' + (e && e.code) + (e && e.reason ? ': ' + String(e.reason).slice(0, 160) : '');
-          setState(was ? 'உரையாடல் முடிந்தது' : 'தொடங்க முடியவில்லை · ' + why, was ? 'Conversation ended' : 'Could not start · ' + why, was ? '' : 'err');
-          cleanup(false); if (!was) fallBack();
+          cleanup(false);
+          if (was) setState('உரையாடல் முடிந்தது', 'Conversation ended', ''); else fallBack(why);
         }
       };
       clearTimeout(endTimer); endTimer = setTimeout(() => stop(), (Math.min(d.maxSeconds || 300, 540)) * 1000);
     } catch (e) {
-      const why = '(step ' + step + ') ' + String(e.message || e).slice(0, 120);
-      setState('தொடங்க முடியவில்லை ' + why, 'Could not start ' + why, 'err');
-      cleanup(false); fallBack();
+      cleanup(false); fallBack('step ' + step + ': ' + String(e.message || e).slice(0, 160));
     }
   }
   // Live could not start (blocked network, daily limit, Google busy): switch this page to the tap-to-record backup.
-  function fallBack() {
+  function fallBack(detail) {
+    try { console.warn('[Kanakku live] could not start:', detail); } catch (e) { /* ignore */ }
+    setState('நேரடி உரையாடல் இப்போது கிடைக்கவில்லை. “பதிவு செய்து அனுப்ப” முறைக்கு மாற்றப்பட்டது.',
+      'Live conversation isn\'t available right now. Switched to Record and send.', 'err');
     globalThis.kUseRecord = true; setModeLabel();
-    const app = K(); if (app) app.status('நேரடி உரையாடல் இப்போது இயங்கவில்லை. மைக்கைத் தட்டி பதிவு செய்யுங்கள். · Live isn\'t available right now. Tap the mic to record instead.', true);
+    const app = K(); if (app) app.status('மைக்கைத் தட்டிப் பேசுங்கள், மீண்டும் தட்டினால் அனுப்பும். · Tap the mic to speak, tap again to send.', false);
   }
   function setModeLabel() {
     document.querySelectorAll('#modeSw .seg').forEach((b) => {
