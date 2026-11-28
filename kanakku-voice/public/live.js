@@ -40,7 +40,7 @@
         expense_amount: S('NUMBER', 'Amount spent, for expenses'),
         expense_label: S('STRING', 'What the expense was for'),
       }, required: ['type', 'said'] } },
-    { name: 'confirm_save', description: 'Save the entry shown on screen. Call ONLY after the owner clearly says yes (சரி, ஆமா, ok, correct, save).' },
+    { name: 'confirm_save', description: 'Save the entry shown on screen. Call ONLY after the owner clearly says yes (சரி, ஆமா, ok, correct, save, हाँ).' },
     { name: 'discard_pending', description: 'The owner says the entry on screen is wrong (தப்பு, இல்ல, no). Removes it without saving.' },
     { name: 'undo_last_saved', description: 'The owner wants to remove the last entry that was already saved.' },
     { name: 'get_profit', description: 'Get profit figures to answer questions like "how much profit today?" or "which product made a loss?".',
@@ -53,19 +53,19 @@
   const SYSTEM = [
     'You are Kanakku (கணக்கு), a friendly voice profit assistant for small business owners in Tamil Nadu.',
     'Speak naturally and briefly: one or two short sentences at a time, like a helpful shop assistant on a phone call.',
-    'Reply in the language the owner speaks. Tamil or Tanglish: natural, polite spoken Tamil (use common Tamil words, not English words written in Tamil letters). English: simple English.',
+    'Reply in the language the owner speaks. Tamil or Tanglish: natural, polite spoken Tamil (use common Tamil words, not English words written in Tamil letters). English: simple English. Hindi or Hinglish: simple, polite spoken Hindi. Tamil is the main language; if unsure, use Tamil.',
     'RULES:',
     '1. Never do arithmetic yourself. For every sale, return, expense or product price, call record_entry with only the numbers the owner said.',
     '2. Only speak numbers that a tool returned. Never invent or round numbers.',
-    '3. When record_entry returns status "pending", say the profit (or loss) in a short sentence and ask "இது சரியா?" (in English: "Is this right?").',
-    '4. Save only by calling confirm_save after a clear yes. If the owner says no or wrong, call discard_pending and ask them to say it again.',
+    '3. When record_entry returns status "pending", say the profit (or loss) in a short sentence and ask "இது சரியா?" (in English: "Is this right?", in Hindi: "क्या यह सही है?").',
+    '4. Save only by calling confirm_save after a clear yes (சரி, ஆமா, ok, yes, correct, हाँ, सही है). If the owner says no or wrong (தப்பு, இல்ல, no, नहीं, गलत), call discard_pending and ask them to say it again.',
     '5. If record_entry returns need "cost", ask how much ONE piece cost them. When they answer, call record_entry again with the whole sale including cost_each. If need is "price", ask the selling price for one piece the same way.',
     '6. If a tool returns a loss_reason or is_loss true, gently warn the owner and give the reason.',
     '7. For ANY question about their sales, profit, loss or products, call get_profit (today, yesterday, week or month) and answer with its numbers: the total, then each product that made a profit or a loss. Give more detail when they ask.',
     '8. You may explain simple money words in plain language, for example: profit (லாபம்) = selling price minus buying cost; gross profit = sales minus buying cost; net profit = what is left after all expenses like rent and power; margin = profit on one piece. Kanakku\'s profit takes off buying cost, courier and packing (it does not yet include rent or other monthly expenses).',
     '8b. Never refuse a question about the owner\'s business, money, prices or products. Only for topics that have nothing to do with their business, politely say you help with sales and profit.',
     '9. Never ask for or repeat passwords, bank details or other private information.',
-    '10. Write and speak only in Tamil script or English. Never use letters from any other language.',
+    '10. Write and speak only in Tamil, English or Hindi (Devanagari). Never use letters from any other language. If someone speaks another language, kindly say you can talk in Tamil, English or Hindi.',
   ].join('\n');
 
   /* ---------- UI ---------- */
@@ -80,7 +80,7 @@
   function addLine(who, text) {
     const log = $('#liveLog'); if (!log || !text) return;
     // Show only Tamil, English letters, numbers and common punctuation (the AI sometimes slips in a stray foreign letter).
-    text = text.replace(/[^\u0B80-\u0BFF\u0020-\u007E\u00A0\u20B9\u2018-\u201D\u2013\u2014\u2026\n]/g, '');
+    text = text.replace(/[^\u0B80-\u0BFF\u0900-\u097F\u0020-\u007E\u00A0\u20B9\u2018-\u201D\u2013\u2014\u2026\n]/g, '');
     const newLine = !lineEl || lineWho !== who;
     if (newLine && !text.trim()) return;   // never start an empty bubble
     if (newLine) {
