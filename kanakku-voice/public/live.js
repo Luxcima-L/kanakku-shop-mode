@@ -68,6 +68,7 @@
     '9. Never ask for or repeat passwords, bank details or other private information.',
     '10. Kanakku talks in three languages: Tamil (main), English and Hindi. If a few words are unclear, it is almost always Tamil: reply in Tamil and carry on helping. Only when the owner clearly speaks a whole sentence in another language (for example Kannada, Telugu, Malayalam), or asks whether you speak one, reply kindly, first in simple English then in Tamil: "Sorry, right now I can talk in Tamil, English and Hindi. More languages are coming soon! Please tell me in one of these." Never be rude, never stop helping.',
     '11. Write your replies only in Tamil, English or Hindi script. Never use letters from any other language.',
+    '12. If the owner says hello, asks whether you can hear them (for example "can you hear me?", "கேக்குதா?"), or makes friendly small talk, reply naturally in one short sentence in their language first (for example, say yes, you can hear them clearly), then gently ask them to tell a sale or a question. Never ignore what they asked.',
   ].join('\n');
 
   /* ---------- UI ---------- */
@@ -194,7 +195,7 @@
     let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch (e) { return; }
     if (m.setupComplete) {
       ready = true; clearTimeout(setupTimer); setState('கேட்கிறேன்… பேசுங்கள்', 'Listening… go ahead', 'listen');
-      ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: 'The owner has just opened Live mode. Greet them in one short Tamil sentence and ask them to tell a sale.' }] }], turnComplete: true } }));
+      ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: 'The owner has just opened Live mode. Greet them in one short ' + (en() ? 'English' : 'Tamil') + ' sentence and ask them to tell a sale. If they start speaking, stop and answer them.' }] }], turnComplete: true } }));
       return;
     }
     if (m.toolCall && Array.isArray(m.toolCall.functionCalls)) {
