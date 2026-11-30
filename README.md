@@ -1,6 +1,6 @@
 # Kanakku (கணக்கு): just speak, know your real profit
 
-**Build for Bharat · Theme: Livelihoods and small business**
+**Scaler × Wispr Flow Hackathon 2026 · Theme: Livelihoods and small business**
 
 Small business owners in Tamil Nadu (online sellers, home businesses and small shops) see their sales every day, but buying cost, courier, packing and returns quietly eat the profit. Notebooks and spreadsheets are slow and need maths most owners never learned.
 
