@@ -90,10 +90,33 @@
     el.replaceChildren(a, b);
     panel().dataset.state = kind || '';
   }
+  /* ---------- every live conversation is kept on this phone (30 days) so History can show it by date ---------- */
+  const TALK_KEY = 'kanakku-talks-v1';
+  let talk = null, talkTimer = null;
+  function saveTalkLine(who, text) {
+    if (!talk || !text) return;
+    const last = talk.lines[talk.lines.length - 1];
+    if (last && last.who === who && Date.now() - last.t < 20000) last.text = (last.text + text).slice(0, 2000);
+    else talk.lines.push({ who, text: text.slice(0, 2000), t: Date.now() });
+    talk.end = Date.now();
+    clearTimeout(talkTimer); talkTimer = setTimeout(storeTalk, 800);
+  }
+  function storeTalk() {
+    if (!talk || !talk.lines.some((l) => /[\p{L}\p{N}]/u.test(l.text))) return;
+    try {
+      const cut = Date.now() - 30 * 864e5;
+      let all = []; try { all = JSON.parse(localStorage.getItem(TALK_KEY)) || []; } catch (e) { all = []; }
+      all = all.filter((x) => x && x.id !== talk.id && x.start >= cut); all.push({ ...talk, lines: talk.lines.map((l) => ({ ...l, text: l.text.trim() })) });
+      while (all.length > 1 && JSON.stringify(all).length > 1500000) all.shift();
+      localStorage.setItem(TALK_KEY, JSON.stringify(all));
+    } catch (e) { /* storage full: skip */ }
+  }
+  globalThis.kTalks = () => { try { return JSON.parse(localStorage.getItem(TALK_KEY)) || []; } catch (e) { return []; } };
   function addLine(who, text) {
     const log = $('#liveLog'); if (!log || !text) return;
-    // Show only Tamil, English letters, numbers and common punctuation (the AI sometimes slips in a stray foreign letter).
-    text = text.replace(/[^\u0B80-\u0BFF\u0900-\u097F\u0020-\u007E\u00A0\u20B9\u2018-\u201D\u2013\u2014\u2026\n]/g, '');
+    // Show Indian scripts (Devanagari to Malayalam and Sinhala), English letters, numbers and common punctuation.
+    text = text.replace(/[^\u0900-\u0DFF\u0020-\u007E\u00A0\u20B9\u2018-\u201D\u2013\u2014\u2026\u0600-\u06FF\u0980-\u09FF\n]/g, '');
+    saveTalkLine(who, text);
     const newLine = !lineEl || lineWho !== who;
     if (newLine && !/[\p{L}\p{N}]/u.test(text)) return;   // never start a bubble with no words in it
     if (newLine) {
@@ -256,7 +279,7 @@
     if (app.voiceOff()) { app.status('குரல் இயங்கவில்லை. API key அமைக்கப்படவில்லை. · Voice is off. API key not set.', true, 'key'); return; }
     if (!navigator.mediaDevices || !window.WebSocket) { app.status(tx('இந்த பிரவுசரில் நேரடி உரையாடல் இயங்காது.', 'Live mode does not work in this browser.'), true); return; }
     app.stopVoice(); globalThis.kLiveOn = true;
-    panel().hidden = false; $('#liveLog').textContent = ''; lineEl = null; heard = ''; lastLang = globalThis.KLANG || 'ta';
+    panel().hidden = false; $('#liveLog').textContent = ''; lineEl = null; heard = ''; talk = { id: Date.now(), start: Date.now(), end: Date.now(), lines: [] }; lastLang = globalThis.KLANG || 'ta';
     $('#app').classList.add('is-live');
     setState('இணைக்கிறேன்…', 'Connecting…', 'work');
     try {
@@ -327,7 +350,7 @@
       : '<b data-l="ta">தட்டி Kanakku-உடன் பேசுங்கள்</b><b data-l="en">Tap to talk with Kanakku</b><span data-l="ta">போனில் பேசுவது போல் விற்பனையைச் சொல்லுங்கள் அல்லது லாபத்தைக் கேளுங்கள்.</span><span data-l="en">Like a phone call: tell a sale or ask about your profit.</span>';
   }
   function cleanup(hidePanel) {
-    ready = false; clearTimeout(endTimer); clearTimeout(setupTimer); clearInterval(deafTimer); stopPlayback();
+    ready = false; clearTimeout(endTimer); clearTimeout(setupTimer); clearInterval(deafTimer); stopPlayback(); clearTimeout(talkTimer); storeTalk(); talk = null;
     try { if (proc) { proc.onaudioprocess = null; proc.disconnect(); } } catch (e) { /* ignore */ }
     try { if (src) src.disconnect(); } catch (e) { /* ignore */ }
     try { if (stream) stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }

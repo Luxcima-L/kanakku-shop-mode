@@ -426,6 +426,17 @@ footer{background:transparent;border:0;padding:4px 0}
 .hroot{display:flex;flex-direction:column;gap:14px}
 .hroot .elist{gap:12px}.hday{padding:14px 16px}.hday b{font-size:16px}
 .hdl{min-height:50px;background:var(--lowest)}
+
+.rvrow{display:flex;align-items:center;gap:6px}.rvrow .rv{flex:1}
+.rvedit{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:2px solid var(--pri);border-radius:var(--r-md);background:var(--lowest)}
+.rvedit label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--mut);font-weight:600}
+.rvedit input{font:inherit;font-size:16px;min-height:46px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--low);color:var(--ink)}
+.rvlist:has(.rvedit)+.rvbar{position:static;margin:0}
+.sumlang{display:block;margin-top:8px;padding:4px 0;font-size:14px}
+.htalk{gap:0;padding:0}.htalk>summary{list-style:none;cursor:pointer;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
+.htalk>summary::-webkit-details-marker{display:none}.htalk>summary::after{content:"▾";color:var(--mut)}.htalk[open]>summary::after{transform:rotate(180deg)}
+.htalk summary b{display:block;font-size:15px;color:var(--ink)}.htalk summary small{display:block;color:var(--mut);font-size:13px}
+.htlog{max-height:none;padding:0 14px 14px}
 .soonbox{padding:28px 16px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:var(--r-lg)}
 </style>
 </head>

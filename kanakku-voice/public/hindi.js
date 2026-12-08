@@ -34,7 +34,7 @@
     'Talk like a phone call. To interrupt Kanakku while it speaks, tap this box. Nothing is saved until you say yes.': 'फ़ोन कॉल की तरह बोलिए। Kanakku को बीच में रोकने के लिए यह बॉक्स टैप करें। जब तक आप “हाँ” नहीं कहते, कुछ सेव नहीं होता।',
     'Add product': 'नया सामान जोड़ें', 'Cost': 'लागत', 'Selling': 'बिक्री दाम', 'Say the prices once. After that, just say “5 laddu”.': 'एक बार दाम बता दीजिए। फिर बस “5 लड्डू” कहिए।',
     'Your sales stay on this device': 'आपकी बिक्री इसी फ़ोन में रहती है', 'Voice is processed securely by Google Gemini and not stored by Kanakku.': 'आवाज़ Google Gemini सुरक्षित रूप से समझता है; Kanakku उसे सेव नहीं करता।',
-    'Type here': 'यहाँ लिखें', 'Start fresh': 'नए सिरे से शुरू करें', 'Voice is off. API key not set.': 'आवाज़ बंद है। API key सेट नहीं है।', 'Sure? Tap again to delete everything': 'पक्का? सब मिटाने के लिए फिर दबाएँ', 'Undo': 'वापस लें', 'Next': 'अगला', 'Sure? Tap again': 'पक्का? फिर दबाएँ',
+    'Type here': 'यहाँ लिखें', 'Conversations': 'बातचीत', 'Everything heard': 'जो सुना', 'Done': 'ठीक है', 'Name': 'नाम', 'Show in the spoken language': 'बोली गई भाषा में दिखाएँ', 'Older session: the full transcript is no longer kept.': 'पुराना सत्र: पूरी बातचीत अब नहीं रखी गई।', 'Start fresh': 'नए सिरे से शुरू करें', 'Voice is off. API key not set.': 'आवाज़ बंद है। API key सेट नहीं है।', 'Sure? Tap again to delete everything': 'पक्का? सब मिटाने के लिए फिर दबाएँ', 'Undo': 'वापस लें', 'Next': 'अगला', 'Sure? Tap again': 'पक्का? फिर दबाएँ',
   };
   const PAT = [
     [/^Save (\d+)$/, (m) => `${m[1]} सेव करें`], [/^Saved (\d+) items?\. See them in History\.$/, (m) => `${m[1]} एंट्री सेव हुईं। इतिहास में देखें।`],
@@ -43,7 +43,7 @@
   // Phrases inside longer lines ("Sales ₹40 • 1 entry", "+₹144 vs yesterday", "Good evening, Murugan").
   const PART = [['Good morning', 'सुप्रभात'], ['Good afternoon', 'नमस्ते'], ['Good evening', 'शुभ संध्या'], ['vs yesterday', 'कल से'], ['Payment received', 'पैसा मिला'], ['Stock bought', 'माल ख़रीदा'],
     ['cost unknown', 'लागत पता नहीं'], ['Yesterday', 'कल'], ['Today', 'आज'], ['Sales', 'बिक्री'], ['Sale', 'बिक्री'], ['Expense', 'खर्च'], ['Credit', 'उधार'], ['entries', 'एंट्री'], ['entry', 'एंट्री'],
-    ['items', 'सामान'], ['item', 'सामान'], ['profit', 'मुनाफ़ा'], ['Shop Mode', 'शॉप मोड']].map(([e, h]) => [new RegExp('(^|[^A-Za-z])' + e + '(?![A-Za-z])', 'g'), h]);
+    ['conversations', 'बातचीत'], ['conversation', 'बातचीत'], ['edited', 'बदला गया'], ['items', 'सामान'], ['item', 'सामान'], ['profit', 'मुनाफ़ा'], ['Shop Mode', 'शॉप मोड']].map(([e, h]) => [new RegExp('(^|[^A-Za-z])' + e + '(?![A-Za-z])', 'g'), h]);
   const ORIG = new WeakMap();
   let busy = false;
   const on = () => document.documentElement.lang === 'hi';

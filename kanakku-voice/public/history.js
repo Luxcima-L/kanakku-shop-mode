@@ -24,7 +24,7 @@
   };
   const KIND = { payment: ['பணம் வந்தது', 'Payment received'], credit: ['கடன்', 'Credit'], purchase: ['சரக்கு வாங்கியது', 'Stock bought'], return: ['திருப்பியது', 'Return'], note: ['குறிப்பு', 'Note'] };
   const TOPIC = { business: ['வியாபாரம்', 'Business'], customer: ['வாடிக்கையாளர்', 'Customer'], family: ['குடும்பம்', 'Family'], personal: ['தனிப்பட்டது', 'Personal'], phone_call: ['போன் கால்', 'Phone call'], background: ['பின்னணி', 'Background'], other: ['மற்றவை', 'Other'] };
-  const pickL = (v) => (v && typeof v === 'object' ? (en() ? v.en || v.ta : v.ta || v.en) || '' : String(v || ''));
+  const pickL = (v) => (v && typeof v === 'object' ? (v.sp || (en() ? v.en || v.ta : v.ta || v.en)) || '' : String(v || ''));   // the language people spoke
 
   let filter = 'all', openDay = null;
 
@@ -35,18 +35,21 @@
     const records = globalThis.kRecords ? globalThis.kRecords.all() : [];
     const sessions = globalThis.kShopSessions ? globalThis.kShopSessions().filter((s) => s.summary && !s.summary.error) : [];
     const ok = (src) => filter === 'all' || (filter === 'shop' ? src === 'shop' : src !== 'shop');
+    const talks = globalThis.kTalks ? globalThis.kTalks() : [];
     return {
       entries: entries.filter((e) => ok(e.s)),
       records: records.filter(() => ok('shop')),
       sessions: sessions.filter(() => ok('shop')),
+      talks: talks.filter(() => ok('voice')),
     };
   }
   function byDay(d) {
     const days = new Map();
-    const get = (ts) => { const k = dayKey(ts); if (!days.has(k)) days.set(k, { key: k, ts, entries: [], records: [], sessions: [] }); return days.get(k); };
+    const get = (ts) => { const k = dayKey(ts); if (!days.has(k)) days.set(k, { key: k, ts, entries: [], records: [], sessions: [], talks: [] }); return days.get(k); };
     d.entries.forEach((e) => get(e.ts).entries.push(e));
     d.records.forEach((r) => get(r.ts).records.push(r));
     d.sessions.forEach((s) => get(s.start).sessions.push(s));
+    d.talks.forEach((t) => get(t.start).talks.push(t));
     return [...days.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
   }
   const dayTotals = (day) => {
@@ -75,7 +78,7 @@
     root.innerHTML = `${chips()}
       <button class="btn hdl" type="button" data-dl="all">${ICON.dl}<span>${esc(L('எல்லாவற்றையும் பதிவிறக்கு (Excel)', 'Download all (Excel)'))}</span></button>
       <div class="elist">${days.length ? days.map((d) => { const t = dayTotals(d);
-        return `<button class="erow hday" type="button" data-day="${d.key}"><span><b>${esc(dayTitle(d.key))}</b><small>${esc(L('விற்பனை', 'Sales'))} ${esc(rs(t.sales))} • ${t.count} ${esc(L('பதிவுகள்', t.count === 1 ? 'entry' : 'entries'))}${d.sessions.length ? ' • ' + d.sessions.length + ' Shop Mode' : ''}</small></span><span class="amt num ${t.profit < 0 ? 'neg' : 'pos'}">${esc(signed(t.profit))}</span>${ICON.chev}</button>`; }).join('')
+        return `<button class="erow hday" type="button" data-day="${d.key}"><span><b>${esc(dayTitle(d.key))}</b><small>${esc(L('விற்பனை', 'Sales'))} ${esc(rs(t.sales))} • ${t.count} ${esc(L('பதிவுகள்', t.count === 1 ? 'entry' : 'entries'))}${d.sessions.length ? ' • ' + d.sessions.length + ' Shop Mode' : ''}${d.talks.length ? ' • ' + d.talks.length + ' ' + esc(L('உரையாடல்', d.talks.length === 1 ? 'conversation' : 'conversations')) : ''}</small></span><span class="amt num ${t.profit < 0 ? 'neg' : 'pos'}">${esc(signed(t.profit))}</span>${ICON.chev}</button>`; }).join('')
         : `<div class="empty">${esc(L('இன்னும் எதுவும் சேமிக்கவில்லை.', 'Nothing saved yet.'))}</div>`}</div>`;
   }
 
@@ -105,7 +108,8 @@
     const creditRows = credit.map((r) => row('shop', r.person || r.product || L('ஒருவர்', 'Someone'), `${esc(hhmm(r.ts))} • ${esc(r.detail || r.words || '')}`, r.amount != null ? rs(r.amount) : null, 'tur', acts('r', r.id)));
     const noteRows = notes.map((r) => row('shop', r.detail || r.words || '', esc(hhmm(r.ts)), null, '', acts('r', r.id)));
     const shopBlocks = day.sessions.map((s) => {
-      const x = s.summary || {}, sum = en() ? (x.summary_en || x.summary_ta) : (x.summary_ta || x.summary_en);
+      const x = s.summary || {}, sum = x.summary || (en() ? (x.summary_en || x.summary_ta) : (x.summary_ta || x.summary_en));
+      const heard = (s.pieces || []).filter((p) => p.heard || (p.talk && p.talk.length)).map((p) => `<div class="tline"><span class="tt">${esc(p.time)}</span><div class="tx">${(p.talk && p.talk.length) ? p.talk.map((t) => `<div><span class="tchip t-${esc(t.topic)}">${esc(TOPIC[t.topic] ? TOPIC[t.topic][en() ? 1 : 0] : t.topic)}</span>${t.who && t.who !== 'Unknown' ? `<span class="who">${esc(t.who)}:</span>` : ''}<span>${esc(t.text)}</span></div>`).join('') : `<div>${esc(p.heard)}</div>`}</div></div>`).join('');
       const talk = (x.talk_groups || []).map((g) => `<div class="tgroup"><span><span class="tchip t-${esc(g.topic)}">${esc(TOPIC[g.topic] ? TOPIC[g.topic][en() ? 1 : 0] : g.topic)}</span></span><p>${esc(pickL(g))}</p></div>`).join('');
       const snotes = (x.notes || []).map((n) => `<li>${esc(pickL(n))}</li>`).join('');
       const state = s.review && s.review.state === 'saved' ? L('சேமிக்கப்பட்டது', 'Saved') : s.review && s.review.state === 'discarded' ? L('சேமிக்கவில்லை', 'Not saved') : L('சரிபார்க்க வேண்டும்', 'Waiting for review');
@@ -113,7 +117,13 @@
         ${sum ? `<p class="hsum" data-keep>${esc(sum)}</p>` : x.noBusiness ? `<p class="note">${esc(L('விற்பனை எதுவும் கேட்கவில்லை.', 'No sales heard.'))}</p>` : ''}
         ${talk ? `<p class="shopsec">${esc(L('மற்ற பேச்சு · தலைப்பு வாரியாக', 'Other talk · by topic'))}</p><div class="tgroups" data-keep>${talk}</div>` : ''}
         ${snotes ? `<p class="shopsec">${esc(L('Gemini குறிப்புகள்', 'Gemini notes'))}</p><ul class="hnotes" data-keep>${snotes}</ul>` : ''}
+        ${heard ? `<details class="box note shopdet" data-keep><summary>${esc(L('கேட்டது எல்லாம்', 'Everything heard'))}</summary><div class="tlist">${heard}</div></details>` : s.slim ? `<p class="note">${esc(L('பழைய அமர்வு: முழு உரை சேமிக்கப்படவில்லை.', 'Older session: the full transcript is no longer kept.'))}</p>` : ''}
         <button class="btn" type="button" data-sess="${s.id}">${esc(s.review && s.review.state ? L('முழு சுருக்கம், கேட்டது எல்லாம்', 'Full summary and everything heard') : L('சரிபார்த்து சேமி', 'Review and save'))}</button></div>`;
+    }).join('');
+    const talkBlocks = day.talks.slice().sort((a, b) => a.start - b.start).map((t) => {
+      const lines = t.lines.filter((l) => l.text).map((l) => `<p class="lline ${l.who === 'you' ? 'you' : 'kanakku'}"><b>${esc(l.who === 'you' ? L('நீங்கள்', 'You') : 'Kanakku')} · ${esc(hhmm(l.t))}</b><span>${esc(l.text)}</span></p>`).join('');
+      const first = (t.lines.find((l) => l.who === 'you') || t.lines[0] || {}).text || '';
+      return `<details class="pcard htalk" data-keep><summary><span><b>${esc(hhmm(t.start))}–${esc(hhmm(t.end || t.start))}</b><small>${esc(first.slice(0, 70))}${first.length > 70 ? '…' : ''}</small></span></summary><div class="lplog htlog">${lines}</div></details>`;
     }).join('');
     root.innerHTML = `<div class="hdhead"><button class="iconbtn" type="button" data-hback aria-label="${esc(L('பின்', 'Back'))}">${ICON.back}</button>
         <div><b>${esc(dayTitle(key))}</b><small class="${t.profit < 0 ? 'neg' : 'pos'}">${esc(t.profit < 0 ? L('நஷ்டம்', 'Loss') : L('லாபம்', 'Profit'))} ${esc(signed(t.profit))}</small></div>
@@ -124,7 +134,8 @@
       ${section(L('பணம் வந்தது, போனது', 'Money in and out'), null, moneyRows)}
       ${section(L('குறிப்புகள்', 'Notes'), null, noteRows)}
       ${shopBlocks ? `<div class="hsec"><div class="sechead"><h3>Shop Mode</h3></div>${shopBlocks}</div>` : ''}
-      ${!salesRows.length && !creditRows.length && !moneyRows.length && !noteRows.length && !shopBlocks ? `<div class="empty">${esc(L('இந்த வடிகட்டியில் எதுவும் இல்லை.', 'Nothing here for this filter.'))}</div>` : ''}`;
+      ${talkBlocks ? `<div class="hsec"><div class="sechead"><h3>${esc(L('உரையாடல்கள்', 'Conversations'))}</h3></div>${talkBlocks}</div>` : ''}
+      ${!salesRows.length && !creditRows.length && !moneyRows.length && !noteRows.length && !shopBlocks && !talkBlocks ? `<div class="empty">${esc(L('இந்த வடிகட்டியில் எதுவும் இல்லை.', 'Nothing here for this filter.'))}</div>` : ''}`;
   }
   function render() { if (openDay) renderDay(openDay); else renderList(); }
 

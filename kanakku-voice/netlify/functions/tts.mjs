@@ -45,9 +45,9 @@ export default async (req) => {
 
   let body;
   try { body = await req.json(); } catch { return fail(400, "Bad request"); }
-  // Only Tamil script, Latin letters, digits and simple punctuation are spoken; anything else becomes a space.
-  const text = cleanStr(body?.text, 400).replace(/[“”"]/g, "").replace(/[—–…]/g, ", ").replace(/[^஀-௿‌‍a-zA-Z0-9\s.,?!:₹%\-'()]/g, " ").replace(/\s+/g, " ").trim();
-  if (!/[஀-௿a-zA-Z0-9]/.test(text)) return fail(400, "No text");
+  // Indian scripts (Devanagari to Malayalam), Latin letters, digits and simple punctuation are spoken; anything else becomes a space.
+  const text = cleanStr(body?.text, 400).replace(/[“”"]/g, "").replace(/[—–…]/g, ", ").replace(/[^\u0900-\u0DFF‌‍a-zA-Z0-9\s.,?!:₹%\-'()।]/g, " ").replace(/\s+/g, " ").trim();
+  if (!/[\u0900-\u0DFFa-zA-Z0-9]/.test(text)) return fail(400, "No text");
 
   // Reply language: Tamil (default) or Indian English when the seller spoke in English.
   const en = body?.lang === "en";
