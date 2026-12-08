@@ -1,0 +1,187 @@
+/*! Kanakku (கணக்கு) Shop Mode (TEST) © 2026 Luxcima L. All rights reserved. */
+// Shop Mode: the phone sits on the counter and keeps listening. Every ~30 seconds a piece of audio goes to
+// Gemini (/api/shop-listen), which writes down what was said and finds the sales, prices, payments and notes.
+// When the owner turns it off, Gemini writes one summary of everything (/api/shop-summary).
+// TEST version: Gemini does the whole job; nothing is added to the owner's accounts automatically.
+// Kept fully separate from the rest of the app: it only adds the Shop Mode card.
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const KEY = 'kanakku-shop-v1', PIECE_MS = 30000, MAX_SESSIONS = 5;
+  const en = () => (globalThis.KLANG || 'ta') === 'en';
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rs = (n) => (n == null ? '—' : '₹' + Math.round(n).toLocaleString('en-IN'));
+  const hhmm = (t) => new Date(t).toTimeString().slice(0, 5);
+
+  let on = false, stream = null, rec = null, mime = '', pieceTimer = null, clock = null, wake = null;
+  let actx = null, analyser = null, levelTimer = null, loud = 0;
+  let session = null, pending = new Set();
+
+  const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+  const store = (all) => { try { localStorage.setItem(KEY, JSON.stringify(all.slice(-MAX_SESSIONS))); } catch (e) { /* storage full */ } };
+  const saveSession = () => { if (!session) return; const all = load().filter((s) => s.id !== session.id); all.push(session); store(all); };
+  const products = () => { try { const v = JSON.parse(localStorage.getItem('kanakku-voice-v2')); return (v && Array.isArray(v.products) ? v.products : []).slice(0, 60).map((p) => ({ name: p.name, cost: p.cost || null, price: p.price || null, mrp: p.mrp || null })); } catch (e) { return []; } };
+
+  /* ---------- the card ---------- */
+  function setStatus(ta, e) { const el = $('#shopState'); if (el) el.innerHTML = `<span data-l="ta">${esc(ta)}</span><span data-l="en">${esc(e)}</span>`; }
+  function render() {
+    const sw = $('#shopToggle'); if (!sw) return;
+    sw.checked = on; $('#shopCard').classList.toggle('on', on);
+    if (!session) { setStatus('ஆஃப். ஆன் செய்தால் கடையில் பேசுவதை Kanakku கேட்கும்.', 'Off. Turn on and Kanakku listens to the shop.'); }
+    const items = session ? session.pieces.flatMap((p) => p.items || []) : [];
+    const sales = items.filter((i) => i.kind === 'sale').length;
+    if (on && session) {
+      const mins = Math.floor((Date.now() - session.start) / 60000), secs = Math.floor((Date.now() - session.start) / 1000) % 60;
+      const t = `${mins}:${String(secs).padStart(2, '0')}`;
+      setStatus(`கேட்கிறேன் · ${t} · ${session.pieces.length} பகுதி · ${sales} விற்பனை கண்டது`, `Listening · ${t} · ${session.pieces.length} pieces · ${sales} sales found`);
+    }
+    const last = $('#shopLast'); if (!last) return;
+    const recent = session ? session.pieces.slice(-3).reverse() : [];
+    last.innerHTML = recent.map((p) => `<div class="shoprow"><b>${esc(p.time)}</b> ${p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
+      ? p.items.slice(0, 4).map((i) => `<span class="chip k-${esc(i.kind)}">${esc(i.kind)}${i.product ? ' · ' + esc(i.product) : ''}${i.qty ? ' ×' + esc(i.qty) : ''}${i.total || i.price_each ? ' · ' + rs(i.total || i.price_each) : ''}</span>`).join(' ')
+      : `<small>${esc((p.heard || '').slice(0, 90)) || (en() ? '(no speech)' : '(பேச்சு இல்லை)')}</small>`}</div>`).join('');
+    $('#shopLastBtn').hidden = on || !load().some((s) => s.summary || (s.pieces && s.pieces.length));
+  }
+
+  /* ---------- listening ---------- */
+  function pickMime() {
+    for (const m of ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']) if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) return m;
+    return '';
+  }
+  function startPiece() {
+    if (!on || !stream) return;
+    const chunks = []; loud = 0;
+    rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    const at = Date.now(), r = rec;
+    r.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    r.onstop = () => { const blob = new Blob(chunks, { type: (r.mimeType || mime || 'audio/webm') }); const spoke = loud; send(blob, at, spoke); };
+    r.start();
+    pieceTimer = setTimeout(() => { try { if (r.state !== 'inactive') r.stop(); } catch (e) { /* ignore */ } if (on) startPiece(); }, PIECE_MS);
+  }
+  function watchLevel() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; actx = new AC();
+      const src = actx.createMediaStreamSource(stream); analyser = actx.createAnalyser(); analyser.fftSize = 1024; src.connect(analyser);
+      const buf = new Uint8Array(analyser.fftSize);
+      levelTimer = setInterval(() => {
+        analyser.getByteTimeDomainData(buf); let sum = 0;
+        for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+        if (Math.sqrt(sum / buf.length) > 0.02) loud++;   // counts moments with voice-level sound
+      }, 200);
+    } catch (e) { loud = 999; }   // can't measure: send every piece
+  }
+  async function send(blob, at, spoke) {
+    if (!session) return;
+    const piece = { time: hhmm(at), t: at, heard: '', items: [] };
+    if (spoke < 3 || blob.size < 2000) { piece.heard = ''; piece.skipped = true; session.pieces.push(piece); saveSession(); render(); return; }   // silence: not sent
+    const fd = new FormData();
+    fd.append('file', blob, /mp4/.test(blob.type) ? 'piece.m4a' : /ogg/.test(blob.type) ? 'piece.ogg' : 'piece.webm');
+    fd.append('products', JSON.stringify(products()));
+    const job = (async () => {
+      try {
+        const r = await fetch('/api/shop-listen', { method: 'POST', body: fd, credentials: 'same-origin' });
+        const d = await r.json().catch(() => null);
+        if (r.status === 401 && globalThis.kShowLogin) { globalThis.kShowLogin(); throw new Error(en() ? 'Please log in' : 'உள்நுழையுங்கள்'); }
+        if (!r.ok || !d) throw new Error((d && d.error) || 'Gemini error');
+        piece.heard = d.heard || ''; piece.items = Array.isArray(d.items) ? d.items : [];
+      } catch (e) { piece.error = String(e.message || e).slice(0, 80); }
+      session.pieces.push(piece); session.pieces.sort((a, b) => a.t - b.t); saveSession(); render();
+    })();
+    pending.add(job); job.finally(() => pending.delete(job));
+  }
+
+  async function turnOn() {
+    const app = globalThis.kApp;
+    if (globalThis.kLiveOn) { if (app) app.status(en() ? 'End the live conversation first, then turn on Shop Mode.' : 'முதலில் நேரடி உரையாடலை முடியுங்கள், பிறகு Shop Mode-ஐ ஆன் செய்யுங்கள்.', true); render(); return; }
+    if (app && app.voiceOff()) { app.status('குரல் இயங்கவில்லை. API key அமைக்கப்படவில்லை. · Voice is off. API key not set.', true, 'key'); render(); return; }
+    if (!navigator.mediaDevices || !window.MediaRecorder) { if (app) app.status(en() ? 'This browser cannot record.' : 'இந்த பிரவுசரில் பதிவு செய்ய முடியாது.', true); render(); return; }
+    try {
+      if (app) app.stopVoice();
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    } catch (e) { if (app) app.status(en() ? 'Microphone permission is needed for Shop Mode.' : 'Shop Mode-க்கு மைக்ரோஃபோன் அனுமதி தேவை.', true); render(); return; }
+    on = true; globalThis.kShopOn = true; mime = pickMime();
+    session = { id: Date.now(), start: Date.now(), end: null, pieces: [], summary: null };
+    saveSession(); watchLevel(); startPiece();
+    try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }   // keep the screen on while listening
+    clock = setInterval(render, 1000); render();
+    if (app) app.status(en() ? 'Shop Mode is on. Keep the app open on the counter.' : 'Shop Mode ஆன். App-ஐ திறந்தபடி கவுண்டரில் வையுங்கள்.', false, 'ok');
+  }
+  async function turnOff() {
+    on = false; globalThis.kShopOn = false;
+    clearTimeout(pieceTimer); clearInterval(clock); clearInterval(levelTimer);
+    try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { /* ignore */ }   // sends the last piece
+    try { if (stream) stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
+    try { if (actx) actx.close(); } catch (e) { /* ignore */ }
+    try { if (wake) wake.release(); } catch (e) { /* ignore */ }
+    stream = rec = actx = analyser = wake = null;
+    if (!session) { render(); return; }
+    session.end = Date.now(); saveSession();
+    setStatus('Gemini சுருக்கம் எழுதுகிறது…', 'Gemini is writing the summary…'); render();
+    showWorking();
+    await new Promise((res) => setTimeout(res, 300));
+    await Promise.allSettled([...pending]);
+    await summarize(session);
+  }
+  async function summarize(s) {
+    const pieces = s.pieces.filter((p) => !p.skipped && !p.error).map((p) => ({ time: p.time, heard: p.heard, items: p.items }));
+    if (!pieces.length) { s.summary = { empty: true }; saveSession(); showSummary(s); render(); return; }
+    try {
+      const r = await fetch('/api/shop-summary', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pieces, products: products() }) });
+      const d = await r.json().catch(() => null);
+      if (!r.ok || !d) throw new Error((d && d.error) || 'Gemini error');
+      s.summary = d;
+    } catch (e) { s.summary = { error: String(e.message || e).slice(0, 120) }; }
+    saveSession(); showSummary(s); render();
+  }
+
+  /* ---------- the summary card ---------- */
+  function showWorking() {
+    $('#result').innerHTML = `<article class="card"><span class="tag">SHOP MODE</span><div class="box note"><span data-l="ta">Gemini கேட்டதை எல்லாம் சேர்த்து சுருக்கம் எழுதுகிறது…</span><span data-l="en">Gemini is putting together everything it heard…</span></div></article>`;
+  }
+  function showSummary(s) {
+    const x = s.summary || {}, t = x.totals || {};
+    const heardPieces = s.pieces.filter((p) => !p.skipped);
+    const dur = Math.max(1, Math.round(((s.end || Date.now()) - s.start) / 60000));
+    let body;
+    if (x.error) body = `<div class="warn" role="note"><div><b data-l="ta">சுருக்கம் கிடைக்கவில்லை</b><b data-l="en">No summary</b><span>${esc(x.error)}</span></div></div><button class="btn" id="shopRetry"><span data-l="ta">மீண்டும் முயற்சி</span><span data-l="en">Try again</span></button>`;
+    else if (x.empty) body = `<div class="box note"><span data-l="ta">இந்த நேரத்தில் Gemini எந்தப் பேச்சையும் கேட்கவில்லை.</span><span data-l="en">Gemini heard no speech in this session.</span></div>`;
+    else {
+      const sum = en() ? (x.summary_en || x.summary_ta) : (x.summary_ta || x.summary_en);
+      const rowsT = [
+        ['விற்பனை மொத்தம்', 'Total sales', t.sales_amount], ['லாபம் (தெரிந்தது)', 'Profit (known cost)', t.profit_known],
+        ['செலவு', 'Expenses', t.expenses], ['வாங்கியது', 'Purchases', t.purchases], ['வந்த பணம்', 'Payments received', t.payments_received], ['கடன்', 'Credit owed', t.credit_owed],
+      ].filter((r) => r[2]);
+      body = `<div class="box reply"><div><span class="rt" data-keep>${esc(sum)}</span></div></div>
+        <div class="rows" data-keep>${rowsT.map((r) => `<div class="row"><span><span data-l="ta">${r[0]}</span><span data-l="en">${r[1]}</span></span><b class="num">${rs(r[2])}</b></div>`).join('')}</div>
+        ${(x.sales || []).length ? `<div class="box note" data-keep><b data-l="ta">விற்பனைகள்</b><b data-l="en">Sales</b>${x.sales.map((v) => `<div class="row"><span>${esc(v.time)} · ${esc(v.item)}${v.qty ? ' ×' + esc(v.qty) : ''}</span><b class="num">${rs(v.amount)}</b></div>`).join('')}</div>` : ''}
+        ${(x.credit || []).length ? `<div class="box note" data-keep><b data-l="ta">கடன்</b><b data-l="en">Credit</b>${x.credit.map((c) => `<div class="row"><span>${esc(c.person)} ${esc(c.detail)}</span><b class="num">${rs(c.amount)}</b></div>`).join('')}</div>` : ''}
+        ${(x.notes || []).length ? `<div class="box note" data-keep><b data-l="ta">குறிப்புகள்</b><b data-l="en">Notes</b><ul>${x.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}
+        ${(x.unclear || []).length ? `<div class="warn" role="note" data-keep><div><b data-l="ta">சரிபாருங்கள்</b><b data-l="en">Please check</b><ul>${x.unclear.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div></div>` : ''}`;
+    }
+    const transcript = heardPieces.map((p) => `<div class="shoprow"><b>${esc(p.time)}</b> ${p.error ? `<span class="neg">${esc(p.error)}</span>` : esc(p.heard || '—')}</div>`).join('');
+    $('#result').innerHTML = `<article class="card"><span class="tag">SHOP MODE · TEST</span>
+      <p class="note" style="margin:0"><span data-l="ta">${esc(hhmm(s.start))} முதல் ${dur} நிமிடம் · ${heardPieces.length} பகுதி கேட்டது</span><span data-l="en">From ${esc(hhmm(s.start))} for ${dur} min · ${heardPieces.length} pieces heard</span></p>
+      ${body}
+      <details class="box note" data-keep><summary><span data-l="ta">Gemini கேட்டது (முழுதும்)</span><span data-l="en">What Gemini heard (all)</span></summary>${transcript || '—'}${x.working ? `<p><small>${esc(x.working)}</small></p>` : ''}</details>
+      <p class="note" style="margin:0"><span data-l="ta">சோதனை: இது உங்கள் கணக்கில் தானாகச் சேர்க்கப்படாது.</span><span data-l="en">Test: this is not added to your accounts automatically.</span></p>
+      <div class="acts"><button class="btn" id="closeBtn"><span data-l="ta">மூடு</span><span data-l="en">Close</span></button></div></article>`;
+    requestAnimationFrame(() => { const c = $('#result .card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  }
+
+  /* ---------- events ---------- */
+  document.addEventListener('change', (e) => { if (e.target && e.target.id === 'shopToggle') { if (e.target.checked) turnOn(); else turnOff(); } });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'shopLastBtn') { const all = load(); const s = all[all.length - 1]; if (s) { if (s.summary) showSummary(s); else { session = s; showWorking(); summarize(s); } } }
+    else if (b.id === 'shopRetry') { const all = load(); const s = all[all.length - 1]; if (s) { session = s; showWorking(); summarize(s); } }
+  });
+  // While Shop Mode listens, the big mic (live conversation) waits: both cannot use the microphone at once.
+  document.addEventListener('pointerdown', (e) => {
+    if (on && e.target.closest('#mic')) { e.preventDefault(); e.stopImmediatePropagation();
+      const app = globalThis.kApp; if (app) app.status(en() ? 'Shop Mode is listening. Turn it off to talk with Kanakku.' : 'Shop Mode கேட்டுக்கொண்டிருக்கிறது. Kanakku-உடன் பேச அதை ஆஃப் செய்யுங்கள்.', true); }
+  }, true);
+  document.addEventListener('visibilitychange', async () => {   // screen came back: ask to keep it on again
+    if (on && !document.hidden && navigator.wakeLock && !wake) { try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* ignore */ } }
+  });
+  render();
+})();

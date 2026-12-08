@@ -136,6 +136,19 @@ main{flex:1;padding:20px 16px 18px;display:flex;flex-direction:column;gap:16px}
 .pform{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.pform label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
 .pform input{font:inherit;min-height:44px;border-radius:var(--r);border:1px solid var(--line);background:var(--low);color:inherit;padding:0 10px}
 .pform .full{grid-column:1/-1}
+.shopcard{margin-top:10px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--low);padding:12px 14px}
+.shopcard.on{border-color:#2e7d4f;box-shadow:0 0 0 2px rgba(46,125,79,.15)}
+.shophead{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}
+.shoptitle{display:grid}.shoptitle b{font-size:17px}.shoptitle small{color:var(--mut);font-size:13px}
+.shophead input{position:absolute;opacity:0;width:1px;height:1px}
+.sw{flex:none;width:52px;height:30px;border-radius:15px;background:var(--line);position:relative;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.shophead input:checked+.sw{background:#2e7d4f}.shophead input:checked+.sw::after{transform:translateX(22px)}
+.shophead input:focus-visible+.sw{outline:2px solid currentColor;outline-offset:2px}
+.shopstate{margin:8px 0 0;font-size:14px;color:var(--mut)}.shopcard.on .shopstate{color:#2e7d4f;font-weight:700}
+.shoplast{display:grid;gap:6px;margin-top:6px}.shoprow{font-size:13px;line-height:1.5}
+.shoprow .chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--line);font-size:12px;margin:2px 2px 0 0}
+.shoplastbtn{width:100%;margin-top:8px;min-height:42px}
 .row small{color:var(--mut)}
 
 /* status line (thinking / messages) */
@@ -322,6 +335,15 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
       <button class="seg" id="adviceBtn" type="button"><span data-l="ta">இன்னைக்கு எப்படி போச்சு?</span><span data-l="en">How did today go?</span></button>
       <button class="seg" id="priceBtn" type="button"><span data-l="ta">என் விலைப் பட்டியல்</span><span data-l="en">My price list</span></button>
     </div>
+    <div class="shopcard" id="shopCard">
+      <label class="shophead" for="shopToggle">
+        <span class="shoptitle"><b>Shop Mode</b><small><span data-l="ta">எப்போதும் கேட்கும் · சோதனை</span><span data-l="en">Always on · test</span></small></span>
+        <input type="checkbox" id="shopToggle" role="switch" aria-describedby="shopState"><span class="sw" aria-hidden="true"></span>
+      </label>
+      <p class="shopstate" id="shopState" aria-live="polite"></p>
+      <div class="shoplast" id="shopLast" data-keep></div>
+      <button class="seg shoplastbtn" id="shopLastBtn" type="button" hidden><span data-l="ta">கடைசி Shop Mode சுருக்கம்</span><span data-l="en">Last Shop Mode summary</span></button>
+    </div>
   </section>
 
   <div class="status" id="status" aria-live="polite"></div>
@@ -381,5 +403,6 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
 </div>
 <script src="app.js"></script>
 <script src="live.js" defer></script>
+<script src="shop.js" defer></script>
 </body>
 </html>

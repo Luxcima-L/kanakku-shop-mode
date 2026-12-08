@@ -1,0 +1,64 @@
+// POST /api/shop-summary — Shop Mode (TEST): everything Gemini found while Shop Mode was on -> one summary for the owner.
+// For this test Gemini does the whole job, including the totals. (A later version will double-check the numbers.)
+import { guard, fail, ok, cleanStr } from "../lib/guard.mjs";
+import { askGeminiJson, cleanItems } from "./shop-listen.mjs";
+
+const SUMMARY = `You are Kanakku (கணக்கு), a friendly profit assistant for small shops in Tamil Nadu.
+Shop Mode was ON and you listened to the shop. You get the owner's known products (with buying cost and selling price when known)
+and, for each ~30-second piece in time order: the time, what was heard, and the business items found.
+
+Write the owner a clear summary of this Shop Mode session:
+- Every sale in order: time, item, quantity, amount. Count a sale only once even if it was mentioned in two pieces.
+- Total sales amount. Profit for the sales whose buying cost is known (from the items or the known products); say which sales have no known cost.
+- Purchases, expenses, payments, credit (who owes how much), returns.
+- Other useful business notes (stock running low, orders, reminders).
+- Anything unclear that the owner should check.
+Calculate every total yourself, carefully, and show the numbers you added.
+
+Return ONLY one JSON object:
+{"summary_ta": "4 to 7 short sentences in everyday spoken Tamil (Tamil script), like telling the owner what happened",
+ "summary_en": "the same in simple English",
+ "sales": [{"time": "HH:MM", "item": "...", "qty": number|null, "amount": number|null, "profit": number|null}],
+ "totals": {"sales_amount": number, "profit_known": number|null, "sales_without_cost": number, "expenses": number, "purchases": number, "payments_received": number, "credit_owed": number},
+ "credit": [{"person": "...", "amount": number|null, "detail": "..."}],
+ "notes": ["..."], "unclear": ["..."], "working": "how you added the totals, briefly"}`;
+
+const num = (v) => (typeof v === "number" && Number.isFinite(v) && v >= -1e9 && v <= 1e9 ? v : null);
+
+export default async (req) => {
+  const refused = await guard(req, "shopsum", 150);
+  if (refused) return refused;
+  let body;
+  try { body = await req.json(); } catch { return fail(400, "Bad request"); }
+  const pieces = (Array.isArray(body?.pieces) ? body.pieces : []).slice(-400).map((p) => ({
+    time: cleanStr(p?.time, 8), heard: cleanStr(p?.heard, 1500), items: cleanItems(p?.items),
+  })).filter((p) => p.heard || p.items.length);
+  const products = (Array.isArray(body?.products) ? body.products : []).slice(0, 60).map((p) => ({
+    name: cleanStr(p?.name, 40), cost: num(p?.cost), price: num(p?.price), mrp: num(p?.mrp),
+  })).filter((p) => p.name);
+  if (!pieces.length) return ok({ empty: true });
+
+  const g = await askGeminiJson(SUMMARY, [{ text: JSON.stringify({ known_products: products, pieces }) }], 4000, 40000);
+  if (!g) return fail(502, "Gemini could not write the summary. Please try again.");
+  const x = g.x || {}, t = x.totals || {};
+  const arr = (a, f, k = 60) => (Array.isArray(a) ? a.slice(0, k).map(f) : []);
+  return ok({
+    by: g.model,
+    summary_ta: cleanStr(String(x.summary_ta || ""), 2000),
+    summary_en: cleanStr(String(x.summary_en || ""), 2000),
+    sales: arr(x.sales, (s) => ({ time: cleanStr(s?.time, 8), item: cleanStr(s?.item, 60), qty: num(s?.qty), amount: num(s?.amount), profit: num(s?.profit) }), 200),
+    totals: {
+      sales_amount: num(t.sales_amount), profit_known: num(t.profit_known), sales_without_cost: num(t.sales_without_cost),
+      expenses: num(t.expenses), purchases: num(t.purchases), payments_received: num(t.payments_received), credit_owed: num(t.credit_owed),
+    },
+    credit: arr(x.credit, (c) => ({ person: cleanStr(c?.person, 40), amount: num(c?.amount), detail: cleanStr(c?.detail, 160) }), 40),
+    notes: arr(x.notes, (s) => cleanStr(String(s || ""), 200), 30),
+    unclear: arr(x.unclear, (s) => cleanStr(String(s || ""), 200), 30),
+    working: cleanStr(String(x.working || ""), 1500),
+  });
+};
+
+export const config = {
+  path: "/api/shop-summary",
+  rateLimit: { windowLimit: 6, windowSize: 60, aggregateBy: ["ip", "domain"] },
+};
