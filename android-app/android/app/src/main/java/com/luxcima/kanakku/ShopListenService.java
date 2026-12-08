@@ -43,7 +43,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 public class ShopListenService extends Service {
-    static final String CHANNEL = "kanakku_shop_mode";
+    static final String CHANNEL = "kanakku_shop_mode_v2";   // v2: normal importance (silent), so Samsung keeps it visible
     static final String PREFS = "kanakku_shop_mode";
     static final String ACTION_STOP = "com.luxcima.kanakku.SHOP_STOP";
     static final int NOTE_ID = 4207;
@@ -83,6 +83,7 @@ public class ShopListenService extends Service {
                 if (media >= 8) { done.delete(); note(doneAt, "video"); }   // a video or song played on the phone: this piece is not sent to Gemini
                 else upload(done, doneAt);
             }
+            try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NOTE_ID, notification()); } catch (Exception ignored) { }
             handler.postDelayed(this, PIECE_MS);
         }
     };
@@ -115,8 +116,10 @@ public class ShopListenService extends Service {
     private Notification notification() {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-            NotificationChannel ch = new NotificationChannel(CHANNEL, "Shop Mode", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel ch = new NotificationChannel(CHANNEL, "Shop Mode", NotificationManager.IMPORTANCE_DEFAULT);
             ch.setDescription("Shows while Kanakku Shop Mode is listening");
+            ch.setSound(null, null); ch.enableVibration(false); ch.setShowBadge(false);
+            ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             nm.createNotificationChannel(ch);
         }
         int imm = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
@@ -125,8 +128,15 @@ public class ShopListenService extends Service {
         return new NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Kanakku Shop Mode")
-            .setContentText("கேட்கிறேன் · Listening to the shop")
+            .setContentText("கேட்கிறேன் · Listening to the shop" + (piecesSent > 0 ? " · " + piecesSent + " pieces" : ""))
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setWhen(startedAt > 0 ? startedAt : System.currentTimeMillis())
+            .setUsesChronometer(true)
             .setContentIntent(open)
             .addAction(0, "நிறுத்து · Stop", stop)
             .build();
