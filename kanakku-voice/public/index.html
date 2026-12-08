@@ -136,7 +136,7 @@ main{flex:1;padding:20px 16px 18px;display:flex;flex-direction:column;gap:16px}
 .pform{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.pform label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
 .pform input{font:inherit;min-height:44px;border-radius:var(--r);border:1px solid var(--line);background:var(--low);color:inherit;padding:0 10px}
 .pform .full{grid-column:1/-1}
-.shopcard{margin-top:10px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--low);padding:12px 14px}
+.shopcard{margin:0 0 12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--low);padding:12px 14px}
 .shopcard.on{border-color:#2e7d4f;box-shadow:0 0 0 2px rgba(46,125,79,.15)}
 .shophead{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}
 .shoptitle{display:grid}.shoptitle b{font-size:17px}.shoptitle small{color:var(--mut);font-size:13px}
@@ -303,6 +303,15 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
 </section>
 
 <main>
+  <div class="shopcard" id="shopCard">
+    <label class="shophead" for="shopToggle">
+      <span class="shoptitle"><b>Shop Mode</b><small><span data-l="ta">எப்போதும் கேட்கும் · சோதனை</span><span data-l="en">Always on · test</span></small></span>
+      <input type="checkbox" id="shopToggle" role="switch" aria-describedby="shopState"><span class="sw" aria-hidden="true"></span>
+    </label>
+    <p class="shopstate" id="shopState" aria-live="polite"></p>
+    <div class="shoplast" id="shopLast" data-keep></div>
+    <button class="seg shoplastbtn" id="shopLastBtn" type="button" hidden><span data-l="ta">கடைசி Shop Mode சுருக்கம்</span><span data-l="en">Last Shop Mode summary</span></button>
+  </div>
   <section class="hero" aria-label="Voice input">
     <div class="timer num" id="timer" aria-live="off"></div>
     <div class="ring">
@@ -334,15 +343,6 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
     <div class="segs two toolsbar" role="group" aria-label="Advice and price list">
       <button class="seg" id="adviceBtn" type="button"><span data-l="ta">இன்னைக்கு எப்படி போச்சு?</span><span data-l="en">How did today go?</span></button>
       <button class="seg" id="priceBtn" type="button"><span data-l="ta">என் விலைப் பட்டியல்</span><span data-l="en">My price list</span></button>
-    </div>
-    <div class="shopcard" id="shopCard">
-      <label class="shophead" for="shopToggle">
-        <span class="shoptitle"><b>Shop Mode</b><small><span data-l="ta">எப்போதும் கேட்கும் · சோதனை</span><span data-l="en">Always on · test</span></small></span>
-        <input type="checkbox" id="shopToggle" role="switch" aria-describedby="shopState"><span class="sw" aria-hidden="true"></span>
-      </label>
-      <p class="shopstate" id="shopState" aria-live="polite"></p>
-      <div class="shoplast" id="shopLast" data-keep></div>
-      <button class="seg shoplastbtn" id="shopLastBtn" type="button" hidden><span data-l="ta">கடைசி Shop Mode சுருக்கம்</span><span data-l="en">Last Shop Mode summary</span></button>
     </div>
   </section>
 
