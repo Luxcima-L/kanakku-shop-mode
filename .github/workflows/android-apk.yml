@@ -1,7 +1,7 @@
 # Builds the Kanakku Android app (APK) on GitHub's computers.
 # The app opens https://kanakku-shop-mode.vercel.app, so web changes appear in the app without a new build.
 # A new build is only needed when files in android-app/ change.
-# Download: Actions tab -> latest "Android APK" run -> Artifacts -> kanakku-apk
+# Download: the repo's Releases -> "Kanakku Android app (latest)" -> Kanakku.apk
 name: Android APK
 
 on:
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -23,13 +23,13 @@ jobs:
       run:
         working-directory: android-app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
@@ -54,3 +54,12 @@ jobs:
           name: kanakku-apk
           path: android-app/Kanakku.apk
           retention-days: 30
+
+      - name: Put the APK on the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create android-latest Kanakku.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Kanakku Android app (latest)" \
+            --notes "Install on Android: download Kanakku.apk, open it, allow 'Install unknown apps' once. The app opens kanakku-shop-mode.vercel.app."
