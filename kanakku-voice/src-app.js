@@ -423,7 +423,7 @@ let sumFocus=null,sumLang='ta';
 function showSummary(per,focus=null,lang=sumLang,o={}){globalThis.kPending=null;
   sumFocus=focus;sumLang=lang||globalThis.KLANG||'ta';current=null;$('#fixBox').hidden=true;
   const m=summarize(per);const pt=PERIODS[per][0],pe=PERIODS[per][1];
-  const tabs=['today','week','month'].map(k=>`<button class="seg${k===per?' on':''}" data-per="${k}" aria-pressed="${k===per}">${PERIODS[k][0]}<small>${PERIODS[k][1]}</small></button>`).join('');
+  document.querySelectorAll('[data-sum]').forEach(b=>{const on=b.dataset.sum===per;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});   // the period tabs are shown once, in the bar above
   let body;
   if(!m.count)body=`<div class="box note">இன்னும் எதுவும் சேமிக்கல · Nothing saved for ${pe.toLowerCase()} yet. Speak a sale to start.</div>`;
   else body=`${totalBox(m.total,m.total<0?`${pt} நஷ்டம்`:`${pt} லாபம்`,`${pe} · ${m.sales} sale${m.sales===1?'':'s'}${m.pieces?` · ${m.pieces} pcs`:''}`)}
@@ -432,7 +432,7 @@ function showSummary(per,focus=null,lang=sumLang,o={}){globalThis.kPending=null;
     <div class="rows">${(focus==='loss'?[...m.prods].sort((a,b)=>a.net-b.net):m.prods).slice(0,8).map(g=>`<div class="row"><span>${esc(g.name)}${g.q?` <small class="num">· ${g.q} pcs</small>`:''}</span><b class="num ${g.net<0?'neg':'pos'}">${esc(rsSigned(g.net))}</b></div>`).join('')}
     ${m.expense?row('செலவு','Expenses',`−${rs(m.expense)}`,'neg'):''}</div>`;
   const reply=summaryReply(m,focus,sumLang);
-  $('#result').innerHTML=`<article class="card"><span class="tag">கணக்கு · SUMMARY</span><div class="segs" role="group" aria-label="Period">${tabs}</div>${body}
+  $('#result').innerHTML=`<article class="card"><span class="tag">கணக்கு · SUMMARY</span>${body}
     <div class="box reply">${IC.spk}<div><span class="rt">${esc(reply)}</span><small class="rt2"></small></div></div>
     <div class="acts"><div class="two"><button class="btn tur" id="againBtn">${IC.replay}மீண்டும் கேள் · Hear again</button><button class="btn" id="closeBtn">${IC.close}மூடு · Close</button></div></div></article>`;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
@@ -696,7 +696,7 @@ function lossWhy(d){
   return['இந்த விற்பனையில் நஷ்டம்.','This sale lost money. Check your price.']}
 const row=(ta,en,val,cls='')=>`<div class="row"><span>${ta} · ${en}</span><b class="num ${cls}">${val}</b></div>`;
 const totalBox=(net,ta,en)=>`<div class="total ${net<0?'neg':'pos'}"><div><span>${ta}</span><small>${en}</small></div><b class="num">${esc(rsSigned(net))}</b></div>`;
-function showResult(d,o={}){globalThis.kPending=null;
+function showResult(d,o={}){globalThis.kPending=null;document.querySelectorAll('[data-sum]').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-pressed','false')});
   current=d;let body='',tag='';
   if(d.type==='sale'){tag='விற்பனை · SALE';
     body=`<div class="chead"><div><h2>${esc(d.name)}</h2><p class="num">${d.qty} × ${rs(d.price)}</p></div><span class="big num">${rs(d.rev)}</span></div>
@@ -804,7 +804,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.dataset.lang)globalThis.setKLang(b.dataset.lang);
   else if(b.dataset.sum){$('#saidBox').hidden=true;lastQ='';showSummary(b.dataset.sum,null,globalThis.KLANG||'ta')}
   else if(b.id==='undoBtn')undoLast(globalThis.KLANG||'ta');
-  else if(b.id==='closeBtn'){handsFree=false;$('#result').innerHTML='';$('#saidBox').hidden=true;window.scrollTo({top:0,behavior:'smooth'})}
+  else if(b.id==='closeBtn'){handsFree=false;document.querySelectorAll('[data-sum]').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-pressed','false')});$('#result').innerHTML='';$('#saidBox').hidden=true;window.scrollTo({top:0,behavior:'smooth'})}
   else if(b.id==='today'){$('#saidBox').hidden=true;lastQ='';showSummary('today',null,globalThis.KLANG||'ta')}
   else if(b.id==='nextBtn'){$('#result').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});if(!globalThis.kLiveOn&&globalThis.kUseRecord)startRec()}});
 
