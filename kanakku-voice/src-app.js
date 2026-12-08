@@ -200,9 +200,9 @@ const KEY='kanakku-voice-v2',MAX_SEC=55;
 /* ---------- local data (this device only) ---------- */
 const DEFAULT_PRODUCTS=[];
 function load(){try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&Array.isArray(v.products)&&Array.isArray(v.entries)){
-  return {products:v.products.slice(0,200).filter(p=>p&&str(p.name)).map(p=>({name:str(p.name,40),ta:str(p.ta,40),aliases:Array.isArray(p.aliases)?p.aliases.slice(0,10).map(a=>str(a,40)):[],cost:num(p.cost)||0,price:num(p.price)||0,comm:num(p.comm,0,100)||0})),
+  return {products:v.products.slice(0,200).filter(p=>p&&str(p.name)).map(p=>({name:str(p.name,40),ta:str(p.ta,40),aliases:Array.isArray(p.aliases)?p.aliases.slice(0,10).map(a=>str(a,40)):[],cost:num(p.cost)||0,price:num(p.price)||0,mrp:num(p.mrp)||0,cat:str(p.cat,30),comm:num(p.comm,0,100)||0})),
     entries:v.entries.slice(-5000).filter(e=>e&&Number.isFinite(+e.ts)).map(e=>({ts:+e.ts,net:num(e.net,-1e7,1e7)||0,text:str(e.text,120),
-      k:['sale','expense','return'].includes(e.k)?e.k:'',p:str(e.p,40),ta:str(e.ta,40),q:num(e.q,0,100000)||0,r:num(e.r)||0}))}}}catch(e){}
+      k:['sale','expense','return'].includes(e.k)?e.k:'',p:str(e.p,40),ta:str(e.ta,40),q:num(e.q,0,100000)||0,r:num(e.r)||0,d:num(e.d)||0}))}}}catch(e){}
   return {products:DEFAULT_PRODUCTS.map(p=>({...p})),entries:[]}}
 let S=load();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -311,7 +311,7 @@ function startVad(){try{const AC=window.AudioContext||window.webkitAudioContext;
 function stopVad(){if(!vad)return;clearInterval(vad.iv);try{vad.ctx.close()}catch(e){}vad=null}
 function cancelRec(){stopVad();segs=[];stopping=true;canceled=true;if(rec&&rec.state==='recording')rec.stop()}
 let canceled=false;
-const saveable=d=>d&&!d.amb&&!(d.type==='need_price'||(d.type==='sale'&&!d.costKnown));
+const saveable=d=>d&&!d.amb&&!(d.type==='need_price'||(d.type==='sale'&&!d.costKnown)||(d.type==='remove_product'&&d.missing));
 // After Kanakku finishes speaking: a finished entry is saved by itself. The mic only starts when you tap it.
 function listenAgain(){}   // nothing starts by itself: the seller taps the mic, or says / taps சரி to save
 async function startRec(){stopVoice();
@@ -359,6 +359,7 @@ async function handleText(text,pre=null){
   if(!isNew&&current&&current.type==='need_price'){const n=parseNums(tokenize(text));if(n.length&&!findProduct(tokenize(text),S.products)){
     const p=current;const d=toDraft({noAmb:true,type:'sale',product:p.name,product_ta:p.ta,qty:p.qty,price_each:n[n.length-1].v},p.text+' · '+text);if(d){d.lang=p.lang||'ta';$('#said').textContent=d.text;status('');showResult(d);return}}}
   $('#saidBox').hidden=false;$('#said').textContent=text;$('#fixBox').hidden=true;
+  if(askAdvice(text)&&!/\d/.test(text)){status('');dbg.engine='advice (on device)';showDbg();showAdvice('today',detectLang(text));return}
   {const per=askPeriod(text);if(per){const f=askFocus(text);status('');dbg.engine='summary (on device)';dbg.ai={type:'summary',period:per,focus:f};showDbg();showSummary(per,f,detectLang(text));return}}
   status('கணக்கு போடுறேன்… · Calculating…',false,'work');
   const t0=performance.now();let x=null;
@@ -383,14 +384,14 @@ function periodStart(per){const d=new Date();d.setHours(0,0,0,0);
 function summarize(per){
   const from=periodStart(per),to=per==='yesterday'?periodStart('today'):Infinity;
   const es=S.entries.filter(e=>e.ts>=from&&e.ts<to);
-  const by=new Map();let total=0,sales=0,pieces=0,expense=0;
+  const by=new Map();let total=0,sales=0,pieces=0,expense=0,discount=0;
   for(const e of es){total+=e.net;
     if(e.k==='expense'){expense+=-e.net;continue}
-    if(e.k==='sale'){sales++;pieces+=e.q||0}
+    if(e.k==='sale'){sales++;pieces+=e.q||0;discount+=e.d||0}
     const key=(e.p||'').toLowerCase()||'—';const g=by.get(key)||{name:e.p||'Other',ta:e.ta||e.p||'',net:0,q:0};
     g.net+=e.net;if(e.k==='sale')g.q+=e.q||0;by.set(key,g)}
   const prods=[...by.values()].sort((a,b)=>b.net-a.net);
-  return {per,count:es.length,total,sales,pieces,expense,prods,losers:prods.filter(g=>g.net<0).sort((a,b)=>a.net-b.net)}}
+  return {per,count:es.length,total,sales,pieces,expense,discount,prods,losers:prods.filter(g=>g.net<0).sort((a,b)=>a.net-b.net)}}
 const nm=g=>g.ta||g.name;
 const listSay=gs=>gs.slice(0,3).map(g=>`${nm(g)} ${taRs(g.net)}`).join(', ')+(gs.length>3?`. இன்னும் ${taNum(gs.length-3)} பொருள்`:'');
 function summaryReplyEn(m,focus){const pe={today:'Today',yesterday:'Yesterday',week:'This week',month:'This month'}[m.per];
@@ -437,6 +438,83 @@ function showSummary(per,focus=null,lang=sumLang,o={}){globalThis.kPending=null;
   requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})});
   if(!o.quiet)talk('summary',{...summFacts(m),focus},sumLang,reply,summaryReply(m,focus,globalThis.KLANG||'ta'));
 }
+/* ---------- "How did today go?": the app works out every number and picks the tip; the AI (in Live) only says it ---------- */
+const saveOk=d=>!!d&&!(d.type==='need_price'||(d.type==='sale'&&!d.costKnown)||(d.type==='remove_product'&&d.missing));
+function dayAdvice(per='today'){
+  const m=summarize(per),y=per==='today'?summarize('yesterday'):null;
+  const sold=m.prods.filter(g=>g.q>0&&g.net>0).map(g=>({...g,each:g.net/g.q}));
+  const winners=m.prods.filter(g=>g.net>0).sort((a,b)=>b.net-a.net);
+  const best=winners[0]||null,low=sold.length>=2?[...sold].sort((a,b)=>a.each-b.each)[0]:null;
+  let tip;
+  if(!m.count)tip={kind:'nothing_yet'};
+  else if(m.losers.length)tip={kind:'loss',product:nm(m.losers[0]),product_en:m.losers[0].name,loss:R(-m.losers[0].net)};
+  else if(m.discount>0&&(m.total<=0||m.discount>=0.2*m.total))tip={kind:'discounts',discount:R(m.discount)};
+  else if(low&&best&&low!==best&&low.each<best.net/Math.max(1,best.q))tip={kind:'low_margin',product:nm(low),product_en:low.name,margin_each:R(low.each),raise_by:2,extra_per_day:R(2*low.q),pieces:low.q};
+  else if(best)tip={kind:'good_day',product:nm(best),product_en:best.name};
+  else tip={kind:'keep_going'};
+  return {period:per,saved_entries:m.count,total_profit:R(m.total),sales:m.sales,pieces:m.pieces,expenses:R(m.expense),discounts_given:R(m.discount),
+    vs_yesterday:y&&y.count?R(m.total-y.total):null,
+    best_seller:best?{name:nm(best),name_en:best.name,profit:R(best.net),pieces:best.q}:null,
+    lowest_margin:low?{name:nm(low),name_en:low.name,profit_each:R(low.each),pieces:low.q}:null,
+    products_in_loss:m.losers.slice(0,3).map(g=>({name:nm(g),name_en:g.name,loss:R(-g.net)})),tip}}
+function adviceText(a,lang){const en=lang==='en';const pt=PERIODS[a.period][0],pe=PERIODS[a.period][1];const t=a.tip;
+  if(!a.saved_entries)return en?`${pe}, nothing is saved yet. Tell me a sale.`:`${pt} இன்னும் எதுவும் சேமிக்கல. ஒரு விற்பனை சொல்லுங்க.`;
+  let s=en?`${pe} ${a.total_profit<0?'loss':'profit'} ${enRs(a.total_profit)}, ${a.sales} sale${a.sales===1?'':'s'}.`
+          :`${pt} ${a.total_profit<0?'நஷ்டம்':'லாபம்'} ${taRs(a.total_profit)}. ${a.sales?`${taNum(a.sales)} விற்பனை.`:''}`;
+  if(a.vs_yesterday)s+=en?` ${enRs(a.vs_yesterday)} ${a.vs_yesterday>0?'more':'less'} than yesterday.`:` நேத்தை விட ${taRs(a.vs_yesterday)} ${a.vs_yesterday>0?'அதிகம்':'குறைவு'}.`;
+  if(t.kind==='loss')s+=en?` ${t.product_en} lost ${enRs(t.loss)}. Check its selling price and buying cost.`:` ${t.product}-ல நஷ்டம் ${taRs(t.loss)}. அதோட விக்கிற விலையையும் வாங்கின விலையையும் பாருங்க.`;
+  else if(t.kind==='discounts')s+=en?` You gave ${enRs(t.discount)} in discounts. Giving a little less discount will raise your profit.`:` ${taRs(t.discount)} தள்ளுபடி குடுத்திருக்கீங்க. தள்ளுபடியை கொஞ்சம் குறைச்சா லாபம் கூடும்.`;
+  else if(t.kind==='low_margin')s+=en?` ${t.product_en} earns only ${enRs(t.margin_each)} each. If you raise its price by 2 rupees and sell as many as today, you earn ${enRs(t.extra_per_day)} more a day.`:` ${t.product}-ல ஒன்னுக்கு ${taRs(t.margin_each)} தான் லாபம். ரெண்டு ரூபா விலை ஏத்தி, இன்னைக்கு மாதிரி வித்தா, ஒரு நாளைக்கு ${taRs(t.extra_per_day)} கூடுதலா வரும்.`;
+  else if(t.kind==='good_day')s+=en?` Good day! ${t.product_en} earned the most.`:` நல்ல நாள்! அதிக லாபம் ${t.product}-ல.`;
+  return s.replace(/\s+/g,' ').trim()}
+function showAdvice(per='today',lang=globalThis.KLANG||'ta',o={}){
+  showSummary(per,null,lang,{quiet:true});
+  const a=dayAdvice(per),card=$('#result .card');if(!card)return a;
+  const say=adviceText(a,lang),show=adviceText(a,globalThis.KLANG||'ta');
+  card.querySelector('.tag').textContent='எப்படி போச்சு · HOW DID IT GO';
+  if(a.saved_entries){const box=document.createElement('div');box.className='box note';box.setAttribute('role','note');
+    const lines=[];if(a.best_seller)lines.push(['அதிக லாபம்','Best seller',`${a.best_seller.name} ${rs(a.best_seller.profit)}`]);
+    if(a.lowest_margin&&a.tip.kind==='low_margin')lines.push(['குறைந்த லாபம்','Lowest profit each',`${a.lowest_margin.name} ${rs(a.lowest_margin.profit_each)}`]);
+    if(a.discounts_given)lines.push(['தள்ளுபடி','Discounts given',rs(a.discounts_given)]);
+    box.innerHTML=lines.map(l=>row(l[0],l[1],esc(l[2]))).join('');if(lines.length)card.querySelector('.box.reply').before(box)}
+  ++replySeq;setReply(say,lang,show);lastReply={t:say,lang};if(!o.quiet)speak(say,lang);return a}
+function askAdvice(text){return /(எப்படி\s*போச்சு|எப்டி\s*போச்சு|eppadi\s*pochu|epdi\s*pochu|how\s*(did|was)\s*(today|the\s*day|it\s*go|business)|how('s| is)\s*business|advice|tip\b|ஆலோசனை|யோசனை)/i.test(text)}
+
+/* ---------- "My price list": see, edit and delete saved items (this device only) ---------- */
+let editIdx=-1;
+function showPriceList(){current=null;$('#fixBox').hidden=true;$('#saidBox').hidden=true;
+  const ps=S.products;
+  const list=ps.length?ps.map((p,i)=>i===editIdx?`<div class="prow"><form class="pform full" data-pedit="${i}">
+      <label class="full">பெயர் · Name<input name="name" value="${esc(p.name)}" maxlength="40" required></label>
+      <label>வாங்கின விலை · Cost<input name="cost" inputmode="decimal" value="${p.cost||''}"></label>
+      <label>விக்கிற விலை · Selling<input name="price" inputmode="decimal" value="${p.price||''}"></label>
+      <label>MRP<input name="mrp" inputmode="decimal" value="${p.mrp||''}"></label>
+      <label>வகை · Category<input name="cat" value="${esc(p.cat||'')}" maxlength="30"></label>
+      <div class="two full"><button class="btn pri" type="submit">${IC.check}சேமி · Save</button><button class="btn" type="button" data-pcancel="1">${IC.close}ரத்து · Cancel</button></div></form></div>`
+    :`<div class="prow"><div><div class="pname">${esc(p.ta&&p.ta!==p.name?`${p.ta} · ${p.name}`:p.name)}</div>
+      <div class="pmeta num">${[p.cost?`வாங்கியது ${rs(p.cost)}`:'',p.price?`விற்பது ${rs(p.price)}`:'',p.mrp?`MRP ${rs(p.mrp)}`:'',p.cat?esc(p.cat):''].filter(Boolean).join(' · ')||'—'}</div></div>
+      <div class="pacts"><button class="btn" data-pe="${i}" aria-label="Edit ${esc(p.name)}">${IC.edit}</button><button class="btn" data-pd="${i}" aria-label="Delete ${esc(p.name)}">${IC.trash}</button></div></div>`).join('')
+    :`<div class="note"><span data-l="ta">இன்னும் பொருள் எதுவும் இல்லை. Kanakku-விடம் சொல்லுங்கள்: “லட்டு வாங்கினது 10, விக்கிறது 20”.</span><span data-l="en">No items yet. Tell Kanakku: “laddu bought at 10, sell at 20”.</span></div>`;
+  $('#result').innerHTML=`<article class="card"><span class="tag">விலைப் பட்டியல் · PRICE LIST</span>
+    <p class="note" style="margin:0"><span data-l="ta">ஒரு முறை விலையைச் சொன்னால் போதும். அப்புறம் “5 லட்டு” என்று சொன்னாலே போதும்.</span><span data-l="en">Say the prices once. After that, just say “5 laddu”.</span></p>
+    <div class="plist">${list}</div>
+    <div class="acts"><button class="btn" id="closeBtn">${IC.close}மூடு · Close</button></div></article>`;
+  requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})})}
+let delArm=-1,delTimer=null;
+document.addEventListener('submit',e=>{const f=e.target.closest('form[data-pedit]');if(!f)return;e.preventDefault();
+  const p=S.products[+f.dataset.pedit];if(!p)return;const v=k=>f.elements[k].value;
+  const name=str(v('name'),40);if(name&&name!==p.name){p.aliases=[...new Set([p.name,...(p.aliases||[])])].slice(0,10);p.name=name;if(!/[஀-௿]/.test(p.ta||''))p.ta=name}
+  p.cost=num(v('cost'))||0;p.price=num(v('price'))||0;p.mrp=num(v('mrp'))||0;p.cat=str(v('cat'),30);
+  save();editIdx=-1;showPriceList();status('சேமிக்கப்பட்டது · Saved',false,'ok')});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.id==='priceBtn'){editIdx=-1;showPriceList()}
+  else if(b.id==='adviceBtn'){lastQ='';showAdvice('today',globalThis.KLANG||'ta')}
+  else if(b.dataset.pe!==undefined){editIdx=+b.dataset.pe;showPriceList()}
+  else if(b.dataset.pcancel){editIdx=-1;showPriceList()}
+  else if(b.dataset.pd!==undefined){const i=+b.dataset.pd;
+    if(delArm!==i){delArm=i;b.innerHTML=IC.warn+'உறுதியா? · Sure?';clearTimeout(delTimer);delTimer=setTimeout(()=>{delArm=-1;showPriceList()},4000);return}
+    clearTimeout(delTimer);delArm=-1;S.products.splice(i,1);save();editIdx=-1;showPriceList();status('நீக்கப்பட்டது · Removed',false,'ok')}});
+
 // Is this sentence a question about profit (not a new sale)? Works without the AI.
 // "Which product made a profit / a loss?" -> 'profit' / 'loss'; a plain "how much?" -> null
 function askFocus(text){const t=' '+text.toLowerCase()+' ';
@@ -513,7 +591,8 @@ function toDraft(x,text){
   if(!x||x.type==='unknown')return null;
   x=fixTotal(x,text);x=fixLot(x,text);x=fixProduct(x,text);if(x&&x.product&&!/^(items|sales)$/i.test(x.product))x={...x,product:singular(String(x.product))};
   // safety net: a sentence with a sale word is a sale, not just price setting
-  if(x.type==='product_price'&&tokenize(text).some(t=>has(t,KW.sale)))x={...x,type:'sale',qty:x.qty??1};
+  // (not in Live mode, where the AI states the type itself: "laddu bought 10, sell 20" sets prices)
+  if(x.type==='product_price'&&!x.noAmb&&tokenize(text).some(t=>has(t,KW.sale)))x={...x,type:'sale',qty:x.qty??1};
   const known=findProd(x.product,x.product_ta);
   const name=known?known.name:(str(x.product,40)||'');
   const ta=known?known.ta:(str(x.product_ta,40)||name);
@@ -523,17 +602,21 @@ function toDraft(x,text){
   const qty=num(x.qty,0,1e5)||1;
   const price=num(x.price_each)??(num(x.total)!=null?x.total/qty:null)??(known?known.price:null);
   const priceFromMemory=num(x.price_each)==null&&num(x.total)==null&&!!(known&&known.price);
-  if(x.type==='product_price')return {type:'product_price',name,ta,cost:num(x.cost_each)??(known?known.cost:0),price:price??0,comm:known?known.comm:0,isNew:!known,text};
+  if(x.type==='remove_product')return {type:'remove_product',name,ta,missing:!known,text};
+  if(x.type==='product_price')return {type:'product_price',name,ta,cost:num(x.cost_each)??(known?known.cost:0),price:price??0,mrp:num(x.mrp)??(known?known.mrp:0),cat:str(x.category,30)||(known?known.cat:''),comm:known?known.comm:0,isNew:!known,text};
   if(price==null)return {type:'need_price',name,ta,qty,text};
   const cost=num(x.cost_each)??(known?known.cost:0);
   const comm=known?known.comm:0;
   if(x.type==='return'){const lost=qty*(price-cost-price*comm/100),charge=num(x.return_charge)??num(x.courier)??0;
     return {type:'return',name,ta,qty,price,charge,net:-(lost+charge),text}}
   const rev=qty*price,cogs=qty*cost,commission=rev*comm/100,courier=num(x.courier)||0,packing=num(x.packing)||0;
+  // Discount: a price said today that is lower than the usual price in the price list (and how far below MRP)
+  const usual=known&&known.price?known.price:null,mrp=known&&known.mrp?known.mrp:0,said=num(x.price_each)!=null||num(x.total)!=null;
+  const discount=x.type==='sale'&&said&&usual&&price<usual?(usual-price)*qty:0,belowMrp=x.type==='sale'&&mrp&&price<mrp?(mrp-price)*qty:0;
   const eachWord=tokenize(text).some(t=>has(t,KW.each)),tog=TOGETHER.test(text);
   const amb=!x.noAmb&&x.type==='sale'&&qty>1&&!eachWord&&!tog?(num(x.price_each)!=null&&num(x.total)==null?'each':num(x.total)!=null&&num(x.price_each)==null?'total':null):null;
   return {type:'sale',amb,said:amb==='each'?price:amb==='total'?rev:null,src:x,name,ta,qty,price,cost,comm,rev,cogs,commission,courier,packing,net:rev-cogs-commission-courier-packing,
-    costChanged:num(x.cost_each)!=null&&(!known||known.cost!==x.cost_each),costKnown:num(x.cost_each)!=null||!!(known&&known.cost),costFromMemory:num(x.cost_each)==null&&!!(known&&known.cost),priceFromMemory,isNew:!known,text};
+    costChanged:num(x.cost_each)!=null&&(!known||known.cost!==x.cost_each),costKnown:num(x.cost_each)!=null||!!(known&&known.cost),costFromMemory:num(x.cost_each)==null&&!!(known&&known.cost),priceFromMemory,usual,mrp,discount,belowMrp,isNew:!known,text};
 }
 
 let current=null,lastAudio=null;
@@ -542,19 +625,21 @@ const sing=n=>String(n).replace(/([a-z]{2,})s$/i,'$1');
 const plural=w=>{if(!w||/[஀-௿]/.test(w)||/s$/i.test(w))return w;if(/[^aeiou]y$/i.test(w))return w.slice(0,-1)+'ies';if(/(sh|ch|x)$/i.test(w))return w+'es';return w+'s'};
 function replyTextEn(d){const q=d.qty||1,nm=q===1?sing(d.name||'item'):plural(d.name||'items'),one=sing(d.name||'item');
   if(d.type==='sale'&&!d.costKnown)return `${q} ${nm}. Total ${enRs(d.rev)}. How much did one ${one} cost you?`;
-  if(d.type==='sale')return `${d.net<0?'Careful. ':''}${q} ${nm}. Total ${enRs(d.rev)}. ${d.net<0?'Loss':'Profit'} ${enRs(d.net)}. Correct?`;
+  if(d.type==='sale')return `${d.net<0?'Careful. ':''}${q} ${nm}. Total ${enRs(d.rev)}. ${d.net<0?'Loss':'Profit'} ${enRs(d.net)}.${d.discount?` That's ${enRs(d.discount)} below your usual price.`:''} Correct?`;
   if(d.type==='return')return `${q} ${nm} returned. Loss ${enRs(d.net)}. Correct?`;
   if(d.type==='expense')return `Expense ${enRs(d.amount)}. Correct?`;
-  if(d.type==='product_price')return `${nm}. Cost ${enRs(d.cost)}. Selling price ${enRs(d.price)}. Correct?`;
+  if(d.type==='product_price')return `${nm}. Cost ${enRs(d.cost)}.${d.mrp?` MRP ${enRs(d.mrp)}.`:''} Selling price ${enRs(d.price)}. Correct?`;
+  if(d.type==='remove_product')return d.missing?`${one} is not in your price list.`:`Remove ${one} from your price list? Correct?`;
   if(d.type==='need_price')return `${q} ${nm}. How much for each one?`;
   return ''}
 function replyText(d){
   if(d&&d.lang==='en')return replyTextEn(d);
   if(d.type==='sale'&&!d.costKnown)return `${taQty(d.qty)} ${d.ta}. மொத்தம் ${taRs(d.rev)}. ஒரு ${d.ta} வாங்கின விலை எவ்வளவு?`;
-  if(d.type==='sale')return `${d.net<0?'கவனம். ':''}${taQty(d.qty)} ${d.ta}. மொத்தம் ${taRs(d.rev)}. ${d.net<0?'நஷ்டம்':'லாபம்'} ${taRs(d.net)}. சரியா?`;
+  if(d.type==='sale')return `${d.net<0?'கவனம். ':''}${taQty(d.qty)} ${d.ta}. மொத்தம் ${taRs(d.rev)}. ${d.net<0?'நஷ்டம்':'லாபம்'} ${taRs(d.net)}.${d.discount?` வழக்கமான விலையை விட ${taRs(d.discount)} குறைவு.`:''} சரியா?`;
   if(d.type==='return')return `${taQty(d.qty)} ${d.ta} ரிட்டர்ன். நஷ்டம் ${taRs(d.net)}. சரியா?`;
   if(d.type==='expense')return `செலவு ${taRs(d.amount)}. சரியா?`;
-  if(d.type==='product_price')return `${d.ta}. வாங்கின விலை ${taRs(d.cost)}. விக்கிற விலை ${taRs(d.price)}. சரியா?`;
+  if(d.type==='product_price')return `${d.ta}. வாங்கின விலை ${taRs(d.cost)}.${d.mrp?` MRP ${taRs(d.mrp)}.`:''} விக்கிற விலை ${taRs(d.price)}. சரியா?`;
+  if(d.type==='remove_product')return d.missing?`${d.ta} உங்க விலைப் பட்டியல்ல இல்ல.`:`${d.ta}-ஐ விலைப் பட்டியல்ல இருந்து நீக்கவா? சரியா?`;
   if(d.type==='need_price')return `${taQty(d.qty)} ${d.ta}. ஒன்னுக்கு எவ்வளவு ரூபா?`;
   return '';
 }
@@ -571,10 +656,12 @@ function entryFacts(d){const f={type:d.type,product:d.name||d.label||null,produc
   if(d.type==='sale'){Object.assign(f,{price_each:d.price,revenue:R(d.rev),cost_known:!!d.costKnown});
     if(d.costKnown)Object.assign(f,{cost_each:d.cost,cost_total:R(d.cogs),net:R(d.net)});
     if(d.commission)f.commission=R(d.commission);if(d.courier)f.courier=d.courier;if(d.packing)f.packing=d.packing;
-    if(d.costKnown&&d.net<0)f.loss_reason=lossWhy(d)[1]}
+    if(d.costKnown&&d.net<0)f.loss_reason=lossWhy(d)[1];
+    if(d.priceFromMemory)f.price_from_price_list=true;if(d.usual)f.usual_price=d.usual;if(d.discount)f.discount_vs_usual=R(d.discount);if(d.mrp)f.mrp_each=d.mrp;if(d.belowMrp)f.below_mrp_total=R(d.belowMrp)}
   else if(d.type==='return')Object.assign(f,{return_courier:d.charge,net:R(d.net)});
   else if(d.type==='expense')Object.assign(f,{expense:R(d.amount)});
-  else if(d.type==='product_price')Object.assign(f,{cost_each:d.cost,price_each:d.price,margin_each:R(d.price-d.cost)});
+  else if(d.type==='product_price')Object.assign(f,{cost_each:d.cost,price_each:d.price,margin_each:R(d.price-d.cost),mrp_each:d.mrp||null,category:d.cat||null});
+  else if(d.type==='remove_product')Object.assign(f,{in_price_list:!d.missing});
   return f}
 // The reply is SPOKEN in the seller's language; the screen shows it in the language chosen at the top
 // (and the spoken words underneath, smaller, when the two differ).
@@ -619,16 +706,18 @@ function showResult(d,o={}){globalThis.kPending=null;
     ${d.costKnown?totalBox(d.net,d.net<0?'நஷ்டம்':'லாபம்',d.net<0?'Loss':'Profit'):''}
     ${d.costKnown&&d.net<0?(w=>`<div class="warn" role="note">${IC.warn}<div><b data-l="ta">${esc(w[0])}</b><b data-l="en">${esc(w[1])}</b></div></div>`)(lossWhy(d)):''}
     ${!d.costKnown?`<div class="ask">${IC.ask}<div><b data-l="ta">ஒரு ${esc(d.ta)} வாங்கின விலை எவ்வளவு?</b><b data-l="en">How much did one ${esc(d.name)} cost you?</b><span data-l="ta">மைக்கைத் தட்டி விலையை மட்டும் சொல்லுங்கள், அல்லது கீழே டைப் செய்யுங்கள்.</span><span data-l="en">Tap the mic and say just the number, or type it below.</span>${voiceOff?`<div class="sample"><small>உதாரண பதில் · Sample answer</small><button class="chip" data-try="50">₹50</button></div>`:''}</div></div>`:''}
-    ${d.costChanged?`<div class="note"><span data-l="ta">ஒரு ${esc(d.ta||d.name)} வாங்கின விலை ${rs(d.cost)} என சேமிக்கப்படும்</span><span data-l="en">${esc(d.name)} cost will be saved as ${rs(d.cost)}</span></div>`:''}${d.priceFromMemory||d.costFromMemory?`<div class="note"><span data-l="ta">${[d.priceFromMemory?`விலை ${rs(d.price)}`:'',d.costFromMemory?`வாங்கின விலை ${rs(d.cost)}`:''].filter(Boolean).join(', ')}: முன்பு சேமித்தது</span><span data-l="en">${[d.priceFromMemory?`price ${rs(d.price)}`:'',d.costFromMemory?`cost ${rs(d.cost)}`:''].filter(Boolean).join(' and ')} = your saved ${esc(d.name)} prices</span></div>`:''}`}
+    ${d.costChanged?`<div class="note"><span data-l="ta">ஒரு ${esc(d.ta||d.name)} வாங்கின விலை ${rs(d.cost)} என சேமிக்கப்படும்</span><span data-l="en">${esc(d.name)} cost will be saved as ${rs(d.cost)}</span></div>`:''}${d.discount?`<div class="warn" role="note">${IC.warn}<div><b data-l="ta">தள்ளுபடி ${esc(rs(d.discount))}</b><b data-l="en">Discount ${esc(rs(d.discount))}</b><span data-l="ta">வழக்கமான விலை ${esc(rs(d.usual))}${d.mrp?`, MRP ${esc(rs(d.mrp))}`:''}</span><span data-l="en">Usual price ${esc(rs(d.usual))}${d.mrp?`, MRP ${esc(rs(d.mrp))}`:''}</span></div></div>`:''}${d.priceFromMemory||d.costFromMemory?`<div class="note"><span data-l="ta">${[d.priceFromMemory?`விலை ${rs(d.price)}`:'',d.costFromMemory?`வாங்கின விலை ${rs(d.cost)}`:''].filter(Boolean).join(', ')}: முன்பு சேமித்தது</span><span data-l="en">${[d.priceFromMemory?`price ${rs(d.price)}`:'',d.costFromMemory?`cost ${rs(d.cost)}`:''].filter(Boolean).join(' and ')} = your saved ${esc(d.name)} prices</span></div>`:''}`}
   else if(d.type==='return'){tag='ரிட்டர்ன் · RETURN';
     body=`<div class="chead"><div><h2>${esc(d.name)}</h2><p class="num">${d.qty} returned</p></div></div><div class="rows">${row('ரிட்டர்ன் கொரியர்','Return courier',`−${rs(d.charge)}`)}</div>${totalBox(d.net,'நஷ்டம்','Loss')}`}
   else if(d.type==='expense'){tag='செலவு · EXPENSE';
     body=`<div class="chead"><div><h2>${esc(d.label)}</h2></div></div>${totalBox(-d.amount,'செலவு','Expense')}`}
   else if(d.type==='product_price'){tag='பொருள் விலை · PRICES';
-    body=`<div class="chead"><div><h2>${esc(d.name)}</h2></div></div><div class="rows">${row('வாங்கின விலை','Cost price',rs(d.cost))}${row('விக்கிற விலை','Selling price',rs(d.price))}</div>${totalBox(d.price-d.cost,'ஒன்னுக்கு லாபம்','Margin per piece')}`}
+    body=`<div class="chead"><div><h2>${esc(d.name)}</h2>${d.cat?`<p>${esc(d.cat)}</p>`:''}</div></div><div class="rows">${row('வாங்கின விலை','Cost price',rs(d.cost))}${d.mrp?row('MRP','MRP',rs(d.mrp)):''}${row('விக்கிற விலை','Selling price',rs(d.price))}</div>${totalBox(d.price-d.cost,'ஒன்னுக்கு லாபம்','Margin per piece')}`}
+  else if(d.type==='remove_product'){tag='பட்டியலில் இருந்து நீக்கு · REMOVE';
+    body=`<div class="chead"><div><h2>${esc(d.name)}</h2></div></div><div class="note">${d.missing?'<span data-l="ta">இந்தப் பொருள் உங்கள் விலைப் பட்டியலில் இல்லை.</span><span data-l="en">This item is not in your price list.</span>':'<span data-l="ta">விலைப் பட்டியலில் இருந்து நீக்கப்படும். பழைய விற்பனைகள் மாறாது.</span><span data-l="en">It will be removed from your price list. Past sales stay as they are.</span>'}</div>`}
   else if(d.type==='need_price'){tag='விலை தேவை · PRICE NEEDED';
     body=`<div class="chead"><div><h2>${esc(d.name)}</h2><p class="num">${d.qty} pieces</p></div></div><div class="ask">${IC.ask}<div><b data-l="ta">ஒன்னுக்கு எவ்வளவு ரூபா?</b><b data-l="en">How much for each ${esc(d.name)}?</b><span data-l="ta">மைக்கைத் தட்டி விலையைச் சொல்லுங்கள், அல்லது கீழே டைப் செய்யுங்கள்.</span><span data-l="en">Tap the mic and say the price, or type it below.</span></div></div>`}
-  const reply=replyText(d);const canSave=!(d.type==='need_price'||(d.type==='sale'&&!d.costKnown));
+  const reply=replyText(d);const canSave=saveOk(d);
   $('#result').innerHTML=`<article class="card"><span class="tag">${tag}</span>${body}
     <div class="box reply">${IC.spk}<div><span class="rt">${esc(reply)}</span><small class="rt2"></small></div></div>
     <div class="acts">${canSave?'<button class="btn pri" id="okBtn">'+IC.check+'சரி · Save</button>':''}<div class="two"><button class="btn" id="fixBtn">${IC.edit}திருத்து · Fix</button><button class="btn tur" id="againBtn">${IC.replay}மீண்டும் கேள் · Hear again</button></div></div></article>`;
@@ -654,15 +743,16 @@ function commit(o={}){
   const d=current;if(!d)return;
   if(d.type==='product_price'||(d.type==='sale'&&(d.costChanged||d.isNew))){let p=findProd(d.name);
     if(!p){p={name:d.name,ta:d.ta,aliases:[d.ta].filter(Boolean),cost:0,price:0,comm:0};S.products.push(p)}
-    if(d.type==='product_price'){p.cost=d.cost;p.price=d.price}else{if(d.costChanged)p.cost=d.cost;if(!p.price)p.price=d.price}}
-  if(d.type!=='product_price')S.entries.push({ts:Date.now(),net:d.type==='expense'?-d.amount:d.net,text:str(d.text,120),
-    k:d.type,p:str(d.type==='expense'?d.label:d.name,40),ta:str(d.ta||'',40),q:d.qty||0,r:d.type==='sale'?d.rev:0});
+    if(d.type==='product_price'){p.cost=d.cost;p.price=d.price;p.mrp=d.mrp||0;if(d.cat)p.cat=d.cat}else{if(d.costChanged)p.cost=d.cost;if(!p.price)p.price=d.price}}
+  if(d.type==='remove_product'){if(d.missing)return;const p=findProd(d.name,d.ta);if(p)S.products=S.products.filter(z=>z!==p)}
+  if(d.type!=='product_price'&&d.type!=='remove_product')S.entries.push({ts:Date.now(),net:d.type==='expense'?-d.amount:d.net,text:str(d.text,120),
+    k:d.type,p:str(d.type==='expense'?d.label:d.name,40),ta:str(d.ta||'',40),q:d.qty||0,r:d.type==='sale'?d.rev:0,d:d.type==='sale'?R(d.discount||0):0});
   save();renderToday();$('#saidBox').hidden=true;status('');current=null;lastSavedAt=Date.now();
   const t0=new Date();t0.setHours(0,0,0,0);const today=S.entries.filter(e=>e.ts>=t0.getTime()).reduce((a,e)=>a+e.net,0);
   const what=d.type==='sale'?`${esc(d.name)} (${d.qty} × ${rs(d.price)})`:d.type==='expense'?esc(d.label):esc(d.name||'');
-  const amt=d.type==='product_price'?null:d.type==='expense'?-d.amount:d.net;
+  const amt=d.type==='product_price'||d.type==='remove_product'?null:d.type==='expense'?-d.amount:d.net;
   $('#result').innerHTML=`<article class="card saved"><div class="tick">${IC.tick}</div><h2>சேமிக்கப்பட்டது · Saved</h2>
-    <div class="box" style="width:100%;text-align:left"><b>${what}</b>${amt===null?'<div class="note">Prices saved</div>':`<div class="row"><span>${amt<0?'நஷ்டம் · Loss':'லாபம் · Profit'}</span><b class="num ${amt<0?'neg':'pos'}">${esc(rsSigned(amt))}</b></div>`}
+    <div class="box" style="width:100%;text-align:left"><b>${what}</b>${amt===null?(d.type==='remove_product'?'<div class="note">விலைப் பட்டியலில் இருந்து நீக்கப்பட்டது · Removed from price list</div>':'<div class="note">விலைப் பட்டியலில் சேமிக்கப்பட்டது · Saved in price list</div>'):`<div class="row"><span>${amt<0?'நஷ்டம் · Loss':'லாபம் · Profit'}</span><b class="num ${amt<0?'neg':'pos'}">${esc(rsSigned(amt))}</b></div>`}
     <div class="row"><span>${today<0?'இன்னைக்கு நஷ்டம் · Today\'s loss':'இன்னைக்கு லாபம் · Today\'s profit'}</span><b class="num ${today<0?'neg':'pos'}">${esc(rsSigned(today))}</b></div></div>
     <div class="two"><button class="btn" id="undoBtn">${IC.undo}தப்பு · Undo</button><button class="btn pri" id="nextBtn">${IC.mic}அடுத்தது · Next</button></div>
     <p class="note" style="margin:0">தப்பா இருந்தா “தப்பு” சொல்லுங்க · Wrong? Just say “wrong”.</p></article>`;
@@ -740,6 +830,6 @@ setTimeout(()=>$('#app').classList.remove('booting'),4000);   // never stay hidd
 /* ---------- bridge for Live mode (beta, public/live.js): reuses the SAME maths, receipts and saving ---------- */
 globalThis.kApp=Object.freeze({toDraft,showResult,commit,undoLast,showSummary,summarize,entryFacts,stopVoice,
   current:()=>current,voiceOff:()=>voiceOff,status,
-  canSave:d=>!!d&&!(d.type==='need_price'||(d.type==='sale'&&!d.costKnown)),
+  canSave:d=>!!d&&saveOk(d),dayAdvice,showAdvice,showPriceList,
   discard:()=>{current=null;$('#result').innerHTML=''}});
 }

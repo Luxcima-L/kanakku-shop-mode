@@ -129,6 +129,13 @@ main{flex:1;padding:20px 16px 18px;display:flex;flex-direction:column;gap:16px}
 .seg small{display:block;font-size:12px;font-weight:500}
 .seg.on{background:var(--pri);color:var(--on-pri)}
 .segs.two{grid-template-columns:1fr 1fr}
+.toolsbar{margin-top:10px}.toolsbar .seg{color:var(--ink,inherit)}
+.plist .prow{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.plist .prow:last-child{border-bottom:0}.plist .pname{font-weight:700}.plist .pmeta{font-size:13px;color:var(--mut)}
+.plist .pacts{display:flex;gap:6px}.plist .pacts .btn{min-height:40px;padding:6px 12px;font-size:14px}
+.pform{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.pform label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.pform input{font:inherit;min-height:44px;border-radius:var(--r);border:1px solid var(--line);background:var(--low);color:inherit;padding:0 10px}
+.pform .full{grid-column:1/-1}
 .row small{color:var(--mut)}
 
 /* status line (thinking / messages) */
@@ -300,7 +307,7 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
     <section class="livepanel" id="livePanel" hidden aria-live="polite" aria-label="Live conversation">
       <div class="lphead"><span class="dot" aria-hidden="true"></span><b id="liveState"></b><button type="button" id="liveEnd"><span data-l="ta">முடி</span><span data-l="en">End</span></button></div>
       <div class="lplog" id="liveLog"></div>
-      <p class="note"><span data-l="ta">தொலைபேசியில் பேசுவது போல் பேசுங்கள். Kanakku பேசும்போதும் இடையில் பேசலாம். “சரி” சொன்ன பிறகுதான் சேமிக்கும்.</span><span data-l="en">Talk like a phone call. You can interrupt Kanakku any time. Nothing is saved until you say “சரி” (yes).</span></p>
+      <p class="note"><span data-l="ta">தொலைபேசியில் பேசுவது போல் பேசுங்கள். Kanakku பேசும்போது குறுக்கிட இந்தப் பெட்டியைத் தட்டுங்கள். “சரி” சொன்ன பிறகுதான் சேமிக்கும்.</span><span data-l="en">Talk like a phone call. To interrupt Kanakku while it speaks, tap this box. Nothing is saved until you say “சரி” (yes).</span></p>
     </section>
     <button class="today" id="today" type="button" aria-label="Show today's profit summary" hidden></button>
     <div class="periodbar" role="group" aria-label="Profit summary">
@@ -310,6 +317,10 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
         <button class="seg" data-sum="week"><span data-l="ta">இந்த வாரம்</span><span data-l="en">This week</span></button>
         <button class="seg" data-sum="month"><span data-l="ta">இந்த மாசம்</span><span data-l="en">This month</span></button>
       </div>
+    </div>
+    <div class="segs two toolsbar" role="group" aria-label="Advice and price list">
+      <button class="seg" id="adviceBtn" type="button"><span data-l="ta">இன்னைக்கு எப்படி போச்சு?</span><span data-l="en">How did today go?</span></button>
+      <button class="seg" id="priceBtn" type="button"><span data-l="ta">என் விலைப் பட்டியல்</span><span data-l="en">My price list</span></button>
     </div>
   </section>
 

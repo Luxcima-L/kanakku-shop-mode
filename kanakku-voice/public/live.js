@@ -13,6 +13,7 @@
   const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
   const IN_RATE = 16000, OUT_RATE = 24000;
   let ws = null, stream = null, micCtx = null, proc = null, src = null, outCtx = null;
+  let quietUntil = 0;   // echo safety: the mic is muted while Kanakku speaks, and a moment after
   let heard = '', playHead = 0, sources = [], ready = false, endTimer = null, setupTimer = null, step = '', lineEl = null, lineWho = '', lastLang = 'ta';
 
   const K = () => globalThis.kApp;
@@ -23,9 +24,9 @@
   const S = (type, description, extra = {}) => ({ type, description, ...extra });
   const TOOLS = [{ functionDeclarations: [
     { name: 'record_entry',
-      description: 'Call this for every sale, return, expense or product price the owner says. Pass ONLY the numbers the owner actually said. Never calculate anything yourself: the app calculates the profit and shows a receipt.',
+      description: 'Call this for every sale, return, expense, price-list change (add or change a product\'s cost, selling price, MRP or category) or price-list removal the owner says. Pass ONLY the numbers the owner actually said. Never calculate anything yourself: the app calculates the profit and shows a receipt. For a quick sale like "5 laddu", pass only product and qty: the app takes the prices from the saved price list.',
       parameters: { type: 'OBJECT', properties: {
-        type: S('STRING', 'sale, return, expense or product_price', { enum: ['sale', 'return', 'expense', 'product_price'] }),
+        type: S('STRING', 'sale, return, expense, product_price (add or change an item in the price list) or remove_product (remove an item from the price list)', { enum: ['sale', 'return', 'expense', 'product_price', 'remove_product'] }),
         said: S('STRING', "The owner's words for this entry, as spoken."),
         product: S('STRING', 'Product name in English or Tanglish, e.g. saree'),
         product_ta: S('STRING', 'Product name in Tamil script, if known'),
@@ -34,6 +35,8 @@
         total: S('NUMBER', 'Selling amount for ALL pieces together, only if said as a total'),
         cost_each: S('NUMBER', 'Buying cost for ONE piece'),
         cost_total: S('NUMBER', 'Buying cost for ALL pieces together'),
+        mrp: S('NUMBER', 'MRP (maximum retail price printed on the pack) for ONE piece, only if the owner says MRP'),
+        category: S('STRING', 'Category of the product, e.g. sweets, snacks, bags, only if said'),
         courier: S('NUMBER', 'Courier or delivery charge'),
         packing: S('NUMBER', 'Packing charge'),
         return_charge: S('NUMBER', 'Return courier charge, for returns'),
@@ -43,6 +46,10 @@
     { name: 'confirm_save', description: 'Save the entry shown on screen. Call ONLY after the owner clearly says yes (சரி, ஆமா, ok, correct, save, हाँ).' },
     { name: 'discard_pending', description: 'The owner says the entry on screen is wrong (தப்பு, இல்ல, no). Removes it without saving.' },
     { name: 'undo_last_saved', description: 'The owner wants to remove the last entry that was already saved.' },
+    { name: 'get_day_advice', description: 'Use when the owner asks how the day (or week, month) went, or asks for advice or a tip ("இன்னைக்கு எப்படி போச்சு?", "how did today go?"). Returns the profit, best seller, lowest-profit item, discounts given and ONE tip, all worked out by the app.',
+      parameters: { type: 'OBJECT', properties: {
+        period: S('STRING', 'today, yesterday, week or month', { enum: ['today', 'yesterday', 'week', 'month'] }),
+      }, required: ['period'] } },
     { name: 'get_profit', description: 'Get profit figures to answer questions like "how much profit today?" or "which product made a loss?".',
       parameters: { type: 'OBJECT', properties: {
         period: S('STRING', 'today, yesterday, week or month', { enum: ['today', 'yesterday', 'week', 'month'] }),
@@ -68,6 +75,9 @@
     '9. Never ask for or repeat passwords, bank details or other private information.',
     '10. Kanakku talks in three languages: Tamil (main), English and Hindi. If a few words are unclear, it is almost always Tamil: reply in Tamil and carry on helping. Only when the owner clearly speaks a whole sentence in another language (for example Kannada, Telugu, Malayalam), or asks whether you speak one, reply kindly, first in simple English then in Tamil: "Sorry, right now I can talk in Tamil, English and Hindi. More languages are coming soon! Please tell me in one of these." Never be rude, never stop helping.',
     '11. Write your replies only in Tamil, English or Hindi script. Never use letters from any other language.',
+    '13. PRICE LIST: the owner can add, change or remove items any time in the conversation. "Laddu bought 10, sell 20" or "laddu MRP 25" or "laddu price is now 22" -> record_entry type product_price with only the numbers said (MRP is the printed maximum price, different from the selling price). "Remove laddu" -> record_entry type remove_product. Read back what will change and save only after a clear yes, as rule 4. Then carry on the conversation.',
+    '14. QUICK SALE: "5 laddu" with no price -> record_entry type sale with only product and qty; the app uses the saved price list. If a tool result has discount_vs_usual, mention the discount briefly (the price was lower than the usual price).',
+    '15. When the owner asks how the day went or wants advice, call get_day_advice and say, in two or three short sentences: the profit, the best seller, and the tip it returns (kind loss: check that product\'s price; discounts: give a little less discount; low_margin: raising that product\'s price by raise_by rupees earns extra_per_day more a day if they sell as many as today; good_day: praise). Use only its numbers. Never invent other advice.',
     '12. If the owner says hello, asks whether you can hear them (for example "can you hear me?", "கேக்குதா?"), or makes friendly small talk, reply naturally in one short sentence in their language first (for example, say yes, you can hear them clearly), then gently ask them to tell a sale or a question. Never ignore what they asked.',
   ].join('\n');
 
@@ -104,13 +114,16 @@
     for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
     const s = outCtx.createBufferSource(); s.buffer = buf; s.connect(outCtx.destination);
     const t = Math.max(outCtx.currentTime + 0.02, playHead); s.start(t); playHead = t + buf.duration;
-    sources.push(s); s.onended = () => { sources = sources.filter((x) => x !== s); };
-    setState('Kanakku பேசுகிறது…', 'Kanakku is speaking…', 'speak');
+    sources.push(s); s.onended = () => { sources = sources.filter((x) => x !== s); if (!sources.length) quietUntil = performance.now() + 450; };
+    setState('Kanakku பேசுகிறது… (குறுக்கிட திரையைத் தட்டுங்கள்)', 'Kanakku is speaking… (tap to interrupt)', 'speak');
   }
   function stopPlayback() {
     for (const s of sources) { try { s.stop(); } catch (e) { /* already stopped */ } }
-    sources = []; playHead = 0;
+    sources = []; playHead = 0; quietUntil = 0;
   }
+  // Echo safety: while Kanakku's voice plays (and ~0.45 s after), the mic sends silence, so on a loudspeaker
+  // Kanakku never hears and answers its own voice. The owner interrupts by tapping the screen.
+  const micMuted = () => sources.length > 0 || performance.now() < quietUntil;
 
   /* ---------- audio in: microphone → 16 kHz 16-bit PCM → Gemini ---------- */
   function toB64(int16) {
@@ -134,7 +147,7 @@
     proc.onaudioprocess = (e) => {
       if (!ready || !ws || ws.readyState !== 1) return;
       const f = resample(e.inputBuffer.getChannelData(0), micCtx.sampleRate), pcm = new Int16Array(f.length);
-      for (let i = 0; i < f.length; i++) { const v = Math.max(-1, Math.min(1, f[i])); pcm[i] = v < 0 ? v * 32768 : v * 32767; }
+      if (!micMuted()) for (let i = 0; i < f.length; i++) { const v = Math.max(-1, Math.min(1, f[i])); pcm[i] = v < 0 ? v * 32768 : v * 32767; }   // muted: stays all zeros (silence)
       ws.send(JSON.stringify({ realtimeInput: { audio: { data: toB64(pcm), mimeType: 'audio/pcm;rate=16000' } } }));
     };
     src.connect(proc); proc.connect(micCtx.destination);   // outputs silence; needed so the processor runs
@@ -145,9 +158,9 @@
   const cleanArgs = (a) => {
     const o = {}, str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n) : null);
     const num = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1e8 ? v : null);
-    o.type = ['sale', 'return', 'expense', 'product_price'].includes(a.type) ? a.type : 'sale';
-    for (const k of ['product', 'product_ta', 'expense_label']) o[k] = str(a[k], 40);
-    for (const k of ['qty', 'price_each', 'total', 'cost_each', 'cost_total', 'courier', 'packing', 'return_charge', 'expense_amount']) o[k] = num(a[k]);
+    o.type = ['sale', 'return', 'expense', 'product_price', 'remove_product'].includes(a.type) ? a.type : 'sale';
+    for (const k of ['product', 'product_ta', 'expense_label', 'category']) o[k] = str(a[k], 40);
+    for (const k of ['qty', 'price_each', 'total', 'cost_each', 'cost_total', 'courier', 'packing', 'return_charge', 'expense_amount', 'mrp']) o[k] = num(a[k]);
     o.noAmb = true;   // in Live mode the AI states "each" or "total" explicitly
     // Everything the owner said for this entry (a story told over several sentences), plus the product
     // name, so Kanakku's own checks see the whole story, not just the last sentence.
@@ -165,19 +178,27 @@
       d.lang = lang; app.showResult(d, { quiet: true });
       const f = app.entryFacts(d);
       if (d.type === 'need_price') return { status: 'need_price', need: 'price', product: d.ta || d.name, qty: d.qty };
+      if (d.type === 'remove_product' && d.missing) return { status: 'not_in_price_list', product: d.ta || d.name };
       if (d.type === 'sale' && !d.costKnown) return { status: 'need_cost', need: 'cost', ...f };
       return { status: 'pending', is_loss: (d.net ?? 0) < 0, ...f };
     }
     if (name === 'confirm_save') {
       const d = app.current();
       if (!d) return { status: 'nothing_pending' };
-      if (!app.canSave(d)) return { status: 'cannot_save_yet', need: d.type === 'need_price' ? 'price' : 'cost' };
+      if (!app.canSave(d)) return { status: 'cannot_save_yet', need: d.type === 'need_price' ? 'price' : d.type === 'remove_product' ? 'nothing' : 'cost' };
+      const kind = d.type;
       app.commit({ quiet: true }); heard = '';
       const t = app.summarize('today');
+      if (kind === 'product_price') return { status: 'saved_in_price_list' };
+      if (kind === 'remove_product') return { status: 'removed_from_price_list' };
       return { status: 'saved', today_profit: R(t.total), today_sales: t.sales };
     }
     if (name === 'discard_pending') { app.discard(); heard = ''; return { status: 'discarded' }; }
     if (name === 'undo_last_saved') { app.undoLast(lang, { quiet: true }); heard = ''; return { status: 'removed_last' }; }
+    if (name === 'get_day_advice') {
+      const per = ['today', 'yesterday', 'week', 'month'].includes(args && args.period) ? args.period : 'today';
+      return app.showAdvice(per, lang, { quiet: true });
+    }
     if (name === 'get_profit') {
       const per = ['today', 'yesterday', 'week', 'month'].includes(args && args.period) ? args.period : 'today';
       const focus = args && (args.focus === 'profit' || args.focus === 'loss') ? args.focus : null;
@@ -307,6 +328,10 @@
   }
 
   document.addEventListener('click', (e) => {
+    // Tap anywhere on the live panel (not a button) while Kanakku speaks: stop its voice and listen.
+    if (globalThis.kLiveOn && sources.length && e.target.closest('#livePanel') && !e.target.closest('button')) {
+      stopPlayback(); setState('கேட்கிறேன்… பேசுங்கள்', 'Listening… go ahead', 'listen'); return;
+    }
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'liveEnd') stop();
     else if (b.dataset.mode && !globalThis.kLiveOn) { globalThis.kUseRecord = b.dataset.mode === 'rec'; setModeLabel(); const app = K(); if (app) app.status(''); }
