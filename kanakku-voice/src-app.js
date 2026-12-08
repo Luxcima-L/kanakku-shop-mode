@@ -243,7 +243,7 @@ function renderToday(){const t0=new Date();t0.setHours(0,0,0,0);const v=S.entrie
 renderToday();
 
 /* ---------- one language at a time: தமிழ் or English (switch at the top) ---------- */
-let UI_LANG='ta';try{const v=localStorage.getItem('kanakku-lang');if(v==='en'||v==='ta')UI_LANG=v}catch(e){}
+let UI_LANG='en',UI_SHOW='en';try{const v=localStorage.getItem('kanakku-lang');if(v==='en'||v==='ta'||v==='hi'){UI_SHOW=v;UI_LANG=v==='hi'?'en':v}}catch(e){}   // English by default; Hindi shows the English text, translated by hindi.js
 const TA=/[\u0B80-\u0BFF]/,LAT=/[A-Za-z]/;
 const isTa=t=>TA.test(t),isEn=t=>LAT.test(t)&&!TA.test(t);
 const ORIG=new WeakMap();let langBusy=false;
@@ -255,19 +255,19 @@ function pickText(node){                       // "தமிழ் · English" i
 function pickPair(el){if(el.querySelector(':scope>[data-l]'))return;                         // <b>தமிழ்</b><span>English</span> side by side -> hide one
   const kids=[...el.childNodes].filter(n=>n.nodeType===1?!/^(svg|button|input)$/i.test(n.tagName):n.nodeValue.trim());
   if(kids.length!==2||kids.some(n=>n.nodeType===1&&n.matches('[data-keep],[data-keep] *')))return;const [x,y]=kids,tx=(ORIG.get(x)??x.textContent).trim(),ty=(ORIG.get(y)??y.textContent).trim();
-  if(!(isTa(tx)&&isEn(ty))){kids.forEach(n=>n.nodeType===1&&n.classList.remove('lx'));return}
+  if(!(isTa(tx)&&(isEn(ty)||(/[\u0900-\u097F]/.test(ty)&&!isTa(ty))))){kids.forEach(n=>n.nodeType===1&&n.classList.remove('lx'));return}
   for(const [n,lang] of [[x,'ta'],[y,'en']]){const show=UI_LANG===lang;
     if(n.nodeType===1){n.classList.toggle('lx',!show)}else{ORIG.has(n)||ORIG.set(n,n.nodeValue);const v=show?ORIG.get(n):'';if(n.nodeValue!==v)n.nodeValue=v}}}
 function applyLang(root=document.body){if(langBusy)return;langBusy=true;
   try{const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const ts=[];while(w.nextNode())ts.push(w.currentNode);ts.forEach(pickText);
     root.querySelectorAll('b,span,small,h2,p,button,label,div').forEach(el=>{if(el.childNodes.length<=4)pickPair(el)})}
   finally{langBusy=false}}
-function setLang(l){UI_LANG=l;globalThis.KLANG=l;try{localStorage.setItem('kanakku-lang',l)}catch(e){}document.documentElement.lang=l;
+function setLang(l){if(!['en','ta','hi'].includes(l))l='en';UI_SHOW=l;UI_LANG=l==='hi'?'en':l;globalThis.KLANG=UI_LANG;globalThis.KUI=l;try{localStorage.setItem('kanakku-lang',l)}catch(e){}document.documentElement.lang=l;
   document.querySelectorAll('#langSw .seg').forEach(b=>{const on=b.dataset.lang===l;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
   
-  $('#typeIn').placeholder=l==='en'?'Type here':'டைப் பண்ணுங்க';applyLang()}
+  $('#typeIn').placeholder=l==='ta'?'டைப் பண்ணுங்க':l==='hi'?'यहाँ लिखें':'Type here';applyLang()}
 new MutationObserver(()=>applyLang()).observe(document.body,{childList:true,subtree:true,characterData:true});
-globalThis.setKLang=setLang;setLang(UI_LANG);
+globalThis.setKLang=setLang;setLang(UI_SHOW);
 
 /* ---------- recording ---------- */
 let rec=null,chunks=[],stream=null,tick=null,startAt=0,busy=false;

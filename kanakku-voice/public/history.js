@@ -58,10 +58,10 @@
     const [y, m, dd] = key.split('-').map(Number), d = new Date(y, m - 1, dd);
     const t = new Date(); t.setHours(0, 0, 0, 0);
     const diff = Math.round((t - d) / 864e5);
-    const date = d.toLocaleDateString(en() ? 'en-IN' : 'ta-IN', { day: 'numeric', month: 'short' });
+    const loc = globalThis.KUI === 'hi' ? 'hi-IN' : en() ? 'en-IN' : 'ta-IN', date = d.toLocaleDateString(loc, { day: 'numeric', month: 'short' });
     if (diff === 0) return L('இன்று', 'Today') + ' · ' + date;
     if (diff === 1) return L('நேற்று', 'Yesterday') + ' · ' + date;
-    return d.toLocaleDateString(en() ? 'en-IN' : 'ta-IN', { weekday: 'short' }) + ' · ' + date;
+    return d.toLocaleDateString(loc, { weekday: 'short' }) + ' · ' + date;
   }
   const nameOf = (e) => (en() ? e.p || e.ta : e.ta || e.p) || e.text || '';
   const tag = (src) => (src === 'shop' ? '<span class="srctag shop">Shop Mode</span>' : `<span class="srctag voice">${esc(L('குரல்', 'Voice'))}</span>`);

@@ -135,5 +135,8 @@
   document.getElementById('lgSwap').addEventListener('click', () => { setMode(mode === 'phone' ? 'user' : 'phone'); user.value = ''; pass.value = ''; pins.forEach((x) => { x.value = ''; }); user.focus(); });
   document.getElementById('lgForgot').addEventListener('click', () => { err.textContent = en() ? 'Ask the Kanakku team to reset your PIN.' : 'PIN-ஐ மாற்ற Kanakku குழுவிடம் கேளுங்கள்.'; });
 })();
-(() => { const mark = () => document.querySelectorAll('.lglang [data-lang]').forEach((b) => { const on = b.dataset.lang === (globalThis.KLANG || document.documentElement.lang); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+// App language dropdown in Settings (English, Tamil, Hindi).
+(() => { const sel = document.getElementById('langSel'); if (!sel) return;
+  const mark = () => { sel.value = document.documentElement.lang || 'en'; };
+  sel.addEventListener('change', () => { if (globalThis.setKLang) globalThis.setKLang(sel.value); });
   mark(); new MutationObserver(mark).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); })();

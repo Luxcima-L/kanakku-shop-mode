@@ -13,7 +13,7 @@
   const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
   const IN_RATE = 16000, OUT_RATE = 24000;
   let ws = null, stream = null, micCtx = null, proc = null, src = null, outCtx = null;
-  let quietUntil = 0;   // echo safety: the mic is muted while Kanakku speaks, and a moment after
+  let quietUntil = 0, heardVoice = 0, deafTimer = null;   // echo safety: the mic is muted while Kanakku speaks, and a moment after
   let heard = '', playHead = 0, sources = [], ready = false, endTimer = null, setupTimer = null, step = '', lineEl = null, lineWho = '', lastLang = 'ta';
 
   const K = () => globalThis.kApp;
@@ -112,6 +112,7 @@
     if (!outCtx) return;
     const bin = atob(b64), n = bin.length >> 1, buf = outCtx.createBuffer(1, n, OUT_RATE), ch = buf.getChannelData(0);
     for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
+    if (outCtx.state === 'suspended') outCtx.resume().catch(() => {});
     const s = outCtx.createBufferSource(); s.buffer = buf; s.connect(outCtx.destination);
     const t = Math.max(outCtx.currentTime + 0.02, playHead); s.start(t); playHead = t + buf.duration;
     sources.push(s); s.onended = () => { sources = sources.filter((x) => x !== s); if (!sources.length) quietUntil = performance.now() + 450; };
@@ -123,7 +124,8 @@
   }
   // Echo safety: while Kanakku's voice plays (and ~0.45 s after), the mic sends silence, so on a loudspeaker
   // Kanakku never hears and answers its own voice. The owner interrupts by tapping the screen.
-  const micMuted = () => sources.length > 0 || performance.now() < quietUntil;
+  // Time-based, so it can never stay stuck: muted only while the audio clock is inside Kanakku's reply (+0.45 s).
+  const micMuted = () => !!outCtx && outCtx.state === 'running' && playHead > 0 && outCtx.currentTime < playHead + 0.45;
 
   /* ---------- audio in: microphone → 16 kHz 16-bit PCM → Gemini ---------- */
   function toB64(int16) {
@@ -147,7 +149,11 @@
     proc.onaudioprocess = (e) => {
       if (!ready || !ws || ws.readyState !== 1) return;
       const f = resample(e.inputBuffer.getChannelData(0), micCtx.sampleRate), pcm = new Int16Array(f.length);
-      if (!micMuted()) for (let i = 0; i < f.length; i++) { const v = Math.max(-1, Math.min(1, f[i])); pcm[i] = v < 0 ? v * 32768 : v * 32767; }   // muted: stays all zeros (silence)
+      if (!micMuted()) {
+        let sum = 0;
+        for (let i = 0; i < f.length; i++) { const v = Math.max(-1, Math.min(1, f[i])); pcm[i] = v < 0 ? v * 32768 : v * 32767; sum += v * v; }
+        if (Math.sqrt(sum / (f.length || 1)) > 0.03) heardVoice += f.length / IN_RATE;   // seconds of voice-level sound sent since Gemini last wrote down the owner's words
+      }   // muted: stays all zeros (silence)
       ws.send(JSON.stringify({ realtimeInput: { audio: { data: toB64(pcm), mimeType: 'audio/pcm;rate=16000' } } }));
     };
     src.connect(proc); proc.connect(micCtx.destination);   // outputs silence; needed so the processor runs
@@ -216,7 +222,10 @@
     let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text()); } catch (e) { return; }
     if (m.setupComplete) {
       ready = true; clearTimeout(setupTimer); setState('கேட்கிறேன்… பேசுங்கள்', 'Listening… go ahead', 'listen');
-      ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: 'The owner has just opened Live mode. Greet them in one short ' + (en() ? 'English' : 'Tamil') + ' sentence and ask them to tell a sale. If they start speaking, stop and answer them.' }] }], turnComplete: true } }));
+      clearInterval(deafTimer); heardVoice = 0;
+      // If the owner has been talking for a while and Gemini wrote nothing down, say so instead of waiting silently.
+      deafTimer = setInterval(() => { if (!globalThis.kLiveOn) { clearInterval(deafTimer); return; } if (heardVoice > 6) { heardVoice = 0; setState('உங்கள் குரல் கேட்கவில்லை. போனுக்கு அருகில் பேசுங்கள், அல்லது முடி தட்டி மீண்டும் தொடங்குங்கள்.', "I can't hear you clearly. Speak closer to the phone, or tap End and start again.", 'warn'); } }, 2000);
+      ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: 'The owner has just opened Live mode. Greet them in one short ' + (globalThis.KUI === 'hi' ? 'Hindi' : en() ? 'English' : 'Tamil') + ' sentence and ask them to tell a sale. If they start speaking, stop and answer them.' }] }], turnComplete: true } }));
       return;
     }
     if (m.toolCall && Array.isArray(m.toolCall.functionCalls)) {
@@ -230,7 +239,8 @@
     const sc = m.serverContent;
     if (sc) {
       if (sc.interrupted) { stopPlayback(); setState('கேட்கிறேன்…', 'Listening…', 'listen'); }
-      if (sc.inputTranscription && sc.inputTranscription.text) addLine('you', sc.inputTranscription.text);
+      if (sc.inputTranscription && sc.inputTranscription.text) { heardVoice = 0; addLine('you', sc.inputTranscription.text); }
+      if (sc.modelTurn || sc.outputTranscription) heardVoice = 0;
       if (sc.outputTranscription && sc.outputTranscription.text) addLine('kanakku', sc.outputTranscription.text);
       const parts = sc.modelTurn && Array.isArray(sc.modelTurn.parts) ? sc.modelTurn.parts : [];
       for (const p of parts) if (p.inlineData && typeof p.inlineData.data === 'string' && /audio\/pcm/.test(p.inlineData.mimeType || '')) playPcm(p.inlineData.data);
@@ -311,7 +321,7 @@
       : '<b data-l="ta">தட்டி Kanakku-உடன் பேசுங்கள்</b><b data-l="en">Tap to talk with Kanakku</b><span data-l="ta">போனில் பேசுவது போல் விற்பனையைச் சொல்லுங்கள் அல்லது லாபத்தைக் கேளுங்கள்.</span><span data-l="en">Like a phone call: tell a sale or ask about your profit.</span>';
   }
   function cleanup(hidePanel) {
-    ready = false; clearTimeout(endTimer); clearTimeout(setupTimer); stopPlayback();
+    ready = false; clearTimeout(endTimer); clearTimeout(setupTimer); clearInterval(deafTimer); stopPlayback();
     try { if (proc) { proc.onaudioprocess = null; proc.disconnect(); } } catch (e) { /* ignore */ }
     try { if (src) src.disconnect(); } catch (e) { /* ignore */ }
     try { if (stream) stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }

@@ -80,7 +80,7 @@ body{margin:0;color:var(--ink);font:400 16px/1.5 "Noto Sans",system-ui,sans-seri
 .app.locked main{display:none}
 .app.booting main,.app.booting .login{visibility:hidden}
 .who{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}.who button{font:inherit;font-size:13px;border:1px solid var(--line);background:transparent;border-radius:999px;padding:4px 10px;cursor:pointer;color:inherit}
-html[lang=en] [data-l=ta],html[lang=ta] [data-l=en]{display:none!important}
+html[lang=en] [data-l=ta],html[lang=hi] [data-l=ta],html[lang=ta] [data-l=en]{display:none!important}
 .lab span{text-wrap:balance;max-width:34ch;margin-inline:auto}
 
 main{flex:1;padding:20px 16px 18px;display:flex;flex-direction:column;gap:16px}
@@ -420,6 +420,12 @@ footer{background:transparent;border:0;padding:4px 0}
 .pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
 .pgrid small{display:block;font-size:12px;color:var(--mut)}.pgrid b{font-size:16px}
 .plist .pacts .btn{min-height:40px;width:44px;padding:0;border:0;background:transparent}
+
+.selwrap{position:relative}.selwrap::after{content:"";position:absolute;right:18px;top:50%;width:9px;height:9px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:translateY(-70%) rotate(45deg);pointer-events:none}
+#langSel{width:100%;appearance:none;-webkit-appearance:none;font:inherit;font-size:17px;font-weight:600;min-height:56px;padding:10px 44px 10px 16px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--lowest);color:var(--ink)}
+.hroot{display:flex;flex-direction:column;gap:14px}
+.hroot .elist{gap:12px}.hday{padding:14px 16px}.hday b{font-size:16px}
+.hdl{min-height:50px;background:var(--lowest)}
 .soonbox{padding:28px 16px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:var(--r-lg)}
 </style>
 </head>
@@ -455,7 +461,7 @@ footer{background:transparent;border:0;padding:4px 0}
     <div class="lglinks"><button type="button" class="linkbtn" id="lgForgot" data-only="phone"><span data-l="ta">PIN மறந்துவிட்டதா?</span><span data-l="en">Forgot PIN?</span></button><button type="button" class="linkbtn" id="lgSwap"><span data-only="phone"><span data-l="ta">பயனர் பெயருடன் நுழை</span><span data-l="en">Use username instead</span></span><span data-only="user"><span data-l="ta">மொபைல் எண்ணுடன் நுழை</span><span data-l="en">Use mobile number instead</span></span></button></div>
     <p class="note lghint">Evaluators: please use the evaluator login on the last slide of the pitch deck (tap “Use username instead”). This live demo uses a Gemini API key, so a login protects it from misuse.</p>
   </form>
-  <div class="lglang" role="group" aria-label="App language"><small><span data-l="ta">ஆப் மொழி</span><span data-l="en">App language</span></small><div><button type="button" class="hchip" data-lang="en">English</button><button type="button" class="hchip" data-lang="ta">தமிழ்</button></div></div>
+  <p class="note lglang">You can change the app language in Settings after you sign in.</p>
   </div>
 </section>
 
@@ -538,7 +544,7 @@ footer{background:transparent;border:0;padding:4px 0}
 
 <section class="page" data-page="history" aria-label="History">
   <h2 class="ptitle"><span data-l="ta">வரலாறு</span><span data-l="en">History</span></h2>
-  <div id="historyRoot"></div>
+  <div id="historyRoot" class="hroot"></div>
 </section>
 
 <section class="page" data-page="settings" aria-label="Settings">
@@ -546,14 +552,11 @@ footer{background:transparent;border:0;padding:4px 0}
   <div class="sgroup">
     <h3><span data-l="ta">ஆப் மொழி</span><span data-l="en">App language</span></h3>
     <p><span data-l="ta">பட்டன்கள், மெனுக்களை மட்டும் மாற்றும். எந்த மொழியிலும் பேசலாம்.</span><span data-l="en">Changes buttons and menus only. You can still speak in any language.</span></p>
-    <div class="segs langsw slist" id="langSw" role="group" aria-label="App language">
-      <button class="seg" type="button" data-lang="en" aria-pressed="false">English</button>
-      <button class="seg" type="button" data-lang="ta" aria-pressed="true">தமிழ்</button>
-      <div class="srow soon">हिन्दी <small><span data-l="ta">விரைவில்</span><span data-l="en">Soon</span></small></div>
-      <div class="srow soon">తెలుగు <small><span data-l="ta">விரைவில்</span><span data-l="en">Soon</span></small></div>
-      <div class="srow soon">മലയാളം <small><span data-l="ta">விரைவில்</span><span data-l="en">Soon</span></small></div>
-      <div class="srow soon">ಕನ್ನಡ <small><span data-l="ta">விரைவில்</span><span data-l="en">Soon</span></small></div>
-    </div>
+    <div class="selwrap"><select id="langSel" aria-label="App language">
+      <option value="en">English</option>
+      <option value="ta">தமிழ் (Tamil)</option>
+      <option value="hi">हिन्दी (Hindi)</option>
+    </select></div>
   </div>
   <div class="sgroup">
     <h3><span data-l="ta">தோற்றம்</span><span data-l="en">Theme</span></h3>
@@ -618,5 +621,6 @@ footer{background:transparent;border:0;padding:4px 0}
 <script src="live.js" defer></script>
 <script src="shop.js" defer></script>
 <script src="history.js" defer></script>
+<script src="hindi.js" defer></script>
 </body>
 </html>
