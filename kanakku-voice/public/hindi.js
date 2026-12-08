@@ -31,7 +31,7 @@
     'Voice profit assistant for your shop': 'आपकी दुकान का आवाज़ वाला मुनाफ़ा सहायक', 'You can change the app language in Settings after you sign in.': 'साइन इन के बाद सेटिंग्स में ऐप की भाषा बदल सकते हैं।',
     'Listening… go ahead': 'सुन रहा हूँ… बोलिए', 'Listening…': 'सुन रहा हूँ…', 'Connecting…': 'जुड़ रहा है…', 'Connecting to Gemini…': 'Gemini से जुड़ रहा है…', 'Microphone permission…': 'माइक्रोफ़ोन की अनुमति…',
     'Kanakku is speaking… (tap to interrupt)': 'Kanakku बोल रहा है… (रोकने के लिए टैप करें)', 'End': 'ख़त्म करें', 'You': 'आप',
-    'Talk like a phone call. To interrupt Kanakku while it speaks, tap this box. Nothing is saved until you say “சரி” (yes).': 'फ़ोन कॉल की तरह बोलिए। Kanakku को बीच में रोकने के लिए यह बॉक्स टैप करें। जब तक आप “हाँ” नहीं कहते, कुछ सेव नहीं होता।',
+    'Talk like a phone call. To interrupt Kanakku while it speaks, tap this box. Nothing is saved until you say yes.': 'फ़ोन कॉल की तरह बोलिए। Kanakku को बीच में रोकने के लिए यह बॉक्स टैप करें। जब तक आप “हाँ” नहीं कहते, कुछ सेव नहीं होता।',
     'Add product': 'नया सामान जोड़ें', 'Cost': 'लागत', 'Selling': 'बिक्री दाम', 'Say the prices once. After that, just say “5 laddu”.': 'एक बार दाम बता दीजिए। फिर बस “5 लड्डू” कहिए।',
     'Your sales stay on this device': 'आपकी बिक्री इसी फ़ोन में रहती है', 'Voice is processed securely by Google Gemini and not stored by Kanakku.': 'आवाज़ Google Gemini सुरक्षित रूप से समझता है; Kanakku उसे सेव नहीं करता।',
     'Type here': 'यहाँ लिखें', 'Start fresh': 'नए सिरे से शुरू करें', 'Voice is off. API key not set.': 'आवाज़ बंद है। API key सेट नहीं है।', 'Sure? Tap again to delete everything': 'पक्का? सब मिटाने के लिए फिर दबाएँ', 'Undo': 'वापस लें', 'Next': 'अगला', 'Sure? Tap again': 'पक्का? फिर दबाएँ',

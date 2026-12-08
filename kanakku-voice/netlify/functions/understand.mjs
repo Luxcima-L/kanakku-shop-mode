@@ -3,7 +3,7 @@
 import { guard, sarvam, gemini, useGemini, envStr, fail, ok, clampNum, cleanStr } from "../lib/guard.mjs";
 
 export const SYSTEM = `You read one spoken bookkeeping sentence from a small seller in Tamil Nadu.
-It may be Tamil, English or Tanglish, in Tamil or Latin script, with filler words (vandhu, so, apram, naan).
+It may be in any language (Tamil, English, Hindi, Telugu, Malayalam, Kannada and others) or a mix like Tanglish, in any script, with filler words (vandhu, so, apram, naan).
 Return ONLY a JSON object with these keys:
 {"type":"sale"|"expense"|"return"|"product_price"|"summary"|"unknown",
  "period":"today"|"yesterday"|"week"|"month"|null,   // only for "summary"

@@ -4,8 +4,8 @@ import { guard, sarvam, gemini, useGemini, envStr, fail, ok, cleanStr } from "..
 import { SYSTEM as UNDERSTAND, normalize } from "./understand.mjs";
 
 const GEMINI_PROMPT = [
-  "Transcribe this audio exactly as spoken. The speaker is a small seller in Tamil Nadu talking about sales, costs and profit.",
-  "They mix Tamil and English (Tanglish). Write Tamil words in Tamil script and English words in English letters, exactly as said.",
+  "Transcribe this audio exactly as spoken. The speaker is a small seller in India talking about sales, costs and profit, in any language.",
+  "They may speak any language or mix languages (like Tanglish or Hinglish). Write each word in the normal script of its language, exactly as said.",
   "Do not translate. Do not summarise. Do not answer questions. Do not add anything that was not said.",
   "Write every amount and quantity as digits (for example 150, 2, 10000). Keep product names as spoken.",
   "Output only the transcript text, nothing else. If there is no speech, output nothing.",
@@ -16,7 +16,7 @@ const BOTH = `${UNDERSTAND}
 
 You are given AUDIO instead of a sentence. First write down exactly what was said, then read it.
 ${"Transcript rules: " + [
-  "Tamil words in Tamil script, English words in English letters, exactly as said; do not translate.",
+  "each word in the normal script of its language, exactly as said; do not translate.",
   "Every amount and quantity as digits.",
   "If there is no clear speech (only noise, a cough, a few unclear sounds), transcript is \"\".",
 ].join(" ")}
