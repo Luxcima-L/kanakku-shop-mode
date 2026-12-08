@@ -2,12 +2,12 @@
 // Shop Mode: the phone sits on the counter and keeps listening. Every ~30 seconds a piece of audio goes to
 // Gemini (/api/shop-listen), which writes down what was said and finds the sales, prices, payments and notes.
 // When the owner turns it off, Gemini writes one summary of everything (/api/shop-summary).
-// TEST version: Gemini does the whole job; nothing is added to the owner's accounts automatically.
+// Nothing is added to the owner's accounts until the owner reviews the list and taps Save.
 // Kept fully separate from the rest of the app: it only adds the Shop Mode card.
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
-  const KEY = 'kanakku-shop-v1', PIECE_MS = 30000, MAX_SESSIONS = 3;
+  const KEY = 'kanakku-shop-v1', PIECE_MS = 30000, FULL_SESSIONS = 3, KEEP_DAYS = 30, REC_KEY = 'kanakku-records-v1';
   const en = () => (globalThis.KLANG || 'ta') === 'en';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rs = (n) => (n == null ? '—' : '₹' + Math.round(n).toLocaleString('en-IN'));
@@ -57,7 +57,26 @@
   }
 
   const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
-  const store = (all) => { try { localStorage.setItem(KEY, JSON.stringify(all.slice(-MAX_SESSIONS))); } catch (e) { /* storage full */ } };
+  // Sessions are kept for 30 days. The newest 3 keep everything Gemini heard; older ones keep the summary and what was found.
+  const slim = (s) => (s.slim ? s : { ...s, slim: true, pieces: s.pieces.filter((p) => (p.items && p.items.length) || p.note).map((p) => (p.note ? { time: p.time, t: p.t, note: p.note } : { time: p.time, t: p.t, items: p.items })) });
+  const store = (all) => {
+    const cut = Date.now() - KEEP_DAYS * 864e5;
+    let keep = all.filter((s) => s.start >= cut).sort((a, b) => a.start - b.start);
+    keep = keep.map((s, i) => (i < keep.length - FULL_SESSIONS ? slim(s) : s));
+    for (let tries = 0; tries < 4; tries++) {
+      try { localStorage.setItem(KEY, JSON.stringify(keep)); return; } catch (e) { keep = keep.map((s, i) => (i < keep.length - 1 ? slim(s) : s)); if (tries >= 1) keep = keep.slice(Math.ceil(keep.length / 3)); }
+    }
+  };
+  // Saved Shop Mode records that are not sales or expenses (credit, payments, stock bought, returns, notes).
+  const recLoad = () => { try { const v = JSON.parse(localStorage.getItem(REC_KEY)); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+  const recStore = (list) => { try { localStorage.setItem(REC_KEY, JSON.stringify(list.filter((r) => r.ts >= Date.now() - 400 * 864e5).slice(-3000))); return true; } catch (e) { return false; } };
+  globalThis.kRecords = Object.freeze({
+    all: () => recLoad(),
+    add: (list) => { const all = recLoad(); all.push(...list); all.sort((a, b) => a.ts - b.ts); return recStore(all); },
+    update: (id, patch) => { const all = recLoad(); const r = all.find((x) => x.id === id); if (!r) return false; Object.assign(r, patch); all.sort((a, b) => a.ts - b.ts); return recStore(all); },
+    remove: (id) => recStore(recLoad().filter((x) => x.id !== id)),
+  });
+  globalThis.kShopSessions = () => load();
   const saveSession = () => { if (!session) return; const all = load().filter((s) => s.id !== session.id); all.push(session); store(all); };
   const products = () => { try { const v = JSON.parse(localStorage.getItem('kanakku-voice-v2')); return (v && Array.isArray(v.products) ? v.products : []).slice(0, 60).map((p) => ({ name: p.name, cost: p.cost || null, price: p.price || null, mrp: p.mrp || null })); } catch (e) { return []; } };
 
@@ -66,16 +85,21 @@
   function render() {
     const sw = $('#shopToggle'); if (!sw) return;
     sw.checked = on; $('#shopCard').classList.toggle('on', on);
-    if (!session) { setStatus('ஆஃப். ஆன் செய்தால் கடையில் பேசுவதை Kanakku கேட்கும்.', 'Off. Turn on and Kanakku listens to the shop.'); }
-    const items = session ? session.pieces.flatMap((p) => p.items || []) : [];
-    const sales = items.filter((i) => i.kind === 'sale').length;
+    const items = session ? session.pieces.flatMap((p) => p.items || []).filter((i) => i.kind !== 'price') : [];
+    const big = $('#shopBig');
     if (on && session) {
-      const mins = Math.floor((Date.now() - session.start) / 60000), secs = Math.floor((Date.now() - session.start) / 1000) % 60;
-      const t = `${mins}:${String(secs).padStart(2, '0')}`;
-      setStatus(`கேட்கிறேன் · ${t} · ${session.pieces.length} பகுதி · ${sales} விற்பனை கண்டது`, `Listening · ${t} · ${session.pieces.length} pieces · ${sales} sales found`);
+      const secs = Math.floor((Date.now() - session.start) / 1000), hh = Math.floor(secs / 3600), mm = Math.floor(secs / 60) % 60, ss = secs % 60;
+      const t = (hh ? hh + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0');
+      setStatus('கேட்கிறேன்', 'Listening');
+      if (big) big.innerHTML = `<div class="sbstat"><div><small>${esc(en() ? 'Timer' : 'நேரம்')}</small><b class="num">${esc(t)}</b></div><div><small>${esc(en() ? 'Found' : 'கண்டது')}</small><b class="num sbfound">${items.length} ${esc(en() ? (items.length === 1 ? 'item' : 'items') : 'பொருள்')}</b></div></div>
+        <p class="note" style="margin:0">${esc(en() ? 'Nothing is saved yet. Turn off Shop Mode when you are ready to review.' : 'இன்னும் எதுவும் சேமிக்கவில்லை. சரிபார்க்கத் தயாரானதும் Shop Mode-ஐ ஆஃப் செய்யுங்கள்.')}</p>`;
+    } else {
+      setStatus('ஆஃப்', 'Off');
+      if (big) big.innerHTML = `<div class="sboff"><span class="sbicon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+        <b>${esc(en() ? 'Shop Mode is off' : 'Shop Mode ஆஃப்')}</b><p>${esc(en() ? 'Kanakku listens to the shop and finds sales for you. Nothing is saved until you check and tap Save.' : 'Kanakku கடையில் பேசுவதைக் கேட்டு விற்பனைகளைக் கண்டுபிடிக்கும். நீங்கள் சரிபார்த்து “சேமி” தட்டும் வரை எதுவும் சேமிக்காது.')}</p></div>`;
     }
     const last = $('#shopLast'); if (!last) return;
-    const recent = session ? mergeNotes(session.pieces).slice(-3).reverse() : [];
+    const recent = on && session ? mergeNotes(session.pieces).slice(-3).reverse() : [];
     last.innerHTML = recent.map((p) => `<div class="shoprow"><b>${esc(p.note ? noteTime(p) : p.time)}</b> ${p.note ? `<small>${esc(noteLabel(p))}</small>` : p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
       ? p.items.slice(0, 4).map((i) => `<span class="tchip k-${esc(i.kind)}">${esc(i.kind)}${i.product ? ' · ' + esc(i.product) : ''}${i.qty ? ' ×' + esc(i.qty) : ''}${i.total || i.price_each ? ' · ' + rs(i.total || i.price_each) : ''}</span>`).join(' ')
       : `<small>${esc((p.heard || '').slice(0, 90)) || (en() ? '(no speech)' : '(பேச்சு இல்லை)')}</small>`}</div>`).join('');
@@ -227,8 +251,7 @@
       body = `<div class="box reply"><div><span class="rt" data-keep>${esc(sum)}</span></div></div>
         <button class="btn tur" id="shopSpeak" type="button" aria-label="Read the summary aloud"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span data-l="ta">சுருக்கத்தைக் கேள்</span><span data-l="en">Listen to the summary</span></button>
         <div class="rows" data-keep>${rowsT.map((r) => `<div class="row"><span><span data-l="ta">${r[0]}</span><span data-l="en">${r[1]}</span></span><b class="num">${rs(r[2])}</b></div>`).join('')}</div>
-        ${(x.sales || []).length ? `<div class="box note" data-keep><p class="shopsec"><span data-l="ta">விற்பனைகள்</span><span data-l="en">Sales</span></p>${x.sales.map((v) => `<div class="row"><span>${esc(v.time)} · ${esc(v.item)}${v.qty ? ' ×' + esc(v.qty) : ''}</span><b class="num">${rs(v.amount)}</b></div>`).join('')}</div>` : ''}
-        ${(x.credit || []).length ? `<div class="box note" data-keep><p class="shopsec"><span data-l="ta">கடன்</span><span data-l="en">Credit</span></p>${x.credit.map((c) => `<div class="row"><span>${esc(c.person)} ${esc(c.detail)}</span><b class="num">${rs(c.amount)}</b></div>`).join('')}</div>` : ''}
+        ${reviewHtml(s)}${reviewBar(s)}
         ${(x.talk_groups || []).length ? `<div class="box note" data-keep><p class="shopsec"><span data-l="ta">மற்ற பேச்சு · தலைப்பு வாரியாக</span><span data-l="en">Other talk · by topic</span></p><div class="tgroups">${x.talk_groups.map((g) => `<div class="tgroup"><span><span class="tchip t-${esc(g.topic)}">${esc(lab(g.topic))}</span></span><p>${esc(pickL(g))}</p></div>`).join('')}</div></div>` : ''}
         ${(x.notes || []).length ? `<div class="box note" data-keep><p class="shopsec"><span data-l="ta">குறிப்புகள்</span><span data-l="en">Notes</span></p><ul style="margin:0;padding-left:18px">${x.notes.map((n) => `<li>${esc(pickL(n))}</li>`).join('')}</ul></div>` : ''}
         ${(x.unclear || []).length ? `<div class="warn" role="note" data-keep><div><b data-l="ta">சரிபாருங்கள்</b><b data-l="en">Please check</b><ul style="margin:4px 0 0;padding-left:18px">${x.unclear.map((n) => `<li>${esc(pickL(n))}</li>`).join('')}</ul></div></div>` : ''}`;
@@ -238,10 +261,75 @@
       <p class="note" style="margin:0"><span data-l="ta">${esc(hhmm(s.start))} முதல் ${dur} நிமிடம் · ${heardPieces.filter((p) => !p.note).length} பகுதி கேட்டது</span><span data-l="en">From ${esc(hhmm(s.start))} for ${dur} min · ${heardPieces.filter((p) => !p.note).length} pieces heard</span></p>
       ${body}
       <details class="box note shopdet" data-keep><summary><span data-l="ta">Gemini கேட்டது முழுதும்</span><span data-l="en">Everything Gemini heard</span></summary><div class="tlist">${transcript || '—'}</div></details>
-      <p class="note" style="margin:0"><span data-l="ta">சோதனை: இது உங்கள் கணக்கில் தானாகச் சேர்க்கப்படாது.</span><span data-l="en">Test: this is not added to your accounts automatically.</span></p>
       <div class="acts"><button class="btn" id="shopClose"><span data-l="ta">மூடு</span><span data-l="en">Close</span></button></div></article>`;
+    shown = s;
     requestAnimationFrame(() => { const c = $('#shopResult .card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   }
+
+  /* ---------- review: the owner decides what goes into the accounts ---------- */
+  let shown = null;   // the session whose summary is on screen
+  const KIND = { sale: ['விற்பனை', 'Sale'], expense: ['செலவு', 'Expense'], purchase: ['சரக்கு வாங்கியது', 'Stock bought'], payment: ['பணம் வந்தது', 'Payment received'], credit: ['கடன்', 'Credit'], return: ['திருப்பியது', 'Return'], note: ['குறிப்பு', 'Note'] };
+  const kindL = (k) => (KIND[k] ? KIND[k][en() ? 1 : 0] : k);
+  const amountOf = (i) => (i.total != null ? i.total : i.price_each != null ? i.price_each * (i.qty || 1) : null);
+  function reviewItems(s) {
+    const out = [];
+    s.pieces.forEach((p) => (p.items || []).forEach((i, n) => { if (i.kind && i.kind !== 'price' && KIND[i.kind]) out.push({ ...i, t: (p.t || s.start) + n, time: p.time }); }));
+    return out;
+  }
+  const needsCheck = (i) => i.confidence === 'low' || ((i.kind === 'sale' || i.kind === 'expense' || i.kind === 'payment' || i.kind === 'credit' || i.kind === 'purchase') && amountOf(i) == null);
+  function reviewHtml(s) {
+    const list = reviewItems(s);
+    if (!list.length) return '';
+    const done = s.review && s.review.state;
+    const rows = list.map((i, n) => {
+      const unsure = needsCheck(i), name = i.product || i.person || i.detail || kindL(i.kind), amt = amountOf(i);
+      const checked = done ? (s.review.picked || []).includes(n) : !unsure;
+      return `<label class="rv${unsure ? ' unsure' : ''}${done ? ' done' : ''}"><input type="checkbox" data-rv="${n}"${checked ? ' checked' : ''}${done ? ' disabled' : ''}>
+        <span class="rvt"><b>${esc(name)}${i.qty && i.kind !== 'note' ? ' × ' + esc(i.qty) : ''}</b><small>${esc(i.time)} • ${esc(kindL(i.kind))}${i.person && i.product ? ' • ' + esc(i.person) : ''}${unsure ? ' • ' + esc(en() ? 'Unsure, please check' : 'உறுதியில்லை, சரிபாருங்கள்') : ''}</small></span>
+        <span class="rva num">${amt != null ? esc(rs(amt)) : ''}</span></label>`;
+    }).join('');
+    return `<div class="rvlist" data-keep><p class="shopsec">${esc(en() ? `Detected items (${list.length})` : `கண்டவை (${list.length})`)}</p>${rows}</div>`;
+  }
+  function reviewBar(s) {
+    if (!reviewItems(s).length) return '';
+    const r = s.review;
+    if (r && r.state === 'saved') return `<div class="status ok" style="display:flex">${esc(en() ? `Saved ${r.count} item${r.count === 1 ? '' : 's'}. See them in History.` : `${r.count} பதிவு சேமிக்கப்பட்டது. வரலாறில் பார்க்கலாம்.`)}</div>`;
+    if (r && r.state === 'discarded') return `<div class="box note">${esc(en() ? 'Not saved. Nothing was added to your accounts.' : 'சேமிக்கவில்லை. உங்கள் கணக்கில் எதுவும் சேர்க்கப்படவில்லை.')}</div>`;
+    const n = reviewItems(s).filter((i) => !needsCheck(i)).length;
+    return `<div class="rvbar"><button class="btn rvno" id="rvNo" type="button">✕ ${esc(en() ? "Don't save" : 'சேமிக்காதே')}</button><button class="btn rvyes" id="rvYes" type="button">✓ <span id="rvCount">${esc(en() ? `Save ${n}` : `${n} சேமி`)}</span></button></div>`;
+  }
+  function pickedIdx() { return [...document.querySelectorAll('#shopResult [data-rv]')].filter((c) => c.checked).map((c) => +c.dataset.rv); }
+  function saveReview() {
+    const s = shown; if (!s || (s.review && s.review.state)) return;
+    const list = reviewItems(s), picked = pickedIdx(), app = globalThis.kApp;
+    const entries = [], records = [];
+    for (const n of picked) {
+      const i = list[n]; if (!i) continue; const amt = amountOf(i);
+      if (i.kind === 'sale') entries.push({ ts: i.t, k: 'sale', p: i.product || i.detail || 'Sale', q: i.qty || 1, r: amt || 0, text: i.words, s: 'shop' });
+      else if (i.kind === 'expense') entries.push({ ts: i.t, k: 'expense', p: i.product || i.detail || 'Expense', amount: amt || 0, text: i.words, s: 'shop' });
+      else records.push({ id: 'r' + i.t + '-' + n, ts: i.t, kind: i.kind, product: i.product || null, qty: i.qty || null, amount: amt, person: i.person || null, words: i.words || '', detail: i.detail || '', s: 'shop', sid: s.id });
+    }
+    if (entries.length && app && app.addEntries) app.addEntries(entries);
+    if (records.length) globalThis.kRecords.add(records);
+    s.review = { state: 'saved', at: Date.now(), picked, count: picked.length };
+    const all = load().map((x) => (x.id === s.id ? { ...x, review: s.review } : x)); store(all);
+    if (session && session.id === s.id) session.review = s.review;
+    showSummary(s);
+    if (globalThis.kRenderHome) globalThis.kRenderHome();
+  }
+  function discardReview() {
+    const s = shown; if (!s || (s.review && s.review.state)) return;
+    s.review = { state: 'discarded', at: Date.now(), picked: [] };
+    const all = load().map((x) => (x.id === s.id ? { ...x, review: s.review } : x)); store(all);
+    if (session && session.id === s.id) session.review = s.review;
+    showSummary(s);
+  }
+  document.addEventListener('change', (e) => {
+    if (!e.target.matches || !e.target.matches('#shopResult [data-rv]')) return;
+    e.target.closest('.rv').classList.toggle('on', e.target.checked);
+    const c = $('#rvCount'), n = pickedIdx().length; if (c) c.textContent = en() ? `Save ${n}` : `${n} சேமி`;
+  });
+  globalThis.kShowShopSession = (id) => { const s = load().find((x) => x.id === id); if (s) { if (globalThis.kGo) globalThis.kGo('shop'); if (s.summary) showSummary(s); } };
 
   /* ---------- read the summary aloud (only when the owner taps the speaker button) ---------- */
   let speaking = null;
@@ -276,8 +364,10 @@
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'shopLastBtn') { const all = load(); const s = all[all.length - 1]; if (s) { if (s.summary) showSummary(s); else { session = s; showWorking(); summarize(s); } } }
-    else if (b.id === 'shopSpeak') { const all = load(); const s = all[all.length - 1]; if (s) speakSummary(s); }
-    else if (b.id === 'shopClose') { stopSpeaking(); $('#shopResult').innerHTML = ''; }
+    else if (b.id === 'shopSpeak') { const s = shown || load().slice(-1)[0]; if (s) speakSummary(s); }
+    else if (b.id === 'shopClose') { stopSpeaking(); $('#shopResult').innerHTML = ''; shown = null; }
+    else if (b.id === 'rvYes') saveReview();
+    else if (b.id === 'rvNo') { if (b.classList.contains('arm')) discardReview(); else { b.classList.add('arm'); b.textContent = en() ? 'Sure? Tap again' : 'உறுதியா? மீண்டும் தட்டுங்கள்'; setTimeout(() => { if (b.isConnected && b.classList.contains('arm')) { b.classList.remove('arm'); b.textContent = '✕ ' + (en() ? "Don't save" : 'சேமிக்காதே'); } }, 4000); } }
     else if (b.id === 'shopRetry') { const all = load(); const s = all[all.length - 1]; if (s) { session = s; showWorking(); summarize(s); } }
   });
   // While Shop Mode listens, the big mic (live conversation) waits: both cannot use the microphone at once.
@@ -308,5 +398,7 @@
       }
     } catch (e) { /* not available */ }
   })();
+  // Language switched: redraw the card and any summary on screen.
+  new MutationObserver(() => { render(); if (shown && $('#shopResult .card')) showSummary(shown); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   render();
 })();

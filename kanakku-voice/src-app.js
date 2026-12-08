@@ -202,7 +202,8 @@ const DEFAULT_PRODUCTS=[];
 function load(){try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&Array.isArray(v.products)&&Array.isArray(v.entries)){
   return {products:v.products.slice(0,200).filter(p=>p&&str(p.name)).map(p=>({name:str(p.name,40),ta:str(p.ta,40),aliases:Array.isArray(p.aliases)?p.aliases.slice(0,10).map(a=>str(a,40)):[],cost:num(p.cost)||0,price:num(p.price)||0,mrp:num(p.mrp)||0,cat:str(p.cat,30),comm:num(p.comm,0,100)||0})),
     entries:v.entries.slice(-5000).filter(e=>e&&Number.isFinite(+e.ts)).map(e=>({ts:+e.ts,net:num(e.net,-1e7,1e7)||0,text:str(e.text,120),
-      k:['sale','expense','return'].includes(e.k)?e.k:'',p:str(e.p,40),ta:str(e.ta,40),q:num(e.q,0,100000)||0,r:num(e.r)||0,d:num(e.d)||0}))}}}catch(e){}
+      k:['sale','expense','return'].includes(e.k)?e.k:'',p:str(e.p,40),ta:str(e.ta,40),q:num(e.q,0,100000)||0,r:num(e.r)||0,d:num(e.d)||0,
+      ...(e.s==='shop'?{s:'shop'}:{}),...(e.nc?{nc:1}:{})}))}}}catch(e){}
   return {products:DEFAULT_PRODUCTS.map(p=>({...p})),entries:[]}}
 let S=load();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -828,8 +829,27 @@ setTimeout(()=>$('#app').classList.remove('booting'),4000);   // never stay hidd
     const l=$('#lab');if(l)l.innerHTML='<b data-l="ta">உதாரணத்தைத் தட்டிப் பாருங்கள்</b><b data-l="en">Tap an example to try</b><span data-l="ta">ஒரு விற்பனையையோ கேள்வியையோ தட்டுங்கள்</span><span data-l="en">Pick a sale or a question below</span>';status('குரல் இயங்கவில்லை. API key அமைக்கப்படவில்லை. · Voice is off. API key not set.',true,'key')}}catch(e){}finally{$('#app').classList.remove('booting')}})();
 
 /* ---------- bridge for Live mode (beta, public/live.js): reuses the SAME maths, receipts and saving ---------- */
+/* ---------- entries from Shop Mode and History (add, edit, delete) ---------- */
+const costOf=p=>{const x=findProd(p);return x&&x.cost>0?x.cost:0};
+function shapeEntry(e){const k=e.k==='expense'?'expense':'sale',q=num(e.q,0,100000)||0;
+  if(k==='expense'){const amt=Math.abs(num(e.amount??-e.net,-1e7,1e7)||0);return {k,net:-amt,q:0,r:0}}
+  const r=num(e.r,0,1e7)||0,c=e.cost!=null?num(e.cost,0,1e7)||0:costOf(e.p);return c>0?{k,q,r,net:R(r-c*q)}:{k,q,r,net:0,nc:1}}
+function addEntries(list){const used=new Set(S.entries.map(e=>e.ts));let n=0;
+  for(const e of (Array.isArray(list)?list:[]).slice(0,200)){let ts=Math.round(+e.ts)||Date.now();while(used.has(ts))ts++;used.add(ts);
+    const sh=shapeEntry(e);S.entries.push({ts,text:str(e.text,120),p:str(e.p,40),ta:str(e.ta,40),d:0,...sh,...(e.s==='shop'?{s:'shop'}:{})});n++}
+  S.entries.sort((a,b)=>a.ts-b.ts);save();renderToday();return n}
+function updateEntry(ts,patch){const e=S.entries.find(x=>x.ts===ts);if(!e)return false;
+  const p=patch||{};const name=p.p!=null?str(p.p,40):e.p;
+  let cost=null;if(e.k==='sale'&&!e.nc&&e.q>0)cost=(e.r-e.net)/e.q;
+  const q=p.q!=null?num(p.q,0,100000)||0:e.q,each=p.price!=null?num(p.price,0,1e7)||0:(e.q?e.r/e.q:e.r);
+  const sh=e.k==='expense'?shapeEntry({k:'expense',amount:p.amount!=null?p.amount:-e.net}):shapeEntry({k:'sale',p:name,q,r:R(q*each),cost:name!==e.p?null:cost});
+  Object.assign(e,sh,{p:name});if(name!==e.ta&&p.p!=null)e.ta='';delete e.nc;if(sh.nc)e.nc=1;
+  if(p.ts!=null&&Number.isFinite(+p.ts)){let t=Math.round(+p.ts);while(t!==ts&&S.entries.some(x=>x.ts===t))t++;e.ts=t}
+  S.entries.sort((a,b)=>a.ts-b.ts);save();renderToday();return true}
+function deleteEntry(ts){const n=S.entries.length;S.entries=S.entries.filter(x=>x.ts!==ts);if(S.entries.length===n)return false;save();renderToday();return true}
 globalThis.kApp=Object.freeze({toDraft,showResult,commit,undoLast,showSummary,summarize,entryFacts,stopVoice,
   current:()=>current,voiceOff:()=>voiceOff,status,
   canSave:d=>!!d&&saveOk(d),dayAdvice,showAdvice,showPriceList,
-  discard:()=>{current=null;$('#result').innerHTML=''}});
+  discard:()=>{current=null;$('#result').innerHTML=''},
+  entries:()=>S.entries.map(e=>({...e})),products:()=>S.products.map(p=>({...p})),addEntries,updateEntry,deleteEntry});
 }

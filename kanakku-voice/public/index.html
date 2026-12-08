@@ -343,6 +343,29 @@ main{padding:16px 16px 132px;gap:0}
 #who button{font-size:14px;padding:8px 14px}
 footer{background:transparent;border:0;padding:4px 0}
 .reset{align-self:stretch}
+
+/* Shop Mode page */
+.shopcard{margin:0;background:var(--lowest);border-radius:var(--r-lg);padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.shopcard.on{border-color:var(--line);box-shadow:none}
+.shopstate{margin:0;font-size:17px;font-weight:700;color:var(--mut);display:flex;align-items:center;gap:8px}
+.shopcard.on .shopstate{color:var(--ok)}.shopcard.on .shopstate::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--ok);animation:lpulse 1.4s ease-in-out infinite}
+.sw{width:64px;height:36px;border-radius:18px}.sw::after{width:30px;height:30px}.shophead input:checked+.sw{background:var(--ok)}.shophead input:checked+.sw::after{transform:translateX(28px)}
+.sboff{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:8px 4px}
+.sbicon{width:56px;height:56px;border-radius:50%;background:var(--high);color:var(--pri);display:grid;place-items:center}.sbicon svg{width:26px;height:26px}
+.sboff b{font-size:18px}.sboff p{margin:0;color:var(--mut);font-size:14px}
+.sbstat{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-top:1px solid var(--line);padding-top:12px}
+.sbstat small{display:block;color:var(--mut);font-size:13px}.sbstat b{font-size:26px;font-weight:700}.sbfound{color:var(--pri)}
+.shoplast:empty{display:none}.shoplast{border-top:1px solid var(--line);padding-top:10px}
+.shoplastbtn{width:100%;margin:0}
+.rvlist{display:flex;flex-direction:column;gap:8px}
+.rv{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--lowest);cursor:pointer}
+.rv input{width:22px;height:22px;accent-color:var(--ok);margin:0}
+.rv.unsure{background:var(--tur-box);border-color:color-mix(in srgb,var(--tur) 50%,transparent)}.rv.unsure small{color:var(--tur)}
+.rv.done{cursor:default;opacity:.85}
+.rvt b{display:block;font-size:15px;font-weight:600}.rvt small{font-size:12.5px;color:var(--mut)}.rva{font-weight:700;white-space:nowrap}
+.rvbar{display:grid;grid-template-columns:1fr 1fr;gap:10px;position:sticky;bottom:calc(96px + env(safe-area-inset-bottom));z-index:5;background:var(--lowest);padding:8px 0;margin:-8px 0}
+.rvno{background:var(--bad-box);color:var(--on-bad-box);border-color:transparent}.rvno.arm{background:var(--bad);color:#fff}
+.rvyes{background:var(--ok);color:light-dark(#fff,#003916);border-color:var(--ok)}
 .soonbox{padding:28px 16px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:var(--r-lg)}
 </style>
 </head>
@@ -438,13 +461,13 @@ footer{background:transparent;border:0;padding:4px 0}
   <h2 class="ptitle">Shop Mode</h2>
   <div class="shopcard" id="shopCard">
     <label class="shophead" for="shopToggle">
-      <span class="shoptitle"><b>Shop Mode</b><small><span data-l="ta">எப்போதும் கேட்கும் · சோதனை</span><span data-l="en">Always on · test</span></small></span>
-      <input type="checkbox" id="shopToggle" role="switch" aria-describedby="shopState"><span class="sw" aria-hidden="true"></span>
+      <span class="shoptitle"><b class="shopstate" id="shopState" aria-live="polite"></b></span>
+      <input type="checkbox" id="shopToggle" role="switch" aria-label="Shop Mode on or off"><span class="sw" aria-hidden="true"></span>
     </label>
-    <p class="shopstate" id="shopState" aria-live="polite"></p>
+    <div id="shopBig"></div>
     <div class="shoplast" id="shopLast" data-keep></div>
-    <button class="btn shoplastbtn" id="shopLastBtn" type="button" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg><span data-l="ta">கடைசி சுருக்கத்தைத் திற</span><span data-l="en">Open last summary</span></button>
   </div>
+  <button class="btn shoplastbtn" id="shopLastBtn" type="button" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg><span data-l="ta">கடைசி சுருக்கத்தைத் திற</span><span data-l="en">Open last summary</span></button>
   <div id="shopResult" aria-live="polite"></div>
 </section>
 
