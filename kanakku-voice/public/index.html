@@ -364,8 +364,37 @@ footer{background:transparent;border:0;padding:4px 0}
 .rv.done{cursor:default;opacity:.85}
 .rvt b{display:block;font-size:15px;font-weight:600}.rvt small{font-size:12.5px;color:var(--mut)}.rva{font-weight:700;white-space:nowrap}
 .rvbar{display:grid;grid-template-columns:1fr 1fr;gap:10px;position:sticky;bottom:calc(96px + env(safe-area-inset-bottom));z-index:5;background:var(--lowest);padding:8px 0;margin:-8px 0}
-.rvno{background:var(--bad-box);color:var(--on-bad-box);border-color:transparent}.rvno.arm{background:var(--bad);color:#fff}
+.rvno{background:var(--bad-box);color:var(--on-bad-box);border-color:transparent}.rvno.arm{background:#BF0715;color:#fff}
 .rvyes{background:var(--ok);color:light-dark(#fff,#003916);border-color:var(--ok)}
+
+/* History */
+.hchips{display:flex;gap:8px;flex-wrap:wrap}
+.hchip{min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--line);background:var(--lowest);color:var(--mut);font-weight:600;font-size:14px}
+.hchip.on{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
+.hdl{width:100%}
+.hday{width:100%;text-align:left;font:inherit;color:var(--ink)}.hday>svg{width:20px;height:20px;color:var(--mut);flex:none}.hday>span:first-child{flex:1}
+.srctag{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:6px;vertical-align:2px;margin-left:4px}
+.srctag.voice{background:var(--sec-box);color:var(--on-sec-box)}.srctag.shop{background:light-dark(#E1F5EE,#0B3D2E);color:light-dark(#085041,#9FE1CB)}
+.erow b[data-keep]{display:inline}.erow>span:first-child{flex:1;min-width:0}.erow>span:first-child small{display:block}
+.hacts{display:flex;gap:2px;flex:none}
+.hib{width:40px;height:40px;border:0;background:transparent;color:var(--mut);border-radius:10px;display:grid;place-items:center}.hib svg{width:19px;height:19px}.hib.del{color:var(--bad)}
+.hib:hover{background:var(--high)}
+.amt.tur{color:var(--tur)}
+.hdhead{display:flex;align-items:center;gap:10px}.hdhead>div{flex:1;min-width:0}.hdhead b{display:block;font-size:18px}.hdhead small{font-size:13px;font-weight:600}
+.hdlday{min-height:44px;padding:8px 12px;font-size:14px}
+.hsec{display:flex;flex-direction:column;gap:10px}.hsec .sechead span{font-weight:700}
+.hshop{gap:8px}.hshop .pchead b{color:var(--ink);font-size:15px}.hsum{margin:0;font-size:15px;line-height:1.55}.hnotes{margin:0;padding-left:18px;font-size:14px}
+.hsheetwrap{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.hsheetwrap.center{align-items:center;padding:16px}
+.hsheet{width:100%;max-width:480px;background:var(--lowest);color:var(--ink);border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+.hsheetwrap.center .hsheet{border-radius:20px;max-width:400px}
+.hsheet label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--mut);font-weight:600}
+.hsheet input{font:inherit;font-size:17px;min-height:50px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--low);color:var(--ink)}
+.two2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hdel{align-items:center;text-align:center}.hdel h3{margin:0;color:var(--bad);font-size:20px}.hdel p{margin:0}.hdel .erow{width:100%}
+.hdicon{width:56px;height:56px;border-radius:50%;background:var(--bad-box);color:var(--bad);display:grid;place-items:center}.hdicon svg{width:26px;height:26px}
+.hdelgo{background:#BF0715;border-color:#BF0715;color:#fff}.hdelgo svg{width:18px;height:18px}
+.hdel .rvbar{width:100%}
 .soonbox{padding:28px 16px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:var(--r-lg)}
 </style>
 </head>
@@ -473,7 +502,7 @@ footer{background:transparent;border:0;padding:4px 0}
 
 <section class="page" data-page="history" aria-label="History">
   <h2 class="ptitle"><span data-l="ta">வரலாறு</span><span data-l="en">History</span></h2>
-  <div id="historyRoot"><div class="soonbox"><span data-l="ta">அடுத்த அப்டேட்டில் வருகிறது</span><span data-l="en">Coming in the next update</span></div></div>
+  <div id="historyRoot"></div>
 </section>
 
 <section class="page" data-page="settings" aria-label="Settings">
@@ -511,6 +540,7 @@ footer{background:transparent;border:0;padding:4px 0}
   </div>
   <div class="sgroup">
     <h3><span data-l="ta">தரவு</span><span data-l="en">Data</span></h3>
+  <button class="btn" type="button" data-dl="all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span data-l="ta">என் தரவைப் பதிவிறக்கு (Excel)</span><span data-l="en">Download my data (Excel)</span></button>
   <button class="btn reset" id="resetBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>புதுசா தொடங்கு · Start fresh</button>
   </div>
   <div class="sgroup">
@@ -551,5 +581,6 @@ footer{background:transparent;border:0;padding:4px 0}
 <script src="nav.js" defer></script>
 <script src="live.js" defer></script>
 <script src="shop.js" defer></script>
+<script src="history.js" defer></script>
 </body>
 </html>

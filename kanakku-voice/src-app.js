@@ -839,11 +839,11 @@ function addEntries(list){const used=new Set(S.entries.map(e=>e.ts));let n=0;
     const sh=shapeEntry(e);S.entries.push({ts,text:str(e.text,120),p:str(e.p,40),ta:str(e.ta,40),d:0,...sh,...(e.s==='shop'?{s:'shop'}:{})});n++}
   S.entries.sort((a,b)=>a.ts-b.ts);save();renderToday();return n}
 function updateEntry(ts,patch){const e=S.entries.find(x=>x.ts===ts);if(!e)return false;
-  const p=patch||{};const name=p.p!=null?str(p.p,40):e.p;
+  const p=patch||{};let name=e.p;const typed=p.p!=null?str(p.p,40):null;const renamed=typed!=null&&typed!==e.p&&typed!==e.ta;if(renamed)name=typed;
   let cost=null;if(e.k==='sale'&&!e.nc&&e.q>0)cost=(e.r-e.net)/e.q;
   const q=p.q!=null?num(p.q,0,100000)||0:e.q,each=p.price!=null?num(p.price,0,1e7)||0:(e.q?e.r/e.q:e.r);
   const sh=e.k==='expense'?shapeEntry({k:'expense',amount:p.amount!=null?p.amount:-e.net}):shapeEntry({k:'sale',p:name,q,r:R(q*each),cost:name!==e.p?null:cost});
-  Object.assign(e,sh,{p:name});if(name!==e.ta&&p.p!=null)e.ta='';delete e.nc;if(sh.nc)e.nc=1;
+  Object.assign(e,sh,{p:name});if(renamed)e.ta='';delete e.nc;if(sh.nc)e.nc=1;
   if(p.ts!=null&&Number.isFinite(+p.ts)){let t=Math.round(+p.ts);while(t!==ts&&S.entries.some(x=>x.ts===t))t++;e.ts=t}
   S.entries.sort((a,b)=>a.ts-b.ts);save();renderToday();return true}
 function deleteEntry(ts){const n=S.entries.length;S.entries=S.entries.filter(x=>x.ts!==ts);if(S.entries.length===n)return false;save();renderToday();return true}

@@ -1,0 +1,250 @@
+// Kanakku History © 2026 Luxcima L.
+// Everything saved, day by day: voice entries, Shop Mode sales and expenses, and the other Shop Mode records
+// (credit, payments, stock bought, returns, notes), plus each day's Shop Mode summaries and transcripts.
+// Edit and delete go through the app (kApp) and the records store (kRecords). Download makes an Excel-friendly CSV.
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const root = $('#historyRoot');
+  if (!root) return;
+  const en = () => (globalThis.KLANG || document.documentElement.lang) === 'en';
+  const L = (ta, e) => (en() ? e : ta);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rs = (n) => '₹' + Math.round(Math.abs(n || 0)).toLocaleString('en-IN');
+  const signed = (n) => (n < 0 ? '−' : '+') + rs(n);
+  const pad = (n) => String(n).padStart(2, '0');
+  const dayKey = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const hhmm = (ts) => new Date(ts).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  const ICON = {
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+    del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+    back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>',
+    dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
+    chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  };
+  const KIND = { payment: ['பணம் வந்தது', 'Payment received'], credit: ['கடன்', 'Credit'], purchase: ['சரக்கு வாங்கியது', 'Stock bought'], return: ['திருப்பியது', 'Return'], note: ['குறிப்பு', 'Note'] };
+  const TOPIC = { business: ['வியாபாரம்', 'Business'], customer: ['வாடிக்கையாளர்', 'Customer'], family: ['குடும்பம்', 'Family'], personal: ['தனிப்பட்டது', 'Personal'], phone_call: ['போன் கால்', 'Phone call'], background: ['பின்னணி', 'Background'], other: ['மற்றவை', 'Other'] };
+  const pickL = (v) => (v && typeof v === 'object' ? (en() ? v.en || v.ta : v.ta || v.en) || '' : String(v || ''));
+
+  let filter = 'all', openDay = null;
+
+  /* ---------- data ---------- */
+  function gather() {
+    const app = globalThis.kApp;
+    const entries = app && app.entries ? app.entries() : [];
+    const records = globalThis.kRecords ? globalThis.kRecords.all() : [];
+    const sessions = globalThis.kShopSessions ? globalThis.kShopSessions().filter((s) => s.summary && !s.summary.error) : [];
+    const ok = (src) => filter === 'all' || (filter === 'shop' ? src === 'shop' : src !== 'shop');
+    return {
+      entries: entries.filter((e) => ok(e.s)),
+      records: records.filter(() => ok('shop')),
+      sessions: sessions.filter(() => ok('shop')),
+    };
+  }
+  function byDay(d) {
+    const days = new Map();
+    const get = (ts) => { const k = dayKey(ts); if (!days.has(k)) days.set(k, { key: k, ts, entries: [], records: [], sessions: [] }); return days.get(k); };
+    d.entries.forEach((e) => get(e.ts).entries.push(e));
+    d.records.forEach((r) => get(r.ts).records.push(r));
+    d.sessions.forEach((s) => get(s.start).sessions.push(s));
+    return [...days.values()].sort((a, b) => (a.key < b.key ? 1 : -1));
+  }
+  const dayTotals = (day) => {
+    let sales = 0, profit = 0;
+    day.entries.forEach((e) => { profit += e.net || 0; if (e.k === 'sale') sales += e.r || 0; });
+    return { sales, profit, count: day.entries.length + day.records.length };
+  };
+  function dayTitle(key) {
+    const [y, m, dd] = key.split('-').map(Number), d = new Date(y, m - 1, dd);
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const diff = Math.round((t - d) / 864e5);
+    const date = d.toLocaleDateString(en() ? 'en-IN' : 'ta-IN', { day: 'numeric', month: 'short' });
+    if (diff === 0) return L('இன்று', 'Today') + ' · ' + date;
+    if (diff === 1) return L('நேற்று', 'Yesterday') + ' · ' + date;
+    return d.toLocaleDateString(en() ? 'en-IN' : 'ta-IN', { weekday: 'short' }) + ' · ' + date;
+  }
+  const nameOf = (e) => (en() ? e.p || e.ta : e.ta || e.p) || e.text || '';
+  const tag = (src) => (src === 'shop' ? '<span class="srctag shop">Shop Mode</span>' : `<span class="srctag voice">${esc(L('குரல்', 'Voice'))}</span>`);
+
+  /* ---------- days list ---------- */
+  function chips() {
+    return `<div class="hchips" role="group" aria-label="Filter">${[['all', L('எல்லாம்', 'All')], ['voice', L('குரல்', 'Voice')], ['shop', 'Shop Mode']].map(([k, t]) => `<button type="button" class="hchip${filter === k ? ' on' : ''}" data-hf="${k}" aria-pressed="${filter === k}">${esc(t)}</button>`).join('')}</div>`;
+  }
+  function renderList() {
+    const days = byDay(gather());
+    root.innerHTML = `${chips()}
+      <button class="btn hdl" type="button" data-dl="all">${ICON.dl}<span>${esc(L('எல்லாவற்றையும் பதிவிறக்கு (Excel)', 'Download all (Excel)'))}</span></button>
+      <div class="elist">${days.length ? days.map((d) => { const t = dayTotals(d);
+        return `<button class="erow hday" type="button" data-day="${d.key}"><span><b>${esc(dayTitle(d.key))}</b><small>${esc(L('விற்பனை', 'Sales'))} ${esc(rs(t.sales))} • ${t.count} ${esc(L('பதிவுகள்', t.count === 1 ? 'entry' : 'entries'))}${d.sessions.length ? ' • ' + d.sessions.length + ' Shop Mode' : ''}</small></span><span class="amt num ${t.profit < 0 ? 'neg' : 'pos'}">${esc(signed(t.profit))}</span>${ICON.chev}</button>`; }).join('')
+        : `<div class="empty">${esc(L('இன்னும் எதுவும் சேமிக்கவில்லை.', 'Nothing saved yet.'))}</div>`}</div>`;
+  }
+
+  /* ---------- one day ---------- */
+  function row(src, title, sub, amt, cls, act) {
+    return `<div class="erow"><span><b data-keep>${esc(title)}</b> ${tag(src)}<small>${sub}</small></span>${amt != null ? `<span class="amt num ${cls || ''}">${esc(amt)}</span>` : ''}<span class="hacts">${act}</span></div>`;
+  }
+  const acts = (type, id) => `<button type="button" class="hib" data-edit="${type}:${esc(id)}" aria-label="${esc(L('திருத்து', 'Edit'))}">${ICON.edit}</button><button type="button" class="hib del" data-del="${type}:${esc(id)}" aria-label="${esc(L('நீக்கு', 'Delete'))}">${ICON.del}</button>`;
+  function section(title, total, rows) {
+    if (!rows.length) return '';
+    return `<div class="hsec"><div class="sechead"><h3>${esc(title)}</h3>${total != null ? `<span class="num">${esc(total)}</span>` : ''}</div><div class="elist" data-keep>${rows.join('')}</div></div>`;
+  }
+  function renderDay(key) {
+    const day = byDay(gather()).find((d) => d.key === key);
+    if (!day) { openDay = null; renderList(); return; }
+    const t = dayTotals(day);
+    const sales = day.entries.filter((e) => e.k === 'sale');
+    const exps = day.entries.filter((e) => e.k === 'expense');
+    const credit = day.records.filter((r) => r.kind === 'credit');
+    const money = day.records.filter((r) => ['payment', 'purchase', 'return'].includes(r.kind));
+    const notes = day.records.filter((r) => r.kind === 'note');
+    const salesRows = sales.map((e) => row(e.s, nameOf(e) + (e.q ? ' × ' + e.q : ''), `${esc(hhmm(e.ts))} • ${esc(rs(e.r))}${e.nc ? ' • ' + esc(L('விலை தெரியாது', 'cost unknown')) : ' • ' + esc(L('லாபம்', 'profit')) + ' ' + esc(signed(e.net))}`, rs(e.r), '', acts('e', e.ts)));
+    const moneyRows = [
+      ...exps.map((e) => ({ ts: e.ts, html: row(e.s, nameOf(e), `${esc(hhmm(e.ts))} • ${esc(L('செலவு', 'Expense'))}`, '−' + rs(e.net), 'neg', acts('e', e.ts)) })),
+      ...money.map((r) => ({ ts: r.ts, html: row('shop', r.person || r.product || r.detail || KIND[r.kind][en() ? 1 : 0], `${esc(hhmm(r.ts))} • ${esc(KIND[r.kind][en() ? 1 : 0])}`, r.amount != null ? (r.kind === 'payment' ? '+' : '−') + rs(r.amount) : null, r.kind === 'payment' ? 'pos' : 'neg', acts('r', r.id)) })),
+    ].sort((a, b) => a.ts - b.ts).map((x) => x.html);
+    const creditRows = credit.map((r) => row('shop', r.person || r.product || L('ஒருவர்', 'Someone'), `${esc(hhmm(r.ts))} • ${esc(r.detail || r.words || '')}`, r.amount != null ? rs(r.amount) : null, 'tur', acts('r', r.id)));
+    const noteRows = notes.map((r) => row('shop', r.detail || r.words || '', esc(hhmm(r.ts)), null, '', acts('r', r.id)));
+    const shopBlocks = day.sessions.map((s) => {
+      const x = s.summary || {}, sum = en() ? (x.summary_en || x.summary_ta) : (x.summary_ta || x.summary_en);
+      const talk = (x.talk_groups || []).map((g) => `<div class="tgroup"><span><span class="tchip t-${esc(g.topic)}">${esc(TOPIC[g.topic] ? TOPIC[g.topic][en() ? 1 : 0] : g.topic)}</span></span><p>${esc(pickL(g))}</p></div>`).join('');
+      const snotes = (x.notes || []).map((n) => `<li>${esc(pickL(n))}</li>`).join('');
+      const state = s.review && s.review.state === 'saved' ? L('சேமிக்கப்பட்டது', 'Saved') : s.review && s.review.state === 'discarded' ? L('சேமிக்கவில்லை', 'Not saved') : L('சரிபார்க்க வேண்டும்', 'Waiting for review');
+      return `<div class="pcard hshop"><div class="pchead"><b>Shop Mode · ${esc(hhmm(s.start))}–${esc(hhmm(s.end || s.start))}</b><span class="pill ${s.review && s.review.state === 'saved' ? 'up' : 'down'}">${esc(state)}</span></div>
+        ${sum ? `<p class="hsum" data-keep>${esc(sum)}</p>` : x.noBusiness ? `<p class="note">${esc(L('விற்பனை எதுவும் கேட்கவில்லை.', 'No sales heard.'))}</p>` : ''}
+        ${talk ? `<p class="shopsec">${esc(L('மற்ற பேச்சு · தலைப்பு வாரியாக', 'Other talk · by topic'))}</p><div class="tgroups" data-keep>${talk}</div>` : ''}
+        ${snotes ? `<p class="shopsec">${esc(L('Gemini குறிப்புகள்', 'Gemini notes'))}</p><ul class="hnotes" data-keep>${snotes}</ul>` : ''}
+        <button class="btn" type="button" data-sess="${s.id}">${esc(s.review && s.review.state ? L('முழு சுருக்கம், கேட்டது எல்லாம்', 'Full summary and everything heard') : L('சரிபார்த்து சேமி', 'Review and save'))}</button></div>`;
+    }).join('');
+    root.innerHTML = `<div class="hdhead"><button class="iconbtn" type="button" data-hback aria-label="${esc(L('பின்', 'Back'))}">${ICON.back}</button>
+        <div><b>${esc(dayTitle(key))}</b><small class="${t.profit < 0 ? 'neg' : 'pos'}">${esc(t.profit < 0 ? L('நஷ்டம்', 'Loss') : L('லாபம்', 'Profit'))} ${esc(signed(t.profit))}</small></div>
+        <button class="btn hdlday" type="button" data-dl="${key}">${ICON.dl}<span>${esc(L('பதிவிறக்கு', 'Download'))}</span></button></div>
+      ${chips()}
+      ${section(L('விற்பனை', 'Sales'), rs(t.sales), salesRows)}
+      ${section(L('கடன் (யார் தர வேண்டும்)', 'Credit (who owes)'), credit.length ? rs(credit.reduce((a, r) => a + (r.amount || 0), 0)) : null, creditRows)}
+      ${section(L('பணம் வந்தது, போனது', 'Money in and out'), null, moneyRows)}
+      ${section(L('குறிப்புகள்', 'Notes'), null, noteRows)}
+      ${shopBlocks ? `<div class="hsec"><div class="sechead"><h3>Shop Mode</h3></div>${shopBlocks}</div>` : ''}
+      ${!salesRows.length && !creditRows.length && !moneyRows.length && !noteRows.length && !shopBlocks ? `<div class="empty">${esc(L('இந்த வடிகட்டியில் எதுவும் இல்லை.', 'Nothing here for this filter.'))}</div>` : ''}`;
+  }
+  function render() { if (openDay) renderDay(openDay); else renderList(); }
+
+  /* ---------- edit sheet and delete confirm ---------- */
+  let sheet = null;
+  function closeSheet() { if (sheet) { sheet.remove(); sheet = null; } }
+  function toTs(oldTs, hm) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(hm || ''); if (!m) return oldTs;
+    const d = new Date(oldTs); d.setHours(+m[1], +m[2], new Date(oldTs).getSeconds(), new Date(oldTs).getMilliseconds()); return d.getTime();
+  }
+  const h24 = (ts) => { const d = new Date(ts); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  function openEdit(type, id) {
+    closeSheet();
+    let f;
+    if (type === 'e') {
+      const e = (globalThis.kApp.entries() || []).find((x) => String(x.ts) === String(id)); if (!e) return;
+      f = { type, id: e.ts, kind: e.k, name: nameOf(e), qty: e.q || 1, price: e.k === 'sale' ? (e.q ? Math.round((e.r / e.q) * 100) / 100 : e.r) : null, amount: e.k === 'expense' ? Math.abs(e.net) : null, time: h24(e.ts), ts: e.ts };
+    } else {
+      const r = globalThis.kRecords.all().find((x) => x.id === id); if (!r) return;
+      f = { type, id: r.id, kind: r.kind, name: r.person || r.product || '', detail: r.detail || r.words || '', amount: r.amount, time: h24(r.ts), ts: r.ts };
+    }
+    const sale = f.kind === 'sale';
+    sheet = document.createElement('div'); sheet.className = 'hsheetwrap';
+    sheet.innerHTML = `<form class="hsheet" role="dialog" aria-modal="true" aria-label="${esc(L('பதிவைத் திருத்து', 'Edit entry'))}">
+      <div class="sechead"><h3>${esc(L('பதிவைத் திருத்து', 'Edit entry'))}</h3><button type="button" class="hib" data-hclose aria-label="${esc(L('மூடு', 'Close'))}">✕</button></div>
+      <label>${esc(f.type === 'r' && f.kind !== 'note' ? L('பெயர் / பொருள்', 'Name or item') : f.kind === 'note' ? L('குறிப்பு', 'Note') : L('பொருள்', 'Item'))}<input name="name" maxlength="60" value="${esc(f.kind === 'note' ? f.detail : f.name)}"></label>
+      ${sale ? `<div class="two2"><label>${esc(L('எண்ணிக்கை', 'Qty'))}<input name="qty" type="number" inputmode="decimal" min="0" step="any" value="${esc(f.qty)}"></label><label>${esc(L('ஒன்றின் விலை (₹)', 'Price each (₹)'))}<input name="price" type="number" inputmode="decimal" min="0" step="any" value="${esc(f.price)}"></label></div>`
+        : f.kind !== 'note' ? `<label>${esc(L('தொகை (₹)', 'Amount (₹)'))}<input name="amount" type="number" inputmode="decimal" min="0" step="any" value="${esc(f.amount ?? '')}"></label>` : ''}
+      ${f.type === 'r' && f.kind !== 'note' ? `<label>${esc(L('விவரம்', 'Detail'))}<input name="detail" maxlength="200" value="${esc(f.detail)}"></label>` : ''}
+      <label>${esc(L('நேரம்', 'Time'))}<input name="time" type="time" value="${esc(f.time)}"></label>
+      <p class="lgerr" data-herr role="alert"></p>
+      <div class="rvbar" style="position:static;margin:0"><button type="button" class="btn" data-hclose>${esc(L('ரத்து', 'Cancel'))}</button><button type="submit" class="btn rvyes">${esc(L('சேமி', 'Save'))}</button></div></form>`;
+    document.body.appendChild(sheet);
+    const form = sheet.querySelector('form');
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const v = Object.fromEntries(new FormData(form).entries());
+      const err = form.querySelector('[data-herr]');
+      const name = String(v.name || '').trim();
+      if (!name) { err.textContent = L('பெயரை எழுதுங்கள்', 'Enter a name'); return; }
+      const ts = toTs(f.ts, v.time);
+      let ok;
+      if (f.type === 'e') {
+        if (sale && !(+v.qty > 0)) { err.textContent = L('எண்ணிக்கை சரியில்லை', 'Enter a quantity above 0'); return; }
+        ok = globalThis.kApp.updateEntry(f.id, sale ? { p: name, q: +v.qty, price: +v.price || 0, ts } : { p: name, amount: +v.amount || 0, ts });
+      } else {
+        const patch = f.kind === 'note' ? { detail: name, ts } : { amount: v.amount === '' ? null : +v.amount, detail: String(v.detail || '').slice(0, 200), ts };
+        if (f.kind !== 'note') { if (f.name && f.name === (globalThis.kRecords.all().find((x) => x.id === f.id) || {}).person) patch.person = name; else patch.product = name; }
+        ok = globalThis.kRecords.update(f.id, patch);
+      }
+      if (!ok) { err.textContent = L('சேமிக்க முடியவில்லை', "Couldn't save. Try again."); return; }
+      closeSheet(); render(); if (globalThis.kRenderHome) globalThis.kRenderHome();
+    });
+    const first = form.querySelector('input'); if (first) first.focus();
+  }
+  function openDelete(type, id) {
+    closeSheet();
+    let label = '', amt = '';
+    if (type === 'e') { const e = globalThis.kApp.entries().find((x) => String(x.ts) === String(id)); if (!e) return; label = nameOf(e); amt = e.k === 'sale' ? rs(e.r) : '−' + rs(e.net); }
+    else { const r = globalThis.kRecords.all().find((x) => x.id === id); if (!r) return; label = r.person || r.product || r.detail || ''; amt = r.amount != null ? rs(r.amount) : ''; }
+    sheet = document.createElement('div'); sheet.className = 'hsheetwrap center';
+    sheet.innerHTML = `<div class="hsheet hdel" role="alertdialog" aria-modal="true" aria-labelledby="hdelT">
+      <div class="hdicon">${ICON.del}</div><h3 id="hdelT">${esc(L('இந்தப் பதிவை நீக்கவா?', 'Delete this entry?'))}</h3><p class="note">${esc(L('இதைத் திரும்பப் பெற முடியாது.', "This can't be undone."))}</p>
+      <div class="erow"><b data-keep>${esc(label)}</b><span class="amt num">${esc(amt)}</span></div>
+      <div class="rvbar" style="position:static;margin:0"><button type="button" class="btn" data-hclose>${esc(L('ரத்து', 'Cancel'))}</button><button type="button" class="btn hdelgo" data-hdelgo="${type}:${esc(id)}">${ICON.del}${esc(L('நீக்கு', 'Delete'))}</button></div></div>`;
+    document.body.appendChild(sheet);
+    sheet.querySelector('[data-hclose]').focus();
+  }
+
+  /* ---------- download (CSV that opens in Excel, Tamil included) ---------- */
+  function csv(key) {
+    const all = { entries: (globalThis.kApp.entries() || []), records: globalThis.kRecords ? globalThis.kRecords.all() : [] };
+    const rows = [];
+    for (const e of all.entries) rows.push({ ts: e.ts, src: e.s === 'shop' ? 'Shop Mode' : 'Voice', type: e.k === 'sale' ? 'Sale' : e.k === 'expense' ? 'Expense' : e.k || '', item: e.ta && e.p && e.ta !== e.p ? `${e.p} (${e.ta})` : e.p || e.ta || '', person: '', qty: e.k === 'sale' ? e.q : '', amount: e.k === 'sale' ? e.r : Math.abs(e.net), profit: e.k === 'sale' && e.nc ? '' : e.net, words: e.text || '' });
+    for (const r of all.records) rows.push({ ts: r.ts, src: 'Shop Mode', type: KIND[r.kind] ? KIND[r.kind][1] : r.kind, item: r.product || r.detail || '', person: r.person || '', qty: r.qty || '', amount: r.amount ?? '', profit: '', words: r.words || '' });
+    const list = rows.filter((r) => key === 'all' || dayKey(r.ts) === key).sort((a, b) => a.ts - b.ts);
+    const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? '"' + s.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"' : s; };
+    const head = ['Date', 'Time', 'Source', 'Type', 'Item', 'Person', 'Qty', 'Amount (Rs)', 'Profit (Rs)', 'Words heard'];
+    const body = list.map((r) => { const d = new Date(r.ts); return [dayKey(r.ts), pad(d.getHours()) + ':' + pad(d.getMinutes()), r.src, r.type, r.item, r.person, r.qty, r.amount, r.profit, r.words].map(q).join(','); });
+    return { text: '﻿' + [head.join(','), ...body].join('\r\n'), count: list.length };
+  }
+  async function download(key) {
+    const { text, count } = csv(key);
+    const app = globalThis.kApp;
+    if (!count) { if (app) app.status(L('பதிவிறக்க எதுவும் இல்லை.', 'Nothing to download yet.'), true); return; }
+    const name = `kanakku-${key === 'all' ? 'all-' + dayKey(Date.now()) : key}.csv`;
+    const cap = window.Capacitor, P = cap && cap.isNativePlatform && cap.isNativePlatform() ? cap.Plugins || {} : null;
+    if (P && P.Filesystem && P.Share) {   // inside the Android app: save the file, then let the owner share or save it
+      try {
+        const b64 = btoa(unescape(encodeURIComponent(text)));
+        const w = await P.Filesystem.writeFile({ path: name, data: b64, directory: 'CACHE' });
+        await P.Share.share({ title: name, url: w.uri, dialogTitle: L('கோப்பைச் சேமி அல்லது அனுப்பு', 'Save or send the file') });
+        return;
+      } catch (e) { if (String(e && e.message || e).match(/cancel/i)) return; }
+    }
+    const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    if (app) app.status(L(`${count} பதிவுகள் பதிவிறக்கப்பட்டன (${name}).`, `Downloaded ${count} entries (${name}).`), false, 'ok');
+  }
+  globalThis.kDownload = download;
+
+  /* ---------- events ---------- */
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) { if (sheet && e.target === sheet) closeSheet(); return; }
+    if (b.dataset.hf) { filter = b.dataset.hf; render(); }
+    else if (b.dataset.day) { openDay = b.dataset.day; render(); window.scrollTo({ top: 0 }); }
+    else if (b.hasAttribute('data-hback')) { openDay = null; render(); }
+    else if (b.dataset.dl) download(b.dataset.dl);
+    else if (b.dataset.edit) { const i = b.dataset.edit.indexOf(':'); openEdit(b.dataset.edit.slice(0, i), b.dataset.edit.slice(i + 1)); }
+    else if (b.dataset.del) { const i = b.dataset.del.indexOf(':'); openDelete(b.dataset.del.slice(0, i), b.dataset.del.slice(i + 1)); }
+    else if (b.dataset.hdelgo) {
+      const i = b.dataset.hdelgo.indexOf(':'), type = b.dataset.hdelgo.slice(0, i), id = b.dataset.hdelgo.slice(i + 1);
+      if (type === 'e') globalThis.kApp.deleteEntry(+id); else globalThis.kRecords.remove(id);
+      closeSheet(); render(); if (globalThis.kRenderHome) globalThis.kRenderHome();
+    }
+    else if (b.hasAttribute('data-hclose')) closeSheet();
+    else if (b.dataset.sess) { if (globalThis.kShowShopSession) globalThis.kShowShopSession(+b.dataset.sess); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet) closeSheet(); });
+  document.addEventListener('kanakku:page', (e) => { if (e.detail === 'history') render(); else closeSheet(); });
+  new MutationObserver(() => { if ($('#app').dataset.page === 'history') render(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+})();
