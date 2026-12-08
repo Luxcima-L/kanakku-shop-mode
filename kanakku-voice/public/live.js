@@ -12,7 +12,7 @@
   const $ = (s) => document.querySelector(s);
   const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
   const IN_RATE = 16000, OUT_RATE = 24000;
-  let ws = null, stream = null, micCtx = null, proc = null, src = null, outCtx = null;
+  let ws = null, stream = null, micCtx = null, proc = null, src = null, outCtx = null, outNode = null;
   let quietUntil = 0, heardVoice = 0, deafTimer = null;   // echo safety: the mic is muted while Kanakku speaks, and a moment after
   let heard = '', playHead = 0, sources = [], ready = false, endTimer = null, setupTimer = null, step = '', lineEl = null, lineWho = '', lastLang = 'ta';
 
@@ -113,7 +113,7 @@
     const bin = atob(b64), n = bin.length >> 1, buf = outCtx.createBuffer(1, n, OUT_RATE), ch = buf.getChannelData(0);
     for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
     if (outCtx.state === 'suspended') outCtx.resume().catch(() => {});
-    const s = outCtx.createBufferSource(); s.buffer = buf; s.connect(outCtx.destination);
+    const s = outCtx.createBufferSource(); s.buffer = buf; s.connect(outNode || outCtx.destination);
     const t = Math.max(outCtx.currentTime + 0.02, playHead); s.start(t); playHead = t + buf.duration;
     sources.push(s); s.onended = () => { sources = sources.filter((x) => x !== s); if (!sources.length) quietUntil = performance.now() + 450; };
     setState('Kanakku பேசுகிறது… (குறுக்கிட திரையைத் தட்டுங்கள்)', 'Kanakku is speaking… (tap to interrupt)', 'speak');
@@ -140,7 +140,7 @@
     return out;
   }
   async function startMic() {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });   // phone echo cancellation switches Android to quiet call volume; Kanakku mutes the mic while it speaks instead
     const AC = window.AudioContext || window.webkitAudioContext;
     try { src = micCtx.createMediaStreamSource(stream); }
     catch (e) { try { micCtx.close(); } catch (e2) { /* ignore */ } micCtx = new AC(); src = micCtx.createMediaStreamSource(stream); }   // e.g. Firefox: resample ourselves
@@ -263,6 +263,12 @@
       const AC = window.AudioContext || window.webkitAudioContext;
       // Both audio contexts are created inside the tap, so phones allow sound and the microphone.
       outCtx = new AC(); try { micCtx = new AC({ sampleRate: IN_RATE }); } catch (e) { micCtx = new AC(); }
+      // Louder, clearer voice: a gentle compressor evens out the level, then a boost (the compressor keeps it from distorting).
+      try {
+        const comp = outCtx.createDynamicsCompressor(); comp.threshold.value = -24; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.2;
+        const gain = outCtx.createGain(); gain.gain.value = 2.2;
+        comp.connect(gain); gain.connect(outCtx.destination); outNode = comp;
+      } catch (e) { outNode = null; }
       if (outCtx.state === 'suspended') await outCtx.resume();
       step = '1 pass';
       const r = await fetch('/api/live-token', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
@@ -327,7 +333,7 @@
     try { if (stream) stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
     try { if (micCtx) micCtx.close(); } catch (e) { /* ignore */ }
     try { if (outCtx) outCtx.close(); } catch (e) { /* ignore */ }
-    proc = src = stream = micCtx = outCtx = null;
+    proc = src = stream = micCtx = outCtx = outNode = null;
     globalThis.kLiveOn = false; $('#app').classList.remove('is-live');
     if (hidePanel) panel().hidden = true;
   }
