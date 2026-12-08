@@ -1,0 +1,56 @@
+# Builds the Kanakku Android app (APK) on GitHub's computers.
+# The app opens https://kanakku-shop-mode.vercel.app, so web changes appear in the app without a new build.
+# A new build is only needed when files in android-app/ change.
+# Download: Actions tab -> latest "Android APK" run -> Artifacts -> kanakku-apk
+name: Android APK
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "android-app/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Capacitor
+        run: npm ci --no-audit --no-fund
+
+      - name: Copy config into the Android project
+        run: npx cap sync android
+
+      - name: Build the APK
+        working-directory: android-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Name the file
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Kanakku.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kanakku-apk
+          path: android-app/Kanakku.apk
+          retention-days: 30

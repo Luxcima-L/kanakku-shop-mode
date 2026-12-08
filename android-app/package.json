@@ -1,0 +1,16 @@
+{
+  "name": "kanakku-android",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Kanakku Android app: opens the Kanakku Shop Mode web app. © 2026 Luxcima L. All rights reserved.",
+  "scripts": {
+    "sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.1",
+    "@capacitor/core": "9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.1.1"
+  }
+}

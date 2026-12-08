@@ -1,0 +1,14 @@
+{
+  "appId": "com.luxcima.kanakku",
+  "appName": "Kanakku",
+  "webDir": "www",
+  "server": {
+    "url": "https://kanakku-shop-mode.vercel.app",
+    "cleartext": false,
+    "errorPath": "error.html"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}
