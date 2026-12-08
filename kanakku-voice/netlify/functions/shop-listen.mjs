@@ -21,10 +21,12 @@ Your job for this piece:
    - return: something given back.
    - note: other business information (stock running low, an order to deliver, a reminder, a customer request).
 3. For each item give your confidence: "high" when the words were clear, "low" when you are guessing.
-4. Use the owner's known products and prices (given below) to understand short sentences like "rendu laddu" (two laddu).
+4. Use the owner's known products and prices (given below) ONLY as a dictionary to understand words you clearly hear, like "rendu laddu" (two laddu). The list is NOT what happened: never create a sale, price or talk line just because a product is on the list.
 5. The piece may start in the middle of a conversation. You may get what was heard in the PREVIOUS piece: use it only to understand this piece (who is speaking, which product or person a number belongs to). Report only items said in THIS piece, but complete them with the earlier context (for example, the final agreed price of a sale that started earlier).
 6. Keep numbers with the thing they belong to: a bargaining price is not a credit, and a credit needs a person or a clear "owes". If unsure, confidence is "low".
 7. Do not invent anything that was not said. If there was no clear speech, "heard" is "" and "items" is [].
+8. Silence, very quiet audio, hiss, or a muted/cut microphone (for example during a phone or WhatsApp call) is NOT a conversation. Then "heard" is "", "talk" is [] and "items" is []. Never write a believable shop conversation to fill silence: an empty answer is always better than a made-up one.
+9. Every item must come from words in "heard": its "words" field must be copied from "heard". If you cannot point to the exact words, do not report the item.
 
 Return ONLY one JSON object:
 {"heard": "...", "language": "ta|en|hi|mixed|none",
@@ -75,6 +77,19 @@ export function cleanItems(list) {
   }));
 }
 
+// Last lock on the server: a sale only counts if the words it came from are really in what Gemini wrote down.
+const norm = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+export function backedByHeard(items, heard) {
+  const h = norm(heard);
+  if (h.split(" ").filter(Boolean).length < 2) return [];   // almost nothing was heard: no items at all
+  return items.filter((it) => {
+    const w = norm(it.words).split(" ").filter(Boolean);
+    if (!w.length) return false;
+    const found = w.filter((x) => h.includes(x)).length;
+    return found / w.length >= 0.7;   // most of the item's words must be in the transcript
+  });
+}
+
 export default async (req) => {
   const refused = await guard(req, "shop", 1500);
   if (refused) return refused;
@@ -109,12 +124,15 @@ export default async (req) => {
     { inline_data: { mime_type: mime, data: bytes.toString("base64") } },
   ], 2500);
   if (!g) return fail(502, "Gemini could not listen to this piece. It will try the next one.");
+  const heard = cleanStr(String(g.x?.heard || ""), 4000);
+  const language = cleanStr(String(g.x?.language || ""), 10);
+  const nothing = !heard || language === "none";
   return ok({
     by: g.model,
-    heard: cleanStr(String(g.x?.heard || ""), 4000),
-    language: cleanStr(String(g.x?.language || ""), 10),
-    items: cleanItems(g.x?.items),
-    talk: cleanTalk(g.x?.talk),
+    heard,
+    language,
+    items: nothing ? [] : backedByHeard(cleanItems(g.x?.items), heard),
+    talk: nothing ? [] : cleanTalk(g.x?.talk),
   });
 };
 

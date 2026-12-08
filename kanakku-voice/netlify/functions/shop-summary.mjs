@@ -15,6 +15,7 @@ Write the owner a clear summary of this Shop Mode session:
 - Anything unclear that the owner should check.
 - ALL the other talk too (this is a test, so nothing is left out): group it by topic (customer, family, personal, phone_call, background, other) and write one or two plain sentences for each topic that came up.
 Calculate every total yourself, carefully, and show the numbers you added.
+Use ONLY the pieces given. Never add a sale, price or talk that is not in them, and never use the product list to fill gaps: the list is only a dictionary.
 
 Return ONLY one JSON object:
 {"summary_ta": "4 to 7 short sentences in everyday spoken Tamil (Tamil script), like telling the owner what happened",

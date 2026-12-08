@@ -63,26 +63,45 @@ public class ShopListenService extends Service {
     private String previousHeard = "";
     private PowerManager.WakeLock wake;
     private int mediaSecs = 0;   // seconds in this piece while a video or song played on the phone
+    private int callSecs = 0;    // seconds in this piece while a phone or WhatsApp call was on
+    private int loudSecs = 0;    // seconds in this piece with voice-level sound at the mic
+    static final int LOUD = 1000;   // mic level (0-32767) that counts as someone speaking near the phone
 
-    // Every second: is the phone itself playing a video or music (YouTube, Shorts, songs)?
+    // Every second: is the phone playing a video or music, is a call on, and is anyone speaking?
     private final Runnable mediaCheck = new Runnable() {
         @Override public void run() {
             if (!running) return;
-            try { AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE); if (am != null && am.isMusicActive()) mediaSecs++; } catch (Exception ignored) { }
+            try {
+                AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                if (am != null) {
+                    if (am.isMusicActive()) mediaSecs++;
+                    int mode = am.getMode();   // a phone or WhatsApp call takes the mic: Kanakku would only get silence
+                    if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION) callSecs++;
+                }
+            } catch (Exception ignored) { }
+            try { if (recorder != null && recorder.getMaxAmplitude() >= LOUD) loudSecs++; } catch (Exception ignored) { }
             handler.postDelayed(this, 1000);
         }
     };
 
+    // Decides what happens to a finished piece. Only pieces with real speech go to Gemini,
+    // so Gemini is never asked to "hear" silence (that is when it makes things up).
+    private void finishPiece(File done, long at, int media, int call, int loud) {
+        if (done == null) return;
+        String skip = call >= 3 ? "call" : media >= 8 ? "video" : loud < 2 ? "quiet" : null;
+        if (skip == null) { upload(done, at); return; }
+        done.delete();
+        previousHeard = "";   // old words must not leak into the next piece
+        note(at, skip);
+    }
+
     private final Runnable rotate = new Runnable() {
         @Override public void run() {
             if (!running) return;
-            File done = current; long doneAt = currentStart; int media = mediaSecs; mediaSecs = 0;
+            File done = current; long doneAt = currentStart; int media = mediaSecs, call = callSecs, loud = loudSecs; mediaSecs = callSecs = loudSecs = 0;
             stopRecorder();
             startRecorder();
-            if (done != null) {
-                if (media >= 8) { done.delete(); note(doneAt, "video"); }   // a video or song played on the phone: this piece is not sent to Gemini
-                else upload(done, doneAt);
-            }
+            finishPiece(done, doneAt, media, call, loud);
             try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NOTE_ID, notification()); } catch (Exception ignored) { }
             handler.postDelayed(this, PIECE_MS);
         }
@@ -107,7 +126,7 @@ public class ShopListenService extends Service {
         if (uploads.isShutdown()) uploads = Executors.newSingleThreadExecutor();
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("finished", false).apply();
         running = true; startedAt = System.currentTimeMillis(); piecesSent = 0; previousHeard = "";
-        startRecorder(); mediaSecs = 0;
+        startRecorder(); mediaSecs = callSecs = loudSecs = 0;
         handler.postDelayed(rotate, PIECE_MS);
         handler.postDelayed(mediaCheck, 1000);
         return START_NOT_STICKY;
@@ -249,9 +268,9 @@ public class ShopListenService extends Service {
         if (!running) { stopSelf(); return; }
         running = false;
         handler.removeCallbacks(rotate); handler.removeCallbacks(mediaCheck);
-        File last = current; long lastAt = currentStart; int media = mediaSecs;
+        File last = current; long lastAt = currentStart; int media = mediaSecs, call = callSecs, loud = loudSecs;
         stopRecorder();
-        if (last != null) { if (media >= 8) { last.delete(); note(lastAt, "video"); } else upload(last, lastAt); }   // the last piece still goes to Gemini
+        finishPiece(last, lastAt, media, call, loud);   // the last piece is checked the same way
         uploads.shutdown();
         new Thread(() -> {
             try { uploads.awaitTermination(60, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }

@@ -14,7 +14,24 @@
   const hhmm = (t) => new Date(t).toTimeString().slice(0, 5);
   const lab = (t) => (TOPIC[t] ? (en() ? TOPIC[t][1] : TOPIC[t][0]) : t);
   const pickL = (v) => (v && typeof v === 'object' ? (en() ? v.en || v.ta : v.ta || v.en) || '' : String(v || ''));   // Gemini gives Tamil and English
-  const noteText = (n) => (n === 'video' ? (en() ? 'Skipped: video or music was playing on the phone' : 'விடப்பட்டது: போனில் வீடியோ/பாட்டு ஓடியது') : n);
+  const NOTES = {
+    video: ['விடப்பட்டது: போனில் வீடியோ/பாட்டு ஓடியது', 'Skipped: video or music was playing on the phone'],
+    call: ['விடப்பட்டது: போன் / WhatsApp அழைப்பு நடந்தது', 'Skipped: a phone or WhatsApp call was on'],
+    quiet: ['அமைதி: யாரும் பேசவில்லை, Gemini-க்கு அனுப்பவில்லை', 'Quiet: no one spoke, not sent to Gemini'],
+  };
+  const noteText = (n) => (NOTES[n] ? NOTES[n][en() ? 1 : 0] : n);
+  // Back-to-back skipped pieces with the same reason show as one line ("20:01–20:39 · 78 pieces").
+  const mergeNotes = (list) => {
+    const out = [];
+    for (const p of list) {
+      const prev = out[out.length - 1];
+      if (p.note && prev && prev.note === p.note) { prev.count++; prev.endTime = p.time; continue; }
+      out.push(p.note ? { ...p, count: 1, endTime: p.time } : p);
+    }
+    return out;
+  };
+  const noteTime = (p) => (p.count > 1 ? `${p.time}–${p.endTime}` : p.time);
+  const noteLabel = (p) => noteText(p.note) + (p.count > 1 ? ` · ${p.count} ${en() ? 'pieces' : 'பகுதி'}` : '');
   const TOPIC = { business: ['வியாபாரம்', 'Business'], customer: ['வாடிக்கையாளர் பேச்சு', 'Customer talk'], family: ['குடும்பம்', 'Family'], personal: ['தனிப்பட்டது', 'Personal'], phone_call: ['போன் கால்', 'Phone call'], background: ['பின்னணி (TV, சத்தம்)', 'Background (TV, noise)'], other: ['மற்றவை', 'Other'] };
 
   let on = false, stream = null, rec = null, mime = '', pieceTimer = null, clock = null, wake = null;
@@ -58,8 +75,8 @@
       setStatus(`கேட்கிறேன் · ${t} · ${session.pieces.length} பகுதி · ${sales} விற்பனை கண்டது`, `Listening · ${t} · ${session.pieces.length} pieces · ${sales} sales found`);
     }
     const last = $('#shopLast'); if (!last) return;
-    const recent = session ? session.pieces.slice(-3).reverse() : [];
-    last.innerHTML = recent.map((p) => `<div class="shoprow"><b>${esc(p.time)}</b> ${p.note ? `<small>${esc(noteText(p.note))}</small>` : p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
+    const recent = session ? mergeNotes(session.pieces).slice(-3).reverse() : [];
+    last.innerHTML = recent.map((p) => `<div class="shoprow"><b>${esc(p.note ? noteTime(p) : p.time)}</b> ${p.note ? `<small>${esc(noteLabel(p))}</small>` : p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
       ? p.items.slice(0, 4).map((i) => `<span class="tchip k-${esc(i.kind)}">${esc(i.kind)}${i.product ? ' · ' + esc(i.product) : ''}${i.qty ? ' ×' + esc(i.qty) : ''}${i.total || i.price_each ? ' · ' + rs(i.total || i.price_each) : ''}</span>`).join(' ')
       : `<small>${esc((p.heard || '').slice(0, 90)) || (en() ? '(no speech)' : '(பேச்சு இல்லை)')}</small>`}</div>`).join('');
     $('#shopLastBtn').hidden = on || !load().some((s) => s.summary || (s.pieces && s.pieces.length));
@@ -96,10 +113,11 @@
     if (!session) return;
     const piece = { time: hhmm(at), t: at, heard: '', items: [] };
     if (blob.size < 1500) { piece.heard = ''; piece.skipped = true; session.pieces.push(piece); saveSession(); render(); return; }   // empty recording: nothing to send
+    if (spoke < 5) { piece.note = 'quiet'; session.pieces.push(piece); saveSession(); render(); return; }   // under 1 second of voice: Gemini is never asked to hear silence
     const fd = new FormData();
     fd.append('file', blob, /mp4/.test(blob.type) ? 'piece.m4a' : /ogg/.test(blob.type) ? 'piece.ogg' : 'piece.webm');
     fd.append('products', JSON.stringify(products()));
-    const prev = session.pieces.filter((p) => p.heard).slice(-1)[0];
+    const before = session.pieces[session.pieces.length - 1], prev = before && before.heard ? before : null;   // only the piece just before, never older words across a quiet gap
     if (prev) fd.append('previous', prev.heard.slice(-1200));
     const job = (async () => {
       try {
@@ -107,7 +125,8 @@
         const d = await r.json().catch(() => null);
         if (r.status === 401 && globalThis.kShowLogin) { globalThis.kShowLogin(); throw new Error(en() ? 'Please log in' : 'உள்நுழையுங்கள்'); }
         if (!r.ok || !d) throw new Error((d && d.error) || 'Gemini error');
-        piece.heard = (d.heard || '').slice(0, 900); piece.talk = Array.isArray(d.talk) ? d.talk.slice(0, 20) : [];   // kept short so a whole day fits in the phone's storage piece.items = Array.isArray(d.items) ? d.items : [];
+        piece.heard = (d.heard || '').slice(0, 900); piece.talk = Array.isArray(d.talk) ? d.talk.slice(0, 20) : [];   // kept short so a whole day fits in the phone's storage
+        piece.items = Array.isArray(d.items) ? d.items : [];
       } catch (e) { piece.error = String(e.message || e).slice(0, 80); }
       session.pieces.push(piece); session.pieces.sort((a, b) => a.t - b.t); saveSession(); render();
     })();
@@ -214,9 +233,9 @@
         ${(x.notes || []).length ? `<div class="box note" data-keep><p class="shopsec"><span data-l="ta">குறிப்புகள்</span><span data-l="en">Notes</span></p><ul style="margin:0;padding-left:18px">${x.notes.map((n) => `<li>${esc(pickL(n))}</li>`).join('')}</ul></div>` : ''}
         ${(x.unclear || []).length ? `<div class="warn" role="note" data-keep><div><b data-l="ta">சரிபாருங்கள்</b><b data-l="en">Please check</b><ul style="margin:4px 0 0;padding-left:18px">${x.unclear.map((n) => `<li>${esc(pickL(n))}</li>`).join('')}</ul></div></div>` : ''}`;
     }
-    const transcript = heardPieces.filter((p) => p.note || p.error || p.heard || (p.talk && p.talk.length)).map((p) => `<div class="tline"><span class="tt">${esc(p.time)}</span><div class="tx">${p.note ? `<div><span class="tchip t-background">${esc(noteText(p.note))}</span></div>` : p.error ? `<div class="neg">${esc(p.error)}</div>` : (p.talk && p.talk.length) ? p.talk.map((t) => `<div><span class="tchip t-${esc(t.topic)}">${esc(lab(t.topic))}</span>${t.who && t.who !== 'Unknown' ? `<span class="who">${esc(t.who)}:</span>` : ''}<span>${esc(t.text)}</span></div>`).join('') : `<div>${esc(p.heard)}</div>`}</div></div>`).join('');
+    const transcript = mergeNotes(heardPieces.filter((p) => p.note || p.error || p.heard || (p.talk && p.talk.length))).map((p) => `<div class="tline"><span class="tt">${esc(p.note ? noteTime(p) : p.time)}</span><div class="tx">${p.note ? `<div><span class="tchip t-background">${esc(noteLabel(p))}</span></div>` : p.error ? `<div class="neg">${esc(p.error)}</div>` : (p.talk && p.talk.length) ? p.talk.map((t) => `<div><span class="tchip t-${esc(t.topic)}">${esc(lab(t.topic))}</span>${t.who && t.who !== 'Unknown' ? `<span class="who">${esc(t.who)}:</span>` : ''}<span>${esc(t.text)}</span></div>`).join('') : `<div>${esc(p.heard)}</div>`}</div></div>`).join('');
     $('#shopResult').innerHTML = `<article class="card"><span class="tag">SHOP MODE · TEST</span>
-      <p class="note" style="margin:0"><span data-l="ta">${esc(hhmm(s.start))} முதல் ${dur} நிமிடம் · ${heardPieces.length} பகுதி கேட்டது</span><span data-l="en">From ${esc(hhmm(s.start))} for ${dur} min · ${heardPieces.length} pieces heard</span></p>
+      <p class="note" style="margin:0"><span data-l="ta">${esc(hhmm(s.start))} முதல் ${dur} நிமிடம் · ${heardPieces.filter((p) => !p.note).length} பகுதி கேட்டது</span><span data-l="en">From ${esc(hhmm(s.start))} for ${dur} min · ${heardPieces.filter((p) => !p.note).length} pieces heard</span></p>
       ${body}
       <details class="box note shopdet" data-keep><summary><span data-l="ta">Gemini கேட்டது முழுதும்</span><span data-l="en">Everything Gemini heard</span></summary><div class="tlist">${transcript || '—'}</div></details>
       <p class="note" style="margin:0"><span data-l="ta">சோதனை: இது உங்கள் கணக்கில் தானாகச் சேர்க்கப்படாது.</span><span data-l="en">Test: this is not added to your accounts automatically.</span></p>
