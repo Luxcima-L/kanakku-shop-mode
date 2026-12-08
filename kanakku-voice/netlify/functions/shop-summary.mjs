@@ -5,7 +5,7 @@ import { askGeminiJson, cleanItems } from "./shop-listen.mjs";
 
 const SUMMARY = `You are Kanakku (கணக்கு), a friendly profit assistant for small shops in Tamil Nadu.
 Shop Mode was ON and you listened to the shop. You get the owner's known products (with buying cost and selling price when known)
-and, for each ~30-second piece in time order: the time, what was heard, and the business items found.
+and, for each ~30-second piece where something business-related was said (in time order, possibly over a whole day): the time, a short part of what was heard, and the business items found.
 
 Write the owner a clear summary of this Shop Mode session:
 - Every sale in order: time, item, quantity, amount. Count a sale only once even if it was mentioned in two pieces.
@@ -30,15 +30,15 @@ export default async (req) => {
   if (refused) return refused;
   let body;
   try { body = await req.json(); } catch { return fail(400, "Bad request"); }
-  const pieces = (Array.isArray(body?.pieces) ? body.pieces : []).slice(-400).map((p) => ({
-    time: cleanStr(p?.time, 8), heard: cleanStr(p?.heard, 1500), items: cleanItems(p?.items),
+  const pieces = (Array.isArray(body?.pieces) ? body.pieces : []).slice(-2000).map((p) => ({   // up to a whole day of business moments
+    time: cleanStr(p?.time, 8), heard: cleanStr(p?.heard, 400), items: cleanItems(p?.items),
   })).filter((p) => p.heard || p.items.length);
   const products = (Array.isArray(body?.products) ? body.products : []).slice(0, 60).map((p) => ({
     name: cleanStr(p?.name, 40), cost: num(p?.cost), price: num(p?.price), mrp: num(p?.mrp),
   })).filter((p) => p.name);
   if (!pieces.length) return ok({ empty: true });
 
-  const g = await askGeminiJson(SUMMARY, [{ text: JSON.stringify({ known_products: products, pieces }) }], 4000, 40000);
+  const g = await askGeminiJson(SUMMARY, [{ text: JSON.stringify({ known_products: products, pieces }) }], 8000, 55000);
   if (!g) return fail(502, "Gemini could not write the summary. Please try again.");
   const x = g.x || {}, t = x.totals || {};
   const arr = (a, f, k = 60) => (Array.isArray(a) ? a.slice(0, k).map(f) : []);

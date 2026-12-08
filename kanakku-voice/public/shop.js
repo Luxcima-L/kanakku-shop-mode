@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
-  const KEY = 'kanakku-shop-v1', PIECE_MS = 30000, MAX_SESSIONS = 5;
+  const KEY = 'kanakku-shop-v1', PIECE_MS = 30000, MAX_SESSIONS = 3;
   const en = () => (globalThis.KLANG || 'ta') === 'en';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rs = (n) => (n == null ? '—' : '₹' + Math.round(n).toLocaleString('en-IN'));
@@ -85,7 +85,7 @@
         const d = await r.json().catch(() => null);
         if (r.status === 401 && globalThis.kShowLogin) { globalThis.kShowLogin(); throw new Error(en() ? 'Please log in' : 'உள்நுழையுங்கள்'); }
         if (!r.ok || !d) throw new Error((d && d.error) || 'Gemini error');
-        piece.heard = d.heard || ''; piece.items = Array.isArray(d.items) ? d.items : [];
+        piece.heard = (d.heard || '').slice(0, 900);   // kept short so a whole day fits in the phone's storage piece.items = Array.isArray(d.items) ? d.items : [];
       } catch (e) { piece.error = String(e.message || e).slice(0, 80); }
       session.pieces.push(piece); session.pieces.sort((a, b) => a.t - b.t); saveSession(); render();
     })();
@@ -125,7 +125,8 @@
     await summarize(session);
   }
   async function summarize(s) {
-    const pieces = s.pieces.filter((p) => !p.skipped && !p.error).map((p) => ({ time: p.time, heard: p.heard, items: p.items }));
+    // A whole day (10-12 hours) fits: only pieces where Gemini found something are sent, with a short part of what was heard.
+    const pieces = s.pieces.filter((p) => !p.skipped && !p.error && p.items && p.items.length).map((p) => ({ time: p.time, heard: (p.heard || '').slice(0, 400), items: p.items }));
     if (!pieces.length) { s.summary = { empty: true }; saveSession(); showSummary(s); render(); return; }
     try {
       const r = await fetch('/api/shop-summary', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pieces, products: products() }) });
