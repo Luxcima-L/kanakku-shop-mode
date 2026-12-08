@@ -127,7 +127,7 @@
   async function summarize(s) {
     // A whole day (10-12 hours) fits: only pieces where Gemini found something are sent, with a short part of what was heard.
     const pieces = s.pieces.filter((p) => !p.skipped && !p.error && p.items && p.items.length).map((p) => ({ time: p.time, heard: (p.heard || '').slice(0, 400), items: p.items }));
-    if (!pieces.length) { s.summary = { empty: true }; saveSession(); showSummary(s); render(); return; }
+    if (!pieces.length) { s.summary = s.pieces.some((p) => p.heard) ? { noBusiness: true } : { empty: true }; saveSession(); showSummary(s); render(); setStatus('ஆஃப். சுருக்கம் கீழே உள்ளது.', 'Off. The summary is below.'); return; }
     try {
       const r = await fetch('/api/shop-summary', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pieces, products: products() }) });
       const d = await r.json().catch(() => null);
@@ -149,6 +149,7 @@
     const dur = Math.max(1, Math.round(((s.end || Date.now()) - s.start) / 60000));
     let body;
     if (x.error) body = `<div class="warn" role="note"><div><b data-l="ta">சுருக்கம் கிடைக்கவில்லை</b><b data-l="en">No summary</b><span>${esc(x.error)}</span></div></div><button class="btn" id="shopRetry"><span data-l="ta">மீண்டும் முயற்சி</span><span data-l="en">Try again</span></button>`;
+    else if (x.noBusiness) body = `<div class="box note"><span data-l="ta">Gemini பேச்சைக் கேட்டது, ஆனால் விற்பனை, விலை, செலவு எதுவும் கண்டுபிடிக்கவில்லை. கீழே “Gemini கேட்டது” திறந்து பாருங்கள்.</span><span data-l="en">Gemini heard talk but found no sales, prices or expenses. Open “What Gemini heard” below to see it.</span></div>`;
     else if (x.empty) body = `<div class="box note"><span data-l="ta">இந்த நேரத்தில் Gemini எந்தப் பேச்சையும் கேட்கவில்லை.</span><span data-l="en">Gemini heard no speech in this session.</span></div>`;
     else {
       const sum = en() ? (x.summary_en || x.summary_ta) : (x.summary_ta || x.summary_en);
@@ -216,8 +217,16 @@
     if (on && e.target.closest('#mic')) { e.preventDefault(); e.stopImmediatePropagation();
       const app = globalThis.kApp; if (app) app.status(en() ? 'Shop Mode is listening. Turn it off to talk with Kanakku.' : 'Shop Mode கேட்டுக்கொண்டிருக்கிறது. Kanakku-உடன் பேச அதை ஆஃப் செய்யுங்கள்.', true); }
   }, true);
-  document.addEventListener('visibilitychange', async () => {   // screen came back: ask to keep it on again
-    if (on && !document.hidden && navigator.wakeLock && !wake) { try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* ignore */ } }
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', async () => {
+    if (!on || !session) return;
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > 3000) {   // the owner used another app or locked the phone: listening paused meanwhile
+      session.pieces.push({ time: hhmm(hiddenAt), t: hiddenAt, heard: '', items: [], error: en() ? `Paused ${Math.round((Date.now() - hiddenAt) / 1000)} s: Kanakku was not on screen` : `${Math.round((Date.now() - hiddenAt) / 1000)} வினாடி இடைநிறுத்தம்: Kanakku திரையில் இல்லை` });
+      session.pieces.sort((a, b) => a.t - b.t); saveSession(); render();
+    }
+    hiddenAt = 0;
+    if (navigator.wakeLock && !wake) { try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* ignore */ } }
   });
   render();
 })();
