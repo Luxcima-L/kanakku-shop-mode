@@ -20,7 +20,9 @@ Your job for this piece:
    - note: other business information (stock running low, an order to deliver, a reminder, a customer request).
 3. For each item give your confidence: "high" when the words were clear, "low" when you are guessing.
 4. Use the owner's known products and prices (given below) to understand short sentences like "rendu laddu" (two laddu).
-5. Do not invent anything that was not said. If there was no clear speech, "heard" is "" and "items" is [].
+5. The piece may start in the middle of a conversation. You may get what was heard in the PREVIOUS piece: use it only to understand this piece (who is speaking, which product or person a number belongs to). Report only items said in THIS piece, but complete them with the earlier context (for example, the final agreed price of a sale that started earlier).
+6. Keep numbers with the thing they belong to: a bargaining price is not a credit, and a credit needs a person or a clear "owes". If unsure, confidence is "low".
+7. Do not invent anything that was not said. If there was no clear speech, "heard" is "" and "items" is [].
 
 Return ONLY one JSON object:
 {"heard": "...", "language": "ta|en|hi|mixed|none",
@@ -69,10 +71,11 @@ export default async (req) => {
   if (refused) return refused;
   const len = Number(req.headers.get("content-length") || 0);
   if (len > MAX_BYTES + 20_000) return fail(413, "Piece too long.");
-  let file, products = [];
+  let file, products = [], previous = "";
   try {
     const form = await req.formData();
     file = form.get("file");
+    previous = cleanStr(String(form.get("previous") || ""), 1200);
     try {
       products = JSON.parse(String(form.get("products") || "[]")).slice(0, 60).map((p) => ({
         name: cleanStr(p?.name, 40), cost: n(p?.cost), price: n(p?.price), mrp: n(p?.mrp),
@@ -93,6 +96,7 @@ export default async (req) => {
     : "none yet";
   const g = await askGeminiJson(SHOP_LISTEN, [
     { text: `Owner's known products: ${known}` },
+    { text: previous ? `Heard in the PREVIOUS piece (context only): ${previous}` : "This is the first piece." },
     { inline_data: { mime_type: mime, data: bytes.toString("base64") } },
   ], 2500);
   if (!g) return fail(502, "Gemini could not listen to this piece. It will try the next one.");

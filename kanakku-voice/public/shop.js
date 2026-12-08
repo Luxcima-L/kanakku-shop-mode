@@ -73,10 +73,12 @@
   async function send(blob, at, spoke) {
     if (!session) return;
     const piece = { time: hhmm(at), t: at, heard: '', items: [] };
-    if (spoke < 3 || blob.size < 2000) { piece.heard = ''; piece.skipped = true; session.pieces.push(piece); saveSession(); render(); return; }   // silence: not sent
+    if (blob.size < 1500) { piece.heard = ''; piece.skipped = true; session.pieces.push(piece); saveSession(); render(); return; }   // empty recording: nothing to send
     const fd = new FormData();
     fd.append('file', blob, /mp4/.test(blob.type) ? 'piece.m4a' : /ogg/.test(blob.type) ? 'piece.ogg' : 'piece.webm');
     fd.append('products', JSON.stringify(products()));
+    const prev = session.pieces.filter((p) => p.heard).slice(-1)[0];
+    if (prev) fd.append('previous', prev.heard.slice(-1200));
     const job = (async () => {
       try {
         const r = await fetch('/api/shop-listen', { method: 'POST', body: fd, credentials: 'same-origin' });
@@ -132,6 +134,7 @@
       s.summary = d;
     } catch (e) { s.summary = { error: String(e.message || e).slice(0, 120) }; }
     saveSession(); showSummary(s); render();
+    setStatus('ஆஃப். சுருக்கம் கீழே உள்ளது.', 'Off. The summary is below.');
   }
 
   /* ---------- the summary card ---------- */
