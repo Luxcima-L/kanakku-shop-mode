@@ -139,6 +139,7 @@
     $('#result').innerHTML = `<article class="card"><span class="tag">SHOP MODE</span><div class="box note"><span data-l="ta">Gemini கேட்டதை எல்லாம் சேர்த்து சுருக்கம் எழுதுகிறது…</span><span data-l="en">Gemini is putting together everything it heard…</span></div></article>`;
   }
   function showSummary(s) {
+    stopSpeaking();
     const x = s.summary || {}, t = x.totals || {};
     const heardPieces = s.pieces.filter((p) => !p.skipped);
     const dur = Math.max(1, Math.round(((s.end || Date.now()) - s.start) / 60000));
@@ -152,6 +153,7 @@
         ['செலவு', 'Expenses', t.expenses], ['வாங்கியது', 'Purchases', t.purchases], ['வந்த பணம்', 'Payments received', t.payments_received], ['கடன்', 'Credit owed', t.credit_owed],
       ].filter((r) => r[2]);
       body = `<div class="box reply"><div><span class="rt" data-keep>${esc(sum)}</span></div></div>
+        <button class="btn tur" id="shopSpeak" type="button" aria-label="Read the summary aloud"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span data-l="ta">சுருக்கத்தைக் கேள்</span><span data-l="en">Listen to the summary</span></button>
         <div class="rows" data-keep>${rowsT.map((r) => `<div class="row"><span><span data-l="ta">${r[0]}</span><span data-l="en">${r[1]}</span></span><b class="num">${rs(r[2])}</b></div>`).join('')}</div>
         ${(x.sales || []).length ? `<div class="box note" data-keep><b data-l="ta">விற்பனைகள்</b><b data-l="en">Sales</b>${x.sales.map((v) => `<div class="row"><span>${esc(v.time)} · ${esc(v.item)}${v.qty ? ' ×' + esc(v.qty) : ''}</span><b class="num">${rs(v.amount)}</b></div>`).join('')}</div>` : ''}
         ${(x.credit || []).length ? `<div class="box note" data-keep><b data-l="ta">கடன்</b><b data-l="en">Credit</b>${x.credit.map((c) => `<div class="row"><span>${esc(c.person)} ${esc(c.detail)}</span><b class="num">${rs(c.amount)}</b></div>`).join('')}</div>` : ''}
@@ -168,11 +170,41 @@
     requestAnimationFrame(() => { const c = $('#result .card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   }
 
+  /* ---------- read the summary aloud (only when the owner taps the speaker button) ---------- */
+  let speaking = null;
+  function stopSpeaking() { if (speaking) { speaking.stop = true; try { speaking.audio && speaking.audio.pause(); } catch (e) { /* ignore */ } } speaking = null; setSpeakBtn(false); }
+  function setSpeakBtn(playing) { const b = $('#shopSpeak'); if (!b) return; b.classList.toggle('on', playing);
+    b.querySelectorAll('[data-l]').forEach((x) => { x.textContent = playing ? (x.dataset.l === 'ta' ? 'நிறுத்து' : 'Stop') : (x.dataset.l === 'ta' ? 'சுருக்கத்தைக் கேள்' : 'Listen to the summary'); }); }
+  function pieces(text) {   // the voice service takes short text: split at sentence ends, about 350 letters each
+    const out = []; let cur = '';
+    for (const part of text.split(/(?<=[.!?।])\s+/)) { if ((cur + ' ' + part).length > 350 && cur) { out.push(cur); cur = part; } else cur = cur ? cur + ' ' + part : part; }
+    if (cur) out.push(cur); return out.map((t) => t.slice(0, 390));
+  }
+  async function speakSummary(s) {
+    if (speaking) { stopSpeaking(); return; }
+    const x = s.summary || {}, lang = en() ? 'en' : 'ta', text = lang === 'en' ? (x.summary_en || x.summary_ta) : (x.summary_ta || x.summary_en);
+    if (!text) return;
+    const me = { stop: false, audio: null }; speaking = me; setSpeakBtn(true);
+    try {
+      for (const part of pieces(text)) {
+        if (me.stop) break;
+        const r = await fetch('/api/tts', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: part, lang }) });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d || !d.audio) throw new Error((d && d.error) || 'voice');
+        if (me.stop) break;
+        await new Promise((res) => { const a = new Audio(`data:${d.mime || 'audio/mpeg'};base64,${d.audio}`); me.audio = a; a.onended = res; a.onerror = res; a.play().catch(res); });
+      }
+    } catch (e) { const app = globalThis.kApp; if (app) app.status(en() ? 'Could not play the voice. Please try again.' : 'குரலை இயக்க முடியவில்லை. மீண்டும் முயற்சி செய்யுங்கள்.', true); }
+    if (speaking === me) { speaking = null; setSpeakBtn(false); }
+  }
+
   /* ---------- events ---------- */
   document.addEventListener('change', (e) => { if (e.target && e.target.id === 'shopToggle') { if (e.target.checked) turnOn(); else turnOff(); } });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'shopLastBtn') { const all = load(); const s = all[all.length - 1]; if (s) { if (s.summary) showSummary(s); else { session = s; showWorking(); summarize(s); } } }
+    else if (b.id === 'shopSpeak') { const all = load(); const s = all[all.length - 1]; if (s) speakSummary(s); }
+    else if (b.id === 'closeBtn') stopSpeaking();
     else if (b.id === 'shopRetry') { const all = load(); const s = all[all.length - 1]; if (s) { session = s; showWorking(); summarize(s); } }
   });
   // While Shop Mode listens, the big mic (live conversation) waits: both cannot use the microphone at once.
