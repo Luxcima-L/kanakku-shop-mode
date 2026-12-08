@@ -26,7 +26,8 @@ export default async (req) => {
     if (!(await kvUnder(`lim:signup:${clientIp(req).replace(/[^a-zA-Z0-9.:]/g, "_")}:${Math.floor(Date.now() / 36e5)}`, 5, 3600))) return fail(429, "Too many sign-ups. Please try again later.");
   } catch { return fail(503, "Please try again"); }
   const need = env("SIGNUP_CODE");
-  if (need && !same(code.toUpperCase(), need.toUpperCase())) { await new Promise((r) => setTimeout(r, 400)); return fail(403, "Wrong shop invite code."); }
+  const norm = (v) => String(v).normalize("NFKC").toUpperCase().replace(/[\s\-\u2010-\u2015\u2212_.·]/g, "");   // ignore capitals, spaces, dashes and dots that phone keyboards add
+  if (need && !same(norm(code), norm(need))) { await new Promise((r) => setTimeout(r, 400)); return fail(403, "Wrong shop invite code."); }
   let r;
   try { r = await createAccount(phone, pin); } catch { return fail(503, "Please try again"); }
   if (r === "taken") return fail(409, "This number already has an account. Sign in instead.");
