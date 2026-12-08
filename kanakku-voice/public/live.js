@@ -115,7 +115,7 @@
   function addLine(who, text) {
     const log = $('#liveLog'); if (!log || !text) return;
     // Show Indian scripts (Devanagari to Malayalam and Sinhala), English letters, numbers and common punctuation.
-    text = text.replace(/[^\u0900-\u0DFF\u0020-\u007E\u00A0\u20B9\u2018-\u201D\u2013\u2014\u2026\u0600-\u06FF\u0980-\u09FF\n]/g, '');
+    text = text.replace(/[^\u0900-\u0DFF\u0020-\u007E\u00A0\u20B9\u2018-\u201D\u2013\u2014\u2026\u200C\u200D\u0600-\u06FF\n]/g, '');
     saveTalkLine(who, text);
     const newLine = !lineEl || lineWho !== who;
     if (newLine && !/[\p{L}\p{N}]/u.test(text)) return;   // never start a bubble with no words in it
