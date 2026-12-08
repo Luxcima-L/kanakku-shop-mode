@@ -9,6 +9,8 @@ People in it: the owner, maybe staff, and customers. They speak Tamil, Tanglish 
 
 Your job for this piece:
 1. Write down everything that was said ("heard"): Tamil words in Tamil script, English words in English letters, every amount and quantity as digits. Mark who speaks when it is clear, like "Owner:" or "Customer:". Do not translate.
+   Write ONLY words you really hear. If a word or part is not clear, write [unclear] there. Never guess or make up words to fill a gap. If you hear only noise, TV or music without clear words, say so in one short line like "[TV in background]".
+1b. Split everything said into short lines and label each one ("talk"): business (sales, prices, stock, money), customer (customer chatting, not money), family, personal, phone_call, background (TV, radio, street), other.
 2. Find every money or business event that was said ("items"):
    - sale: what was sold, how many, price for one piece or total. During bargaining ("800? 700 kudunga… sari 750") keep ONLY the final agreed price.
    - purchase: stock bought from a supplier, with quantity and cost.
@@ -26,6 +28,7 @@ Your job for this piece:
 
 Return ONLY one JSON object:
 {"heard": "...", "language": "ta|en|hi|mixed|none",
+ "talk": [{"topic": "business|customer|family|personal|phone_call|background|other", "who": "Owner|Customer|Staff|Unknown", "text": "..."}],
  "items": [{"kind": "sale|purchase|expense|price|payment|credit|return|note", "product": "...", "qty": number|null,
             "price_each": number|null, "total": number|null, "cost_each": number|null, "person": "..."|null,
             "words": "the exact words this came from", "detail": "short plain-English explanation", "confidence": "high|low"}]}`;
@@ -53,6 +56,12 @@ export async function askGeminiJson(system, parts, maxTokens, ms = 25000) {
   return null;
 }
 
+const TOPICS = ["business", "customer", "family", "personal", "phone_call", "background", "other"];
+export function cleanTalk(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 40).map((t) => ({
+    topic: TOPICS.includes(t?.topic) ? t.topic : "other", who: cleanStr(t?.who, 20) || "Unknown", text: cleanStr(t?.text, 300),
+  })).filter((t) => t.text);
+}
 const KINDS = ["sale", "purchase", "expense", "price", "payment", "credit", "return", "note"];
 const n = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1e8 ? v : null);
 export function cleanItems(list) {
@@ -105,6 +114,7 @@ export default async (req) => {
     heard: cleanStr(String(g.x?.heard || ""), 4000),
     language: cleanStr(String(g.x?.language || ""), 10),
     items: cleanItems(g.x?.items),
+    talk: cleanTalk(g.x?.talk),
   });
 };
 

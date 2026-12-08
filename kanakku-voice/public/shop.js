@@ -12,6 +12,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rs = (n) => (n == null ? '—' : '₹' + Math.round(n).toLocaleString('en-IN'));
   const hhmm = (t) => new Date(t).toTimeString().slice(0, 5);
+  const TOPIC = { business: ['வியாபாரம்', 'Business'], customer: ['வாடிக்கையாளர் பேச்சு', 'Customer talk'], family: ['குடும்பம்', 'Family'], personal: ['தனிப்பட்டது', 'Personal'], phone_call: ['போன் கால்', 'Phone call'], background: ['பின்னணி (TV, சத்தம்)', 'Background (TV, noise)'], other: ['மற்றவை', 'Other'] };
 
   let on = false, stream = null, rec = null, mime = '', pieceTimer = null, clock = null, wake = null;
   let actx = null, analyser = null, levelTimer = null, loud = 0;
@@ -85,7 +86,7 @@
         const d = await r.json().catch(() => null);
         if (r.status === 401 && globalThis.kShowLogin) { globalThis.kShowLogin(); throw new Error(en() ? 'Please log in' : 'உள்நுழையுங்கள்'); }
         if (!r.ok || !d) throw new Error((d && d.error) || 'Gemini error');
-        piece.heard = (d.heard || '').slice(0, 900);   // kept short so a whole day fits in the phone's storage piece.items = Array.isArray(d.items) ? d.items : [];
+        piece.heard = (d.heard || '').slice(0, 900); piece.talk = Array.isArray(d.talk) ? d.talk.slice(0, 20) : [];   // kept short so a whole day fits in the phone's storage piece.items = Array.isArray(d.items) ? d.items : [];
       } catch (e) { piece.error = String(e.message || e).slice(0, 80); }
       session.pieces.push(piece); session.pieces.sort((a, b) => a.t - b.t); saveSession(); render();
     })();
@@ -99,7 +100,7 @@
     if (!navigator.mediaDevices || !window.MediaRecorder) { if (app) app.status(en() ? 'This browser cannot record.' : 'இந்த பிரவுசரில் பதிவு செய்ய முடியாது.', true); render(); return; }
     try {
       if (app) app.stopVoice();
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });   // the phone's noise filter can blur words; Gemini hears better without it
     } catch (e) { if (app) app.status(en() ? 'Microphone permission is needed for Shop Mode.' : 'Shop Mode-க்கு மைக்ரோஃபோன் அனுமதி தேவை.', true); render(); return; }
     on = true; globalThis.kShopOn = true; mime = pickMime();
     session = { id: Date.now(), start: Date.now(), end: null, pieces: [], summary: null };
@@ -126,7 +127,8 @@
   }
   async function summarize(s) {
     // A whole day (10-12 hours) fits: only pieces where Gemini found something are sent, with a short part of what was heard.
-    const pieces = s.pieces.filter((p) => !p.skipped && !p.error && p.items && p.items.length).map((p) => ({ time: p.time, heard: (p.heard || '').slice(0, 400), items: p.items }));
+    // TEST: every piece with any talk is sent (business and all other talk), in compact form so a whole day still fits.
+    const pieces = s.pieces.filter((p) => !p.skipped && !p.error && (p.heard || (p.items && p.items.length))).map((p) => ({ time: p.time, heard: (p.heard || '').slice(0, 400), items: p.items || [], talk: (p.talk || []).slice(0, 12) }));
     if (!pieces.length) { s.summary = s.pieces.some((p) => p.heard) ? { noBusiness: true } : { empty: true }; saveSession(); showSummary(s); render(); setStatus('ஆஃப். சுருக்கம் கீழே உள்ளது.', 'Off. The summary is below.'); return; }
     try {
       const r = await fetch('/api/shop-summary', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pieces, products: products() }) });
@@ -162,10 +164,12 @@
         <div class="rows" data-keep>${rowsT.map((r) => `<div class="row"><span><span data-l="ta">${r[0]}</span><span data-l="en">${r[1]}</span></span><b class="num">${rs(r[2])}</b></div>`).join('')}</div>
         ${(x.sales || []).length ? `<div class="box note" data-keep><b data-l="ta">விற்பனைகள்</b><b data-l="en">Sales</b>${x.sales.map((v) => `<div class="row"><span>${esc(v.time)} · ${esc(v.item)}${v.qty ? ' ×' + esc(v.qty) : ''}</span><b class="num">${rs(v.amount)}</b></div>`).join('')}</div>` : ''}
         ${(x.credit || []).length ? `<div class="box note" data-keep><b data-l="ta">கடன்</b><b data-l="en">Credit</b>${x.credit.map((c) => `<div class="row"><span>${esc(c.person)} ${esc(c.detail)}</span><b class="num">${rs(c.amount)}</b></div>`).join('')}</div>` : ''}
+        ${(x.talk_groups || []).length ? `<div class="box note" data-keep><b data-l="ta">மற்ற பேச்சு (தலைப்பு வாரியாக)</b><b data-l="en">Other talk (by topic)</b>${x.talk_groups.map((g) => `<p style="margin:6px 0 0"><b>${esc(TOPIC[g.topic] ? (en() ? TOPIC[g.topic][1] : TOPIC[g.topic][0]) : g.topic)}:</b> ${esc(g.summary)}</p>`).join('')}</div>` : ''}
         ${(x.notes || []).length ? `<div class="box note" data-keep><b data-l="ta">குறிப்புகள்</b><b data-l="en">Notes</b><ul>${x.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}
         ${(x.unclear || []).length ? `<div class="warn" role="note" data-keep><div><b data-l="ta">சரிபாருங்கள்</b><b data-l="en">Please check</b><ul>${x.unclear.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div></div>` : ''}`;
     }
-    const transcript = heardPieces.map((p) => `<div class="shoprow"><b>${esc(p.time)}</b> ${p.error ? `<span class="neg">${esc(p.error)}</span>` : esc(p.heard || '—')}</div>`).join('');
+    const lab = (t) => (TOPIC[t] ? (en() ? TOPIC[t][1] : TOPIC[t][0]) : t);
+    const transcript = heardPieces.map((p) => `<div class="shoprow"><b>${esc(p.time)}</b> ${p.error ? `<span class="neg">${esc(p.error)}</span>` : (p.talk && p.talk.length) ? p.talk.map((t) => `<div><span class="chip">${esc(lab(t.topic))}</span> ${t.who && t.who !== 'Unknown' ? `<b>${esc(t.who)}:</b> ` : ''}${esc(t.text)}</div>`).join('') : esc(p.heard || '—')}</div>`).join('');
     $('#shopResult').innerHTML = `<article class="card"><span class="tag">SHOP MODE · TEST</span>
       <p class="note" style="margin:0"><span data-l="ta">${esc(hhmm(s.start))} முதல் ${dur} நிமிடம் · ${heardPieces.length} பகுதி கேட்டது</span><span data-l="en">From ${esc(hhmm(s.start))} for ${dur} min · ${heardPieces.length} pieces heard</span></p>
       ${body}
