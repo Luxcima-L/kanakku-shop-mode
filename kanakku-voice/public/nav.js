@@ -104,25 +104,53 @@
   const form = document.getElementById('loginForm');
   if (!form) return;
   const user = document.getElementById('lgUser'), pass = document.getElementById('lgPass'), err = document.getElementById('lgErr');
-  const pins = [...form.querySelectorAll('.pin')];
+  const pins = [...form.querySelectorAll('.pins:not(.pins2) .pin')], pins2 = [...form.querySelectorAll('.pin2')];
+  const code = document.getElementById('lgCode'), codeL = form.querySelector('.lgcodel'), newBtn = document.getElementById('lgNew');
   const en = () => (globalThis.KLANG || document.documentElement.lang) === 'en';
   let mode = 'phone'; try { mode = localStorage.getItem('kanakku-login-mode') || 'phone'; } catch (e) { /* ignore */ }
   function setMode(m) {
-    mode = m === 'user' ? 'user' : 'phone'; form.dataset.mode = mode;
-    try { localStorage.setItem('kanakku-login-mode', mode); } catch (e) { /* ignore */ }
-    user.inputMode = mode === 'phone' ? 'numeric' : 'text';
-    user.placeholder = mode === 'phone' ? '98400 12345' : '';
-    user.autocomplete = mode === 'phone' ? 'tel-national' : 'username';
-    user.maxLength = mode === 'phone' ? 14 : 40;
+    mode = m === 'user' || m === 'signup' ? m : 'phone'; form.dataset.mode = mode;
+    if (mode !== 'signup') { try { localStorage.setItem('kanakku-login-mode', mode); } catch (e) { /* ignore */ } }
+    const ph = mode !== 'user';
+    user.inputMode = ph ? 'numeric' : 'text';
+    user.placeholder = ph ? '98400 12345' : '';
+    user.autocomplete = ph ? 'tel-national' : 'username';
+    user.maxLength = ph ? 14 : 40;
     err.textContent = '';
   }
   setMode(mode);
-  pins.forEach((p, i) => {
-    p.addEventListener('input', () => { p.value = p.value.replace(/\D/g, '').slice(-1); if (p.value && pins[i + 1]) pins[i + 1].focus(); pass.value = pins.map((x) => x.value).join(''); });
+  const wire = (pins) => pins.forEach((p, i) => {
+    p.addEventListener('input', () => { p.value = p.value.replace(/\D/g, '').slice(-1); if (p.value && pins[i + 1]) pins[i + 1].focus(); if (!p.classList.contains('pin2')) pass.value = pins.map((x) => x.value).join(''); });
     p.addEventListener('keydown', (e) => { if (e.key === 'Backspace' && !p.value && pins[i - 1]) { pins[i - 1].focus(); pins[i - 1].value = ''; pass.value = pins.map((x) => x.value).join(''); } });
     p.addEventListener('paste', (e) => { const d = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 4); if (d.length > 1) { e.preventDefault(); pins.forEach((x, k) => { x.value = d[k] || ''; }); pass.value = d; (pins[d.length] || pins[3]).focus(); } });
   });
+  wire(pins); wire(pins2);
   // Runs before the app's own login handler: checks the phone and PIN, then hands over the clean values.
+  // Sign-up: available when the server has the accounts database (and maybe needs a shop invite code).
+  let needCode = false;
+  fetch('/api/status', { credentials: 'same-origin' }).then((r) => r.json()).then((d) => {
+    if (d && d.signup) { newBtn.hidden = false; needCode = !!d.signupCode; code.hidden = codeL.hidden = !needCode; }
+  }).catch(() => {});
+  newBtn.addEventListener('click', () => { setMode('signup'); pins.concat(pins2).forEach((x) => { x.value = ''; }); user.focus(); });
+  document.getElementById('lgBack').addEventListener('click', () => { setMode('phone'); pins2.forEach((x) => { x.value = ''; }); user.focus(); });
+  document.addEventListener('submit', async (e) => {
+    if (e.target !== form || mode !== 'signup') return;
+    e.preventDefault(); e.stopPropagation();
+    const digits = user.value.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, ''), pin = pins.map((x) => x.value).join(''), pin2 = pins2.map((x) => x.value).join('');
+    if (!/^[6-9]\d{9}$/.test(digits)) { err.textContent = en() ? 'Enter your 10-digit mobile number' : '10 இலக்க மொபைல் எண்ணைப் போடுங்கள்'; user.focus(); return; }
+    if (!/^\d{4}$/.test(pin)) { err.textContent = en() ? 'Create a 4-digit PIN' : '4 இலக்க PIN உருவாக்குங்கள்'; (pins.find((x) => !x.value) || pins[0]).focus(); return; }
+    if (pin !== pin2) { err.textContent = en() ? "The two PINs don't match. Type it again." : 'இரண்டு PIN-உம் ஒன்றாக இல்லை. மீண்டும் போடுங்கள்.'; pins2.forEach((x) => { x.value = ''; }); pins2[0].focus(); return; }
+    if (needCode && !code.value.trim()) { err.textContent = en() ? 'Enter the shop invite code' : 'கடை அழைப்புக் குறியீட்டைப் போடுங்கள்'; code.focus(); return; }
+    const go = document.getElementById('lgGo'); go.disabled = true; err.textContent = '';
+    try {
+      const r = await fetch('/api/signup', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: digits, pin, code: code.value.trim() }) });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) { err.textContent = (d && d.error) || (en() ? 'Could not create the account. Try again.' : 'கணக்கு உருவாக்க முடியவில்லை. மீண்டும் முயற்சி செய்யுங்கள்.'); go.disabled = false; return; }
+      pins.concat(pins2).forEach((x) => { x.value = ''; }); pass.value = '';
+      try { localStorage.setItem('kanakku-login-mode', 'phone'); } catch (e2) { /* ignore */ }
+      location.reload();   // signed in: open the app
+    } catch (e2) { err.textContent = en() ? 'No internet. Try again.' : 'இணையம் இல்லை. மீண்டும் முயற்சி செய்யுங்கள்.'; go.disabled = false; }
+  }, true);
   document.addEventListener('submit', (e) => {
     if (e.target !== form || mode !== 'phone') return;
     const digits = user.value.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');

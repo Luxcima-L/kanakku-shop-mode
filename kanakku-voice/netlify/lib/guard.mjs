@@ -3,6 +3,7 @@
 // (Netlify site settings, or the .env file used by docker compose). Never in code.
 import { getStore } from "@netlify/blobs";
 import { createHmac, createHash, timingSafeEqual } from "node:crypto";
+import { kvOn, kvUnder } from "./kv.mjs";
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
@@ -56,6 +57,7 @@ const memoryUsage = new Map();
 export async function underDailyCap(kind, limit) {
   const day = new Date().toISOString().slice(0, 10);
   const key = `${day}-${kind}`;
+  if (kvOn()) return kvUnder(`cap:${key}`, limit, 2 * 86400);   // Redis connected: one strict count shared by every server copy
   if (!onNetlify()) {
     for (const k of memoryUsage.keys()) if (!k.startsWith(day)) memoryUsage.delete(k);
     const used = memoryUsage.get(key) || 0;
@@ -93,7 +95,7 @@ export function users() {
     return i > 0 ? { name: p.slice(0, i).trim(), pass: p.slice(i + 1) } : null;
   }).filter((u) => u && u.name && u.pass);
 }
-export const loginOn = () => users().length > 0;
+export const loginOn = () => users().length > 0 || kvOn();   // owners' own accounts (Redis) also turn the login on
 const sha = (x) => createHash("sha256").update(String(x)).digest();
 const sessionSecret = () => sha(envStr("SESSION_SECRET", "") || ("kanakku|" + envStr("APP_USERS", "") + "|" + geminiKey() + "|" + apiKey()));
 const b64 = (x) => Buffer.from(x).toString("base64url");
@@ -110,8 +112,8 @@ export function checkLogin(name, pass) {
   }
   return found;
 }
-export function makeSession(name) {
-  const payload = b64(JSON.stringify({ u: name, e: Date.now() + SESSION_DAYS * 864e5 }));
+export function makeSession(name, phoneAccount = false) {
+  const payload = b64(JSON.stringify({ u: name, e: Date.now() + SESSION_DAYS * 864e5, ...(phoneAccount ? { p: 1 } : {}) }));
   return `${payload}.${sign(payload)}`;
 }
 export function sessionUser(req) {
@@ -123,6 +125,7 @@ export function sessionUser(req) {
   try {
     const x = JSON.parse(Buffer.from(payload, "base64url").toString());
     if (!x || typeof x.u !== "string" || !(x.e > Date.now())) return null;
+    if (x.p === 1 && /^[6-9]\d{9}$/.test(x.u)) return x.u;   // an owner's own phone account (signed by the server, can't be forged)
     return users().some((u) => u.name === x.u) ? x.u : null;   // removed accounts stop working at once
   } catch { return null; }
 }

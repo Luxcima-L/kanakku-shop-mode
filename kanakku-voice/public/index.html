@@ -409,7 +409,8 @@ footer{background:transparent;border:0;padding:4px 0}
 .cc{display:grid;place-items:center;min-width:60px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--low);font-weight:700}
 .pins{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 .pin{text-align:center;font-size:24px!important;font-weight:700;min-height:56px;padding:0!important;-webkit-text-security:disc}
-.login form[data-mode=phone] [data-only=user],.login form[data-mode=user] [data-only=phone]{display:none!important}
+.login form[data-mode=phone] [data-only]:not([data-only~=phone]),.login form[data-mode=user] [data-only]:not([data-only~=user]),.login form[data-mode=signup] [data-only]:not([data-only~=signup]){display:none!important}
+.lgnew{align-self:center;font-size:15px}.lgcode{font:inherit;font-size:17px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--lowest);color:inherit;text-transform:uppercase}
 .lglinks{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px}
 .lglang{text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--mut)}.lglang div{display:flex;gap:8px}
 .lglang .hchip[aria-pressed=true],.lglang .hchip.on{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
@@ -458,20 +459,29 @@ footer{background:transparent;border:0;padding:4px 0}
   <div class="lgbrand"><div class="lglogo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M15 12h3"/></svg></div>
     <h2>Kanakku</h2><p><span data-l="ta">உங்கள் கடைக்கான குரல் லாப உதவியாளர்</span><span data-l="en">Voice profit assistant for your shop</span></p></div>
   <form id="loginForm" class="card" autocomplete="on" data-mode="phone" novalidate>
-    <h2 id="loginTitle"><span data-l="ta">உங்கள் கடைக்குள் நுழையுங்கள்</span><span data-l="en">Sign in to your shop</span></h2>
+    <h2 id="loginTitle"><span data-only="phone user"><span data-l="ta">உங்கள் கடைக்குள் நுழையுங்கள்</span><span data-l="en">Sign in to your shop</span></span><span data-only="signup"><span data-l="ta">உங்கள் கடைக்கு கணக்கு உருவாக்குங்கள்</span><span data-l="en">Create your shop account</span></span></h2>
     <p class="note lgsub" data-only="phone"><span data-l="ta">மொபைல் எண்ணும் 4 இலக்க PIN-உம் போடுங்கள்</span><span data-l="en">Enter your mobile number and 4-digit PIN</span></p>
+    <p class="note lgsub" data-only="signup"><span data-l="ta">மொபைல் எண்ணைப் போட்டு, 4 இலக்க PIN-ஐ உருவாக்குங்கள்</span><span data-l="en">Enter your mobile number and create a 4-digit PIN</span></p>
     <p class="note lgsub" data-only="user"><span data-l="ta">பயனர் பெயரும் கடவுச்சொல்லும் போடுங்கள்</span><span data-l="en">Enter your username and password</span></p>
-    <label for="lgUser"><span data-only="phone"><span data-l="ta">மொபைல் எண்</span><span data-l="en">Mobile number</span></span><span data-only="user"><span data-l="ta">பயனர் பெயர்</span><span data-l="en">Username</span></span></label>
-    <div class="phwrap"><span class="cc" data-only="phone">+91</span><input id="lgUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" inputmode="numeric" placeholder="98400 12345"></div>
-    <label for="pin0" data-only="phone">PIN</label>
-    <div class="pins" data-only="phone" role="group" aria-label="4-digit PIN">
+    <label for="lgUser"><span data-only="phone signup"><span data-l="ta">மொபைல் எண்</span><span data-l="en">Mobile number</span></span><span data-only="user"><span data-l="ta">பயனர் பெயர்</span><span data-l="en">Username</span></span></label>
+    <div class="phwrap"><span class="cc" data-only="phone signup">+91</span><input id="lgUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" inputmode="numeric" placeholder="98400 12345"></div>
+    <label for="pin0" data-only="phone signup"><span data-only="phone">PIN</span><span data-only="signup"><span data-l="ta">PIN உருவாக்குங்கள்</span><span data-l="en">Create a PIN</span></span></label>
+    <div class="pins" data-only="phone signup" role="group" aria-label="4-digit PIN">
       <input class="pin" id="pin0" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="PIN digit 1"><input class="pin" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="PIN digit 2"><input class="pin" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="PIN digit 3"><input class="pin" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="PIN digit 4">
     </div>
+    <label for="pin2_0" data-only="signup"><span data-l="ta">PIN-ஐ மீண்டும் போடுங்கள்</span><span data-l="en">Type the PIN again</span></label>
+    <div class="pins pins2" data-only="signup" role="group" aria-label="Confirm PIN">
+      <input class="pin pin2" id="pin2_0" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="Confirm digit 1"><input class="pin pin2" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="Confirm digit 2"><input class="pin pin2" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="Confirm digit 3"><input class="pin pin2" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="Confirm digit 4">
+    </div>
+    <label for="lgCode" data-only="signup" class="lgcodel" hidden><span data-l="ta">கடை அழைப்புக் குறியீடு</span><span data-l="en">Shop invite code</span></label>
+    <input id="lgCode" data-only="signup" class="lgcode" maxlength="60" autocomplete="off" autocapitalize="characters" spellcheck="false" hidden>
     <label for="lgPass" data-only="user"><span data-l="ta">கடவுச்சொல்</span><span data-l="en">Password</span></label>
     <span class="pwrap" data-only="user"><input id="lgPass" name="password" type="password" autocomplete="current-password" maxlength="100"><button type="button" class="pshow" id="lgShow" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><line class="pslash" x1="3" y1="21" x2="21" y2="3" stroke="currentColor" stroke-width="2"/></svg></button></span>
     <div class="lgerr" id="lgErr" role="alert"></div>
-    <button class="btn pri" type="submit" id="lgGo"><span data-l="ta">உள்ளே போ</span><span data-l="en">Sign in</span></button>
-    <div class="lglinks"><button type="button" class="linkbtn" id="lgForgot" data-only="phone"><span data-l="ta">PIN மறந்துவிட்டதா?</span><span data-l="en">Forgot PIN?</span></button><button type="button" class="linkbtn" id="lgSwap"><span data-only="phone"><span data-l="ta">பயனர் பெயருடன் நுழை</span><span data-l="en">Use username instead</span></span><span data-only="user"><span data-l="ta">மொபைல் எண்ணுடன் நுழை</span><span data-l="en">Use mobile number instead</span></span></button></div>
+    <button class="btn pri" type="submit" id="lgGo"><span data-only="phone user"><span data-l="ta">உள்ளே போ</span><span data-l="en">Sign in</span></span><span data-only="signup"><span data-l="ta">கணக்கு உருவாக்கு</span><span data-l="en">Create account</span></span></button>
+    <button type="button" class="linkbtn lgnew" id="lgNew" data-only="phone" hidden><span data-l="ta">புதிய கடையா? கணக்கு உருவாக்குங்கள்</span><span data-l="en">New shop? Create an account</span></button>
+    <button type="button" class="linkbtn lgnew" id="lgBack" data-only="signup"><span data-l="ta">ஏற்கனவே கணக்கு உள்ளதா? உள்ளே போ</span><span data-l="en">Already have an account? Sign in</span></button>
+    <div class="lglinks" data-only="phone user"><button type="button" class="linkbtn" id="lgForgot" data-only="phone"><span data-l="ta">PIN மறந்துவிட்டதா?</span><span data-l="en">Forgot PIN?</span></button><button type="button" class="linkbtn" id="lgSwap"><span data-only="phone"><span data-l="ta">பயனர் பெயருடன் நுழை</span><span data-l="en">Use username instead</span></span><span data-only="user"><span data-l="ta">மொபைல் எண்ணுடன் நுழை</span><span data-l="en">Use mobile number instead</span></span></button></div>
     <p class="note lghint">Evaluators: please use the evaluator login on the last slide of the pitch deck (tap “Use username instead”). This live demo uses a Gemini API key, so a login protects it from misuse.</p>
   </form>
   <p class="note lglang">You can change the app language in Settings after you sign in.</p>
@@ -629,11 +639,11 @@ footer{background:transparent;border:0;padding:4px 0}
   <button class="nb" type="button" data-go="settings"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></i><span data-l="ta">அமைப்பு</span><span data-l="en">Settings</span></button>
 </nav>
 </div>
-<script src="app.js?v=202612082335"></script>
-<script src="nav.js?v=202612082335" defer></script>
-<script src="live.js?v=202612082335" defer></script>
-<script src="shop.js?v=202612082335" defer></script>
-<script src="history.js?v=202612082335" defer></script>
-<script src="hindi.js?v=202612082335" defer></script>
+<script src="app.js?v=202612082354"></script>
+<script src="nav.js?v=202612082354" defer></script>
+<script src="live.js?v=202612082354" defer></script>
+<script src="shop.js?v=202612082354" defer></script>
+<script src="history.js?v=202612082354" defer></script>
+<script src="hindi.js?v=202612082354" defer></script>
 </body>
 </html>
