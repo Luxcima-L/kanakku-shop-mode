@@ -136,7 +136,7 @@
 
   /* ---------- the summary card ---------- */
   function showWorking() {
-    $('#result').innerHTML = `<article class="card"><span class="tag">SHOP MODE</span><div class="box note"><span data-l="ta">Gemini கேட்டதை எல்லாம் சேர்த்து சுருக்கம் எழுதுகிறது…</span><span data-l="en">Gemini is putting together everything it heard…</span></div></article>`;
+    $('#shopResult').innerHTML = `<article class="card"><span class="tag">SHOP MODE</span><div class="box note"><span data-l="ta">Gemini கேட்டதை எல்லாம் சேர்த்து சுருக்கம் எழுதுகிறது…</span><span data-l="en">Gemini is putting together everything it heard…</span></div></article>`;
   }
   function showSummary(s) {
     stopSpeaking();
@@ -161,13 +161,13 @@
         ${(x.unclear || []).length ? `<div class="warn" role="note" data-keep><div><b data-l="ta">சரிபாருங்கள்</b><b data-l="en">Please check</b><ul>${x.unclear.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div></div>` : ''}`;
     }
     const transcript = heardPieces.map((p) => `<div class="shoprow"><b>${esc(p.time)}</b> ${p.error ? `<span class="neg">${esc(p.error)}</span>` : esc(p.heard || '—')}</div>`).join('');
-    $('#result').innerHTML = `<article class="card"><span class="tag">SHOP MODE · TEST</span>
+    $('#shopResult').innerHTML = `<article class="card"><span class="tag">SHOP MODE · TEST</span>
       <p class="note" style="margin:0"><span data-l="ta">${esc(hhmm(s.start))} முதல் ${dur} நிமிடம் · ${heardPieces.length} பகுதி கேட்டது</span><span data-l="en">From ${esc(hhmm(s.start))} for ${dur} min · ${heardPieces.length} pieces heard</span></p>
       ${body}
       <details class="box note" data-keep><summary><span data-l="ta">Gemini கேட்டது (முழுதும்)</span><span data-l="en">What Gemini heard (all)</span></summary>${transcript || '—'}${x.working ? `<p><small>${esc(x.working)}</small></p>` : ''}</details>
       <p class="note" style="margin:0"><span data-l="ta">சோதனை: இது உங்கள் கணக்கில் தானாகச் சேர்க்கப்படாது.</span><span data-l="en">Test: this is not added to your accounts automatically.</span></p>
-      <div class="acts"><button class="btn" id="closeBtn"><span data-l="ta">மூடு</span><span data-l="en">Close</span></button></div></article>`;
-    requestAnimationFrame(() => { const c = $('#result .card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+      <div class="acts"><button class="btn" id="shopClose"><span data-l="ta">மூடு</span><span data-l="en">Close</span></button></div></article>`;
+    requestAnimationFrame(() => { const c = $('#shopResult .card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   }
 
   /* ---------- read the summary aloud (only when the owner taps the speaker button) ---------- */
@@ -204,7 +204,7 @@
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'shopLastBtn') { const all = load(); const s = all[all.length - 1]; if (s) { if (s.summary) showSummary(s); else { session = s; showWorking(); summarize(s); } } }
     else if (b.id === 'shopSpeak') { const all = load(); const s = all[all.length - 1]; if (s) speakSummary(s); }
-    else if (b.id === 'closeBtn') stopSpeaking();
+    else if (b.id === 'shopClose') { stopSpeaking(); $('#shopResult').innerHTML = ''; }
     else if (b.id === 'shopRetry') { const all = load(); const s = all[all.length - 1]; if (s) { session = s; showWorking(); summarize(s); } }
   });
   // While Shop Mode listens, the big mic (live conversation) waits: both cannot use the microphone at once.

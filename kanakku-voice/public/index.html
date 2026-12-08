@@ -149,6 +149,7 @@ main{flex:1;padding:20px 16px 18px;display:flex;flex-direction:column;gap:16px}
 .shoplast{display:grid;gap:6px;margin-top:6px}.shoprow{font-size:13px;line-height:1.5}
 .shoprow .chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--line);font-size:12px;margin:2px 2px 0 0}
 .shoplastbtn{width:100%;margin-top:8px;min-height:42px}
+#shopResult:not(:empty){margin:0 0 14px}
 .row small{color:var(--mut)}
 
 /* status line (thinking / messages) */
@@ -312,6 +313,7 @@ footer svg{width:13px;height:13px;vertical-align:-2px}
     <div class="shoplast" id="shopLast" data-keep></div>
     <button class="seg shoplastbtn" id="shopLastBtn" type="button" hidden><span data-l="ta">கடைசி Shop Mode சுருக்கம்</span><span data-l="en">Last Shop Mode summary</span></button>
   </div>
+  <div id="shopResult" aria-live="polite"></div>
   <section class="hero" aria-label="Voice input">
     <div class="timer num" id="timer" aria-live="off"></div>
     <div class="ring">
