@@ -111,6 +111,7 @@
       localStorage.setItem(TALK_KEY, JSON.stringify(all));
     } catch (e) { /* storage full: skip */ }
   }
+  globalThis.kTalkDelete = (id) => { try { const all = JSON.parse(localStorage.getItem(TALK_KEY)) || []; localStorage.setItem(TALK_KEY, JSON.stringify(all.filter((x) => x.id !== id))); return true; } catch (e) { return false; } };
   globalThis.kTalks = () => { try { return JSON.parse(localStorage.getItem(TALK_KEY)) || []; } catch (e) { return []; } };
   function addLine(who, text) {
     const log = $('#liveLog'); if (!log || !text) return;

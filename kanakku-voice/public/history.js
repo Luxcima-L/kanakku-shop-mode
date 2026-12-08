@@ -113,7 +113,7 @@
       const talk = (x.talk_groups || []).map((g) => `<div class="tgroup"><span><span class="tchip t-${esc(g.topic)}">${esc(TOPIC[g.topic] ? TOPIC[g.topic][en() ? 1 : 0] : g.topic)}</span></span><p>${esc(pickL(g))}</p></div>`).join('');
       const snotes = (x.notes || []).map((n) => `<li>${esc(pickL(n))}</li>`).join('');
       const state = s.review && s.review.state === 'saved' ? L('சேமிக்கப்பட்டது', 'Saved') : s.review && s.review.state === 'discarded' ? L('சேமிக்கவில்லை', 'Not saved') : L('சரிபார்க்க வேண்டும்', 'Waiting for review');
-      return `<div class="pcard hshop"><div class="pchead"><b>Shop Mode · ${esc(hhmm(s.start))}–${esc(hhmm(s.end || s.start))}</b><span class="pill ${s.review && s.review.state === 'saved' ? 'up' : 'down'}">${esc(state)}</span></div>
+      return `<div class="pcard hshop"><div class="pchead"><b>Shop Mode · ${esc(hhmm(s.start))}–${esc(hhmm(s.end || s.start))}</b><span class="hacts"><span class="pill ${s.review && s.review.state === 'saved' ? 'up' : 'down'}">${esc(state)}</span><button type="button" class="hib del" data-del="s:${s.id}" aria-label="${esc(L('நீக்கு', 'Delete'))}">${ICON.del}</button></span></div>
         ${sum ? `<p class="hsum" data-keep>${esc(sum)}</p>` : x.noBusiness ? `<p class="note">${esc(L('விற்பனை எதுவும் கேட்கவில்லை.', 'No sales heard.'))}</p>` : ''}
         ${talk ? `<p class="shopsec">${esc(L('மற்ற பேச்சு · தலைப்பு வாரியாக', 'Other talk · by topic'))}</p><div class="tgroups" data-keep>${talk}</div>` : ''}
         ${snotes ? `<p class="shopsec">${esc(L('Gemini குறிப்புகள்', 'Gemini notes'))}</p><ul class="hnotes" data-keep>${snotes}</ul>` : ''}
@@ -123,7 +123,7 @@
     const talkBlocks = day.talks.slice().sort((a, b) => a.start - b.start).map((t) => {
       const lines = t.lines.filter((l) => l.text).map((l) => `<p class="lline ${l.who === 'you' ? 'you' : 'kanakku'}"><b>${esc(l.who === 'you' ? L('நீங்கள்', 'You') : 'Kanakku')} · ${esc(hhmm(l.t))}</b><span>${esc(l.text)}</span></p>`).join('');
       const first = (t.lines.find((l) => l.who === 'you') || t.lines[0] || {}).text || '';
-      return `<details class="pcard htalk" data-keep><summary><span><b>${esc(hhmm(t.start))}–${esc(hhmm(t.end || t.start))}</b><small>${esc(first.slice(0, 70))}${first.length > 70 ? '…' : ''}</small></span></summary><div class="lplog htlog">${lines}</div></details>`;
+      return `<details class="pcard htalk" data-keep><summary><span><b>${esc(hhmm(t.start))}–${esc(hhmm(t.end || t.start))}</b><small>${esc(first.slice(0, 70))}${first.length > 70 ? '…' : ''}</small></span><button type="button" class="hib del" data-del="t:${t.id}" aria-label="${esc(L('நீக்கு', 'Delete'))}">${ICON.del}</button></summary><div class="lplog htlog">${lines}</div></details>`;
     }).join('');
     root.innerHTML = `<div class="hdhead"><button class="iconbtn" type="button" data-hback aria-label="${esc(L('பின்', 'Back'))}">${ICON.back}</button>
         <div><b>${esc(dayTitle(key))}</b><small class="${t.profit < 0 ? 'neg' : 'pos'}">${esc(t.profit < 0 ? L('நஷ்டம்', 'Loss') : L('லாபம்', 'Profit'))} ${esc(signed(t.profit))}</small></div>
@@ -135,6 +135,7 @@
       ${section(L('குறிப்புகள்', 'Notes'), null, noteRows)}
       ${shopBlocks ? `<div class="hsec"><div class="sechead"><h3>Shop Mode</h3></div>${shopBlocks}</div>` : ''}
       ${talkBlocks ? `<div class="hsec"><div class="sechead"><h3>${esc(L('உரையாடல்கள்', 'Conversations'))}</h3></div>${talkBlocks}</div>` : ''}
+      ${salesRows.length || creditRows.length || moneyRows.length || noteRows.length || shopBlocks || talkBlocks ? `<button type="button" class="btn hdelday" data-del="d:${key}">${ICON.del}${esc(L('இந்த நாளின் எல்லாவற்றையும் நீக்கு', 'Delete everything on this day'))}</button>` : ''}
       ${!salesRows.length && !creditRows.length && !moneyRows.length && !noteRows.length && !shopBlocks && !talkBlocks ? `<div class="empty">${esc(L('இந்த வடிகட்டியில் எதுவும் இல்லை.', 'Nothing here for this filter.'))}</div>` : ''}`;
   }
   function render() { if (openDay) renderDay(openDay); else renderList(); }
@@ -193,12 +194,15 @@
   }
   function openDelete(type, id) {
     closeSheet();
-    let label = '', amt = '';
+    let label = '', amt = '', note = '';
     if (type === 'e') { const e = globalThis.kApp.entries().find((x) => String(x.ts) === String(id)); if (!e) return; label = nameOf(e); amt = e.k === 'sale' ? rs(e.r) : '−' + rs(e.net); }
+    else if (type === 's') { const s = (globalThis.kShopSessions() || []).find((x) => String(x.id) === id); if (!s) return; label = `Shop Mode · ${hhmm(s.start)}–${hhmm(s.end || s.start)}`; note = L('சேமித்த விற்பனைகள் கணக்கில் அப்படியே இருக்கும்.', 'Sales you already saved stay in your accounts.'); }
+    else if (type === 't') { const t = (globalThis.kTalks() || []).find((x) => String(x.id) === id); if (!t) return; label = `${L('உரையாடல்', 'Conversation')} · ${hhmm(t.start)}`; }
+    else if (type === 'd') { const day = byDay(gather()).find((x) => x.key === id); if (!day) return; label = dayTitle(id); amt = String(day.entries.length + day.records.length + day.sessions.length + day.talks.length); note = L('இந்த நாளின் விற்பனை, செலவு, பதிவுகள், Shop Mode, உரையாடல்கள் எல்லாம் நீங்கும்.', 'All sales, expenses, records, Shop Mode sessions and conversations of this day will be removed (only what the filter above shows).'); }
     else { const r = globalThis.kRecords.all().find((x) => x.id === id); if (!r) return; label = r.person || r.product || r.detail || ''; amt = r.amount != null ? rs(r.amount) : ''; }
     sheet = document.createElement('div'); sheet.className = 'hsheetwrap center';
     sheet.innerHTML = `<div class="hsheet hdel" role="alertdialog" aria-modal="true" aria-labelledby="hdelT">
-      <div class="hdicon">${ICON.del}</div><h3 id="hdelT">${esc(L('இந்தப் பதிவை நீக்கவா?', 'Delete this entry?'))}</h3><p class="note">${esc(L('இதைத் திரும்பப் பெற முடியாது.', "This can't be undone."))}</p>
+      <div class="hdicon">${ICON.del}</div><h3 id="hdelT">${esc(type === 'd' ? L('இந்த நாளை நீக்கவா?', 'Delete this day?') : type === 's' ? L('இந்த Shop Mode-ஐ நீக்கவா?', 'Delete this Shop Mode session?') : type === 't' ? L('இந்த உரையாடலை நீக்கவா?', 'Delete this conversation?') : L('இந்தப் பதிவை நீக்கவா?', 'Delete this entry?'))}</h3><p class="note">${esc(L('இதைத் திரும்பப் பெற முடியாது.', "This can't be undone."))}${note ? '<br>' + esc(note) : ''}</p>
       <div class="erow"><b data-keep>${esc(label)}</b><span class="amt num">${esc(amt)}</span></div>
       <div class="rvbar" style="position:static;margin:0"><button type="button" class="btn" data-hclose>${esc(L('ரத்து', 'Cancel'))}</button><button type="button" class="btn hdelgo" data-hdelgo="${type}:${esc(id)}">${ICON.del}${esc(L('நீக்கு', 'Delete'))}</button></div></div>`;
     document.body.appendChild(sheet);
@@ -241,6 +245,7 @@
   /* ---------- events ---------- */
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) { if (sheet && e.target === sheet) closeSheet(); return; }
+    if (b.closest('summary')) e.preventDefault();
     if (b.dataset.hf) { filter = b.dataset.hf; render(); }
     else if (b.dataset.day) { openDay = b.dataset.day; render(); window.scrollTo({ top: 0 }); }
     else if (b.hasAttribute('data-hback')) { openDay = null; render(); }
@@ -249,7 +254,11 @@
     else if (b.dataset.del) { const i = b.dataset.del.indexOf(':'); openDelete(b.dataset.del.slice(0, i), b.dataset.del.slice(i + 1)); }
     else if (b.dataset.hdelgo) {
       const i = b.dataset.hdelgo.indexOf(':'), type = b.dataset.hdelgo.slice(0, i), id = b.dataset.hdelgo.slice(i + 1);
-      if (type === 'e') globalThis.kApp.deleteEntry(+id); else globalThis.kRecords.remove(id);
+      if (type === 'e') globalThis.kApp.deleteEntry(+id);
+      else if (type === 's') globalThis.kShopDelete(+id);
+      else if (type === 't') globalThis.kTalkDelete(+id);
+      else if (type === 'd') { const day = byDay(gather()).find((x) => x.key === id); if (day) { day.entries.forEach((e) => globalThis.kApp.deleteEntry(e.ts)); day.records.forEach((r) => globalThis.kRecords.remove(r.id)); day.sessions.forEach((s) => globalThis.kShopDelete(s.id)); day.talks.forEach((t) => globalThis.kTalkDelete(t.id)); } openDay = null; }
+      else globalThis.kRecords.remove(id);
       closeSheet(); render(); if (globalThis.kRenderHome) globalThis.kRenderHome();
     }
     else if (b.hasAttribute('data-hclose')) closeSheet();

@@ -78,6 +78,7 @@
     remove: (id) => recStore(recLoad().filter((x) => x.id !== id)),
   });
   globalThis.kShopSessions = () => load();
+  globalThis.kShopDelete = (id) => { store(load().filter((s) => s.id !== id)); if (shown && shown.id === id) { $('#shopResult').innerHTML = ''; shown = null; } render(); return true; };
   const saveSession = () => { if (!session) return; const all = load().filter((s) => s.id !== session.id); all.push(session); store(all); };
   const products = () => { try { const v = JSON.parse(localStorage.getItem('kanakku-voice-v2')); return (v && Array.isArray(v.products) ? v.products : []).slice(0, 60).map((p) => ({ name: p.name, cost: p.cost || null, price: p.price || null, mrp: p.mrp || null })); } catch (e) { return []; } };
 
