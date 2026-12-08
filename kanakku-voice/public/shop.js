@@ -14,6 +14,7 @@
   const hhmm = (t) => new Date(t).toTimeString().slice(0, 5);
   const lab = (t) => (TOPIC[t] ? (en() ? TOPIC[t][1] : TOPIC[t][0]) : t);
   const pickL = (v) => (v && typeof v === 'object' ? (en() ? v.en || v.ta : v.ta || v.en) || '' : String(v || ''));   // Gemini gives Tamil and English
+  const noteText = (n) => (n === 'video' ? (en() ? 'Skipped: video or music was playing on the phone' : 'விடப்பட்டது: போனில் வீடியோ/பாட்டு ஓடியது') : n);
   const TOPIC = { business: ['வியாபாரம்', 'Business'], customer: ['வாடிக்கையாளர் பேச்சு', 'Customer talk'], family: ['குடும்பம்', 'Family'], personal: ['தனிப்பட்டது', 'Personal'], phone_call: ['போன் கால்', 'Phone call'], background: ['பின்னணி (TV, சத்தம்)', 'Background (TV, noise)'], other: ['மற்றவை', 'Other'] };
 
   let on = false, stream = null, rec = null, mime = '', pieceTimer = null, clock = null, wake = null;
@@ -30,7 +31,7 @@
   let poll = null, nativeOn = false;
   function addNativePieces(list) {
     if (!session || !Array.isArray(list) || !list.length) return;
-    for (const p of list) session.pieces.push({ time: hhmm(p.t || Date.now()), t: p.t || Date.now(), heard: String(p.heard || '').slice(0, 900), items: Array.isArray(p.items) ? p.items : [], talk: Array.isArray(p.talk) ? p.talk.slice(0, 20) : [], error: p.error || undefined });
+    for (const p of list) session.pieces.push({ time: hhmm(p.t || Date.now()), t: p.t || Date.now(), heard: String(p.heard || '').slice(0, 900), items: Array.isArray(p.items) ? p.items : [], talk: Array.isArray(p.talk) ? p.talk.slice(0, 20) : [], error: p.error || undefined, note: p.note || undefined });
     session.pieces.sort((a, b) => a.t - b.t); saveSession(); render();
   }
   async function pull() {
@@ -58,7 +59,7 @@
     }
     const last = $('#shopLast'); if (!last) return;
     const recent = session ? session.pieces.slice(-3).reverse() : [];
-    last.innerHTML = recent.map((p) => `<div class="shoprow"><b>${esc(p.time)}</b> ${p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
+    last.innerHTML = recent.map((p) => `<div class="shoprow"><b>${esc(p.time)}</b> ${p.note ? `<small>${esc(noteText(p.note))}</small>` : p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
       ? p.items.slice(0, 4).map((i) => `<span class="tchip k-${esc(i.kind)}">${esc(i.kind)}${i.product ? ' · ' + esc(i.product) : ''}${i.qty ? ' ×' + esc(i.qty) : ''}${i.total || i.price_each ? ' · ' + rs(i.total || i.price_each) : ''}</span>`).join(' ')
       : `<small>${esc((p.heard || '').slice(0, 90)) || (en() ? '(no speech)' : '(பேச்சு இல்லை)')}</small>`}</div>`).join('');
     $('#shopLastBtn').hidden = on || !load().some((s) => s.summary || (s.pieces && s.pieces.length));
@@ -173,7 +174,7 @@
   async function summarize(s) {
     // A whole day (10-12 hours) fits: only pieces where Gemini found something are sent, with a short part of what was heard.
     // TEST: every piece with any talk is sent (business and all other talk), in compact form so a whole day still fits.
-    const pieces = s.pieces.filter((p) => !p.skipped && !p.error && (p.heard || (p.items && p.items.length))).map((p) => ({ time: p.time, heard: (p.heard || '').slice(0, 400), items: p.items || [], talk: (p.talk || []).slice(0, 12) }));
+    const pieces = s.pieces.filter((p) => !p.skipped && !p.error && !p.note && (p.heard || (p.items && p.items.length))).map((p) => ({ time: p.time, heard: (p.heard || '').slice(0, 400), items: p.items || [], talk: (p.talk || []).slice(0, 12) }));
     if (!pieces.length) { s.summary = s.pieces.some((p) => p.heard) ? { noBusiness: true } : { empty: true }; saveSession(); showSummary(s); render(); setStatus('ஆஃப். சுருக்கம் கீழே உள்ளது.', 'Off. The summary is below.'); return; }
     try {
       const r = await fetch('/api/shop-summary', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pieces, products: products() }) });
@@ -213,7 +214,7 @@
         ${(x.notes || []).length ? `<div class="box note" data-keep><p class="shopsec"><span data-l="ta">குறிப்புகள்</span><span data-l="en">Notes</span></p><ul style="margin:0;padding-left:18px">${x.notes.map((n) => `<li>${esc(pickL(n))}</li>`).join('')}</ul></div>` : ''}
         ${(x.unclear || []).length ? `<div class="warn" role="note" data-keep><div><b data-l="ta">சரிபாருங்கள்</b><b data-l="en">Please check</b><ul style="margin:4px 0 0;padding-left:18px">${x.unclear.map((n) => `<li>${esc(pickL(n))}</li>`).join('')}</ul></div></div>` : ''}`;
     }
-    const transcript = heardPieces.filter((p) => p.error || p.heard || (p.talk && p.talk.length)).map((p) => `<div class="tline"><span class="tt">${esc(p.time)}</span><div class="tx">${p.error ? `<div class="neg">${esc(p.error)}</div>` : (p.talk && p.talk.length) ? p.talk.map((t) => `<div><span class="tchip t-${esc(t.topic)}">${esc(lab(t.topic))}</span>${t.who && t.who !== 'Unknown' ? `<span class="who">${esc(t.who)}:</span>` : ''}<span>${esc(t.text)}</span></div>`).join('') : `<div>${esc(p.heard)}</div>`}</div></div>`).join('');
+    const transcript = heardPieces.filter((p) => p.note || p.error || p.heard || (p.talk && p.talk.length)).map((p) => `<div class="tline"><span class="tt">${esc(p.time)}</span><div class="tx">${p.note ? `<div><span class="tchip t-background">${esc(noteText(p.note))}</span></div>` : p.error ? `<div class="neg">${esc(p.error)}</div>` : (p.talk && p.talk.length) ? p.talk.map((t) => `<div><span class="tchip t-${esc(t.topic)}">${esc(lab(t.topic))}</span>${t.who && t.who !== 'Unknown' ? `<span class="who">${esc(t.who)}:</span>` : ''}<span>${esc(t.text)}</span></div>`).join('') : `<div>${esc(p.heard)}</div>`}</div></div>`).join('');
     $('#shopResult').innerHTML = `<article class="card"><span class="tag">SHOP MODE · TEST</span>
       <p class="note" style="margin:0"><span data-l="ta">${esc(hhmm(s.start))} முதல் ${dur} நிமிடம் · ${heardPieces.length} பகுதி கேட்டது</span><span data-l="en">From ${esc(hhmm(s.start))} for ${dur} min · ${heardPieces.length} pieces heard</span></p>
       ${body}

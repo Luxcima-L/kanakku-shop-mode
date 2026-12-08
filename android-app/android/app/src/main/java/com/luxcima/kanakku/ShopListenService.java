@@ -15,6 +15,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
+import android.media.AudioManager;
 import android.media.MediaRecorder;
 import android.os.Build;
 import android.os.Handler;
@@ -61,14 +62,27 @@ public class ShopListenService extends Service {
     private String products = "[]";
     private String previousHeard = "";
     private PowerManager.WakeLock wake;
+    private int mediaSecs = 0;   // seconds in this piece while a video or song played on the phone
+
+    // Every second: is the phone itself playing a video or music (YouTube, Shorts, songs)?
+    private final Runnable mediaCheck = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            try { AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE); if (am != null && am.isMusicActive()) mediaSecs++; } catch (Exception ignored) { }
+            handler.postDelayed(this, 1000);
+        }
+    };
 
     private final Runnable rotate = new Runnable() {
         @Override public void run() {
             if (!running) return;
-            File done = current; long doneAt = currentStart;
+            File done = current; long doneAt = currentStart; int media = mediaSecs; mediaSecs = 0;
             stopRecorder();
             startRecorder();
-            if (done != null) upload(done, doneAt);
+            if (done != null) {
+                if (media >= 8) { done.delete(); note(doneAt, "video"); }   // a video or song played on the phone: this piece is not sent to Gemini
+                else upload(done, doneAt);
+            }
             handler.postDelayed(this, PIECE_MS);
         }
     };
@@ -92,8 +106,9 @@ public class ShopListenService extends Service {
         if (uploads.isShutdown()) uploads = Executors.newSingleThreadExecutor();
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("finished", false).apply();
         running = true; startedAt = System.currentTimeMillis(); piecesSent = 0; previousHeard = "";
-        startRecorder();
+        startRecorder(); mediaSecs = 0;
         handler.postDelayed(rotate, PIECE_MS);
+        handler.postDelayed(mediaCheck, 1000);
         return START_NOT_STICKY;
     }
 
@@ -211,13 +226,22 @@ public class ShopListenService extends Service {
         } catch (Exception ignored) { }
     }
 
+    private synchronized void note(long at, String why) {
+        try {
+            SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+            JSONArray q = new JSONArray(p.getString("queue", "[]"));
+            JSONObject piece = new JSONObject(); piece.put("t", at); piece.put("note", why); q.put(piece);
+            p.edit().putString("queue", q.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
     private void stopListening() {
         if (!running) { stopSelf(); return; }
         running = false;
-        handler.removeCallbacks(rotate);
-        File last = current; long lastAt = currentStart;
+        handler.removeCallbacks(rotate); handler.removeCallbacks(mediaCheck);
+        File last = current; long lastAt = currentStart; int media = mediaSecs;
         stopRecorder();
-        if (last != null) upload(last, lastAt);   // the last piece still goes to Gemini
+        if (last != null) { if (media >= 8) { last.delete(); note(lastAt, "video"); } else upload(last, lastAt); }   // the last piece still goes to Gemini
         uploads.shutdown();
         new Thread(() -> {
             try { uploads.awaitTermination(60, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
@@ -230,7 +254,7 @@ public class ShopListenService extends Service {
     @Override
     public void onDestroy() {
         running = false;
-        handler.removeCallbacks(rotate);
+        handler.removeCallbacks(rotate); handler.removeCallbacks(mediaCheck);
         stopRecorder();
         try { if (wake != null && wake.isHeld()) wake.release(); } catch (Exception ignored) { }
         super.onDestroy();
