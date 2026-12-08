@@ -20,6 +20,24 @@
   let actx = null, analyser = null, levelTimer = null, loud = 0;
   let session = null, pending = new Set();
 
+  // Inside the Android app, a native listener keeps going with the phone locked (phase 2).
+  // On the website, Shop Mode listens only while the page is on screen (phase 1).
+  let nativeL = null;
+  try {
+    const cap = window.Capacitor;
+    if (cap && cap.isNativePlatform && cap.isNativePlatform()) nativeL = cap.registerPlugin ? cap.registerPlugin('ShopListener') : (cap.Plugins && cap.Plugins.ShopListener) || null;
+  } catch (e) { nativeL = null; }
+  let poll = null, nativeOn = false;
+  function addNativePieces(list) {
+    if (!session || !Array.isArray(list) || !list.length) return;
+    for (const p of list) session.pieces.push({ time: hhmm(p.t || Date.now()), t: p.t || Date.now(), heard: String(p.heard || '').slice(0, 900), items: Array.isArray(p.items) ? p.items : [], talk: Array.isArray(p.talk) ? p.talk.slice(0, 20) : [], error: p.error || undefined });
+    session.pieces.sort((a, b) => a.t - b.t); saveSession(); render();
+  }
+  async function pull() {
+    if (!nativeL || !session) return null;
+    try { const r = await nativeL.drain(); addNativePieces(r.pieces); return r; } catch (e) { return null; }
+  }
+
   const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
   const store = (all) => { try { localStorage.setItem(KEY, JSON.stringify(all.slice(-MAX_SESSIONS))); } catch (e) { /* storage full */ } };
   const saveSession = () => { if (!session) return; const all = load().filter((s) => s.id !== session.id); all.push(session); store(all); };
@@ -104,6 +122,20 @@
       if (app) app.stopVoice();
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });   // the phone's noise filter can blur words; Gemini hears better without it
     } catch (e) { if (app) app.status(en() ? 'Microphone permission is needed for Shop Mode.' : 'Shop Mode-க்கு மைக்ரோஃபோன் அனுமதி தேவை.', true); render(); return; }
+    if (nativeL) {
+      try { if (stream) stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }   // the native listener uses the mic itself
+      stream = null;
+      try {
+        await nativeL.drain();   // clear anything old
+        await nativeL.start({ origin: location.origin, products: JSON.stringify(products()) });
+        on = true; nativeOn = true; globalThis.kShopOn = true;
+        session = { id: Date.now(), start: Date.now(), end: null, pieces: [], summary: null, native: true };
+        saveSession(); poll = setInterval(async () => { const r = await pull(); if (r && !r.running && on) turnOff(true); }, 4000);
+        clock = setInterval(render, 1000); render();
+        if (app) app.status(en() ? 'Shop Mode is on. You can lock the phone or use other apps.' : 'Shop Mode ஆன். போனை லாக் செய்யலாம், வேறு app பயன்படுத்தலாம்.', false, 'ok');
+        return;
+      } catch (e) { nativeOn = false; if (app) app.status(String((e && e.message) || e).slice(0, 120), true); render(); return; }
+    }
     on = true; globalThis.kShopOn = true; mime = pickMime();
     session = { id: Date.now(), start: Date.now(), end: null, pieces: [], summary: null };
     saveSession(); watchLevel(); startPiece();
@@ -111,7 +143,18 @@
     clock = setInterval(render, 1000); render();
     if (app) app.status(en() ? 'Shop Mode is on. Keep the app open on the counter.' : 'Shop Mode ஆன். App-ஐ திறந்தபடி கவுண்டரில் வையுங்கள்.', false, 'ok');
   }
-  async function turnOff() {
+  async function turnOff(fromNotification) {
+    if (nativeOn) {
+      on = false; nativeOn = false; globalThis.kShopOn = false; clearInterval(clock); clearInterval(poll);
+      if (!session) { render(); return; }
+      setStatus('கடைசி பகுதியை அனுப்புகிறது…', 'Sending the last piece…'); showWorking();
+      if (!fromNotification) { try { await nativeL.stop(); } catch (e) { /* ignore */ } }
+      for (let i = 0; i < 30; i++) { const r = await pull(); if (r && r.finished && !r.running) break; await new Promise((res) => setTimeout(res, 2500)); }
+      await pull();
+      session.end = Date.now(); saveSession();
+      setStatus('Gemini சுருக்கம் எழுதுகிறது…', 'Gemini is writing the summary…');
+      await summarize(session); return;
+    }
     on = false; globalThis.kShopOn = false;
     clearTimeout(pieceTimer); clearInterval(clock); clearInterval(levelTimer);
     try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { /* ignore */ }   // sends the last piece
@@ -224,7 +267,7 @@
   }, true);
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', async () => {
-    if (!on || !session) return;
+    if (!on || !session || nativeOn) { if (nativeOn && !document.hidden) pull(); return; }   // native listening keeps going: just collect what came in
     if (document.hidden) { hiddenAt = Date.now(); return; }
     if (hiddenAt && Date.now() - hiddenAt > 3000) {   // the owner used another app or locked the phone: listening paused meanwhile
       session.pieces.push({ time: hhmm(hiddenAt), t: hiddenAt, heard: '', items: [], error: en() ? `Paused ${Math.round((Date.now() - hiddenAt) / 1000)} s: Kanakku was not on screen` : `${Math.round((Date.now() - hiddenAt) / 1000)} வினாடி இடைநிறுத்தம்: Kanakku திரையில் இல்லை` });
@@ -233,5 +276,17 @@
     hiddenAt = 0;
     if (navigator.wakeLock && !wake) { try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* ignore */ } }
   });
+  (async () => {
+    if (!nativeL) return;
+    try {
+      const st = await nativeL.status(); const all = load(); const last = all[all.length - 1];
+      if (st.running && last && last.native && !last.end) {
+        session = last; on = true; nativeOn = true; globalThis.kShopOn = true;
+        await pull(); poll = setInterval(async () => { const r = await pull(); if (r && !r.running && on) turnOff(true); }, 4000); clock = setInterval(render, 1000); render();
+      } else if (!st.running && last && last.native && !last.end) {   // stopped from the notification while the app was closed
+        session = last; await pull(); session.end = Date.now(); saveSession(); showWorking(); await summarize(session);
+      }
+    } catch (e) { /* not available */ }
+  })();
   render();
 })();

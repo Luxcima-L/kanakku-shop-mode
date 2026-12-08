@@ -1,0 +1,238 @@
+package com.luxcima.kanakku;
+
+// Kanakku Shop Mode, phase 2 (TEST) © 2026 Luxcima L.
+// Keeps listening while the phone is locked or another app is open.
+// Records pieces of about 30 seconds, sends each to Kanakku's server (/api/shop-listen, where Gemini listens),
+// keeps Gemini's answer in a small queue for the app, and deletes the audio file right away.
+// Android shows a "Kanakku is listening" notification the whole time, and the owner can stop it from there.
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
+import android.media.MediaRecorder;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.webkit.CookieManager;
+
+import androidx.core.app.NotificationCompat;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+public class ShopListenService extends Service {
+    static final String CHANNEL = "kanakku_shop_mode";
+    static final String PREFS = "kanakku_shop_mode";
+    static final String ACTION_STOP = "com.luxcima.kanakku.SHOP_STOP";
+    static final int NOTE_ID = 4207;
+    static final long PIECE_MS = 30_000;
+
+    static volatile boolean running = false;
+    static volatile long startedAt = 0;
+    static volatile int piecesSent = 0;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private ExecutorService uploads = Executors.newSingleThreadExecutor();
+    private MediaRecorder recorder;
+    private File current;
+    private long currentStart;
+    private String origin = "";
+    private String products = "[]";
+    private String previousHeard = "";
+    private PowerManager.WakeLock wake;
+
+    private final Runnable rotate = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            File done = current; long doneAt = currentStart;
+            stopRecorder();
+            startRecorder();
+            if (done != null) upload(done, doneAt);
+            handler.postDelayed(this, PIECE_MS);
+        }
+    };
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) { stopListening(); return START_NOT_STICKY; }
+        if (running) return START_NOT_STICKY;
+        if (intent != null) {
+            origin = intent.getStringExtra("origin") != null ? intent.getStringExtra("origin") : "";
+            products = intent.getStringExtra("products") != null ? intent.getStringExtra("products") : "[]";
+        }
+        Notification n = notification();
+        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+        else startForeground(NOTE_ID, n);
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kanakku:shopmode");
+        wake.acquire(14 * 60 * 60 * 1000L);   // at most 14 hours, then Android lets go by itself
+        if (uploads.isShutdown()) uploads = Executors.newSingleThreadExecutor();
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("finished", false).apply();
+        running = true; startedAt = System.currentTimeMillis(); piecesSent = 0; previousHeard = "";
+        startRecorder();
+        handler.postDelayed(rotate, PIECE_MS);
+        return START_NOT_STICKY;
+    }
+
+    private Notification notification() {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+            NotificationChannel ch = new NotificationChannel(CHANNEL, "Shop Mode", NotificationManager.IMPORTANCE_LOW);
+            ch.setDescription("Shows while Kanakku Shop Mode is listening");
+            nm.createNotificationChannel(ch);
+        }
+        int imm = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+        PendingIntent open = PendingIntent.getActivity(this, 1, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), imm);
+        PendingIntent stop = PendingIntent.getService(this, 2, new Intent(this, ShopListenService.class).setAction(ACTION_STOP), imm);
+        return new NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Kanakku Shop Mode")
+            .setContentText("கேட்கிறேன் · Listening to the shop")
+            .setOngoing(true)
+            .setContentIntent(open)
+            .addAction(0, "நிறுத்து · Stop", stop)
+            .build();
+    }
+
+    private void startRecorder() {
+        try {
+            current = new File(getCacheDir(), "piece-" + System.currentTimeMillis() + ".m4a");
+            currentStart = System.currentTimeMillis();
+            recorder = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(this) : new MediaRecorder();
+            recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+            recorder.setAudioChannels(1);
+            recorder.setAudioSamplingRate(16000);
+            recorder.setAudioEncodingBitRate(32000);
+            recorder.setOutputFile(current.getAbsolutePath());
+            recorder.prepare();
+            recorder.start();
+        } catch (Exception e) {
+            queue(currentStart, null, "Mic could not start: " + e.getClass().getSimpleName());
+            recorder = null;
+        }
+    }
+
+    private void stopRecorder() {
+        if (recorder == null) return;
+        try { recorder.stop(); } catch (Exception ignored) { if (current != null) current.delete(); current = null; }
+        try { recorder.release(); } catch (Exception ignored) { }
+        recorder = null;
+    }
+
+    private void upload(final File f, final long at) {
+        uploads.execute(() -> {
+            try {
+                if (f == null || !f.exists() || f.length() < 1500) return;
+                String boundary = "----kanakku" + UUID.randomUUID();
+                HttpURLConnection c = (HttpURLConnection) new URL(origin + "/api/shop-listen").openConnection();
+                c.setConnectTimeout(20000); c.setReadTimeout(45000);
+                c.setDoOutput(true); c.setRequestMethod("POST");
+                c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+                c.setRequestProperty("Origin", origin);   // the server only answers its own site
+                String cookie = CookieManager.getInstance().getCookie(origin);   // the owner's login from the app
+                if (cookie != null) c.setRequestProperty("Cookie", cookie);
+                try (DataOutputStream out = new DataOutputStream(c.getOutputStream())) {
+                    field(out, boundary, "products", products);
+                    if (!previousHeard.isEmpty()) field(out, boundary, "previous", previousHeard);
+                    out.writeBytes("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"piece.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n");
+                    try (InputStream in = new FileInputStream(f)) { byte[] b = new byte[8192]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); }
+                    out.writeBytes("\r\n--" + boundary + "--\r\n");
+                }
+                int code = c.getResponseCode();
+                InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
+                String body = read(in);
+                JSONObject d = body.isEmpty() ? new JSONObject() : new JSONObject(body);
+                if (code == 200) {
+                    String heard = d.optString("heard", "");
+                    if (!heard.isEmpty()) previousHeard = heard.length() > 1200 ? heard.substring(heard.length() - 1200) : heard;
+                    queue(at, d, null);
+                } else {
+                    queue(at, null, code == 401 ? "Please open Kanakku and log in" : d.optString("error", "Server error " + code));
+                }
+            } catch (Exception e) {
+                queue(at, null, "No internet: will continue with the next piece");
+            } finally {
+                if (f != null) f.delete();   // audio is never kept
+                piecesSent++;
+            }
+        });
+    }
+
+    private static void field(DataOutputStream out, String boundary, String name, String value) throws Exception {
+        out.writeBytes("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n");
+        out.write(value.getBytes(StandardCharsets.UTF_8));
+        out.writeBytes("\r\n");
+    }
+
+    private static String read(InputStream in) throws Exception {
+        if (in == null) return "";
+        ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[8192]; int n;
+        while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+        return b.toString("UTF-8");
+    }
+
+    // Gemini's answers wait here until the app takes them (ShopListenerPlugin.drain).
+    private synchronized void queue(long at, JSONObject d, String error) {
+        try {
+            SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+            JSONArray q = new JSONArray(p.getString("queue", "[]"));
+            JSONObject piece = new JSONObject();
+            piece.put("t", at);
+            if (d != null) { piece.put("heard", d.optString("heard", "")); piece.put("items", d.optJSONArray("items") != null ? d.optJSONArray("items") : new JSONArray()); piece.put("talk", d.optJSONArray("talk") != null ? d.optJSONArray("talk") : new JSONArray()); }
+            if (error != null) piece.put("error", error);
+            q.put(piece);
+            while (q.length() > 3000) q.remove(0);
+            p.edit().putString("queue", q.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    private void stopListening() {
+        if (!running) { stopSelf(); return; }
+        running = false;
+        handler.removeCallbacks(rotate);
+        File last = current; long lastAt = currentStart;
+        stopRecorder();
+        if (last != null) upload(last, lastAt);   // the last piece still goes to Gemini
+        uploads.shutdown();
+        new Thread(() -> {
+            try { uploads.awaitTermination(60, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("finished", true).apply();
+            try { if (wake != null && wake.isHeld()) wake.release(); } catch (Exception ignored) { }
+            handler.post(() -> { if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true); stopSelf(); });
+        }).start();
+    }
+
+    @Override
+    public void onDestroy() {
+        running = false;
+        handler.removeCallbacks(rotate);
+        stopRecorder();
+        try { if (wake != null && wake.isHeld()) wake.release(); } catch (Exception ignored) { }
+        super.onDestroy();
+    }
+}
