@@ -12,6 +12,8 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rs = (n) => (n == null ? '—' : '₹' + Math.round(n).toLocaleString('en-IN'));
   const hhmm = (t) => new Date(t).toTimeString().slice(0, 5);
+  const lab = (t) => (TOPIC[t] ? (en() ? TOPIC[t][1] : TOPIC[t][0]) : t);
+  const pickL = (v) => (v && typeof v === 'object' ? (en() ? v.en || v.ta : v.ta || v.en) || '' : String(v || ''));   // Gemini gives Tamil and English
   const TOPIC = { business: ['வியாபாரம்', 'Business'], customer: ['வாடிக்கையாளர் பேச்சு', 'Customer talk'], family: ['குடும்பம்', 'Family'], personal: ['தனிப்பட்டது', 'Personal'], phone_call: ['போன் கால்', 'Phone call'], background: ['பின்னணி (TV, சத்தம்)', 'Background (TV, noise)'], other: ['மற்றவை', 'Other'] };
 
   let on = false, stream = null, rec = null, mime = '', pieceTimer = null, clock = null, wake = null;
@@ -39,7 +41,7 @@
     const last = $('#shopLast'); if (!last) return;
     const recent = session ? session.pieces.slice(-3).reverse() : [];
     last.innerHTML = recent.map((p) => `<div class="shoprow"><b>${esc(p.time)}</b> ${p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
-      ? p.items.slice(0, 4).map((i) => `<span class="chip k-${esc(i.kind)}">${esc(i.kind)}${i.product ? ' · ' + esc(i.product) : ''}${i.qty ? ' ×' + esc(i.qty) : ''}${i.total || i.price_each ? ' · ' + rs(i.total || i.price_each) : ''}</span>`).join(' ')
+      ? p.items.slice(0, 4).map((i) => `<span class="tchip k-${esc(i.kind)}">${esc(i.kind)}${i.product ? ' · ' + esc(i.product) : ''}${i.qty ? ' ×' + esc(i.qty) : ''}${i.total || i.price_each ? ' · ' + rs(i.total || i.price_each) : ''}</span>`).join(' ')
       : `<small>${esc((p.heard || '').slice(0, 90)) || (en() ? '(no speech)' : '(பேச்சு இல்லை)')}</small>`}</div>`).join('');
     $('#shopLastBtn').hidden = on || !load().some((s) => s.summary || (s.pieces && s.pieces.length));
   }
@@ -162,18 +164,17 @@
       body = `<div class="box reply"><div><span class="rt" data-keep>${esc(sum)}</span></div></div>
         <button class="btn tur" id="shopSpeak" type="button" aria-label="Read the summary aloud"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span data-l="ta">சுருக்கத்தைக் கேள்</span><span data-l="en">Listen to the summary</span></button>
         <div class="rows" data-keep>${rowsT.map((r) => `<div class="row"><span><span data-l="ta">${r[0]}</span><span data-l="en">${r[1]}</span></span><b class="num">${rs(r[2])}</b></div>`).join('')}</div>
-        ${(x.sales || []).length ? `<div class="box note" data-keep><b data-l="ta">விற்பனைகள்</b><b data-l="en">Sales</b>${x.sales.map((v) => `<div class="row"><span>${esc(v.time)} · ${esc(v.item)}${v.qty ? ' ×' + esc(v.qty) : ''}</span><b class="num">${rs(v.amount)}</b></div>`).join('')}</div>` : ''}
-        ${(x.credit || []).length ? `<div class="box note" data-keep><b data-l="ta">கடன்</b><b data-l="en">Credit</b>${x.credit.map((c) => `<div class="row"><span>${esc(c.person)} ${esc(c.detail)}</span><b class="num">${rs(c.amount)}</b></div>`).join('')}</div>` : ''}
-        ${(x.talk_groups || []).length ? `<div class="box note" data-keep><b data-l="ta">மற்ற பேச்சு (தலைப்பு வாரியாக)</b><b data-l="en">Other talk (by topic)</b>${x.talk_groups.map((g) => `<p style="margin:6px 0 0"><b>${esc(TOPIC[g.topic] ? (en() ? TOPIC[g.topic][1] : TOPIC[g.topic][0]) : g.topic)}:</b> ${esc(g.summary)}</p>`).join('')}</div>` : ''}
-        ${(x.notes || []).length ? `<div class="box note" data-keep><b data-l="ta">குறிப்புகள்</b><b data-l="en">Notes</b><ul>${x.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}
-        ${(x.unclear || []).length ? `<div class="warn" role="note" data-keep><div><b data-l="ta">சரிபாருங்கள்</b><b data-l="en">Please check</b><ul>${x.unclear.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div></div>` : ''}`;
+        ${(x.sales || []).length ? `<div class="box note" data-keep><p class="shopsec"><span data-l="ta">விற்பனைகள்</span><span data-l="en">Sales</span></p>${x.sales.map((v) => `<div class="row"><span>${esc(v.time)} · ${esc(v.item)}${v.qty ? ' ×' + esc(v.qty) : ''}</span><b class="num">${rs(v.amount)}</b></div>`).join('')}</div>` : ''}
+        ${(x.credit || []).length ? `<div class="box note" data-keep><p class="shopsec"><span data-l="ta">கடன்</span><span data-l="en">Credit</span></p>${x.credit.map((c) => `<div class="row"><span>${esc(c.person)} ${esc(c.detail)}</span><b class="num">${rs(c.amount)}</b></div>`).join('')}</div>` : ''}
+        ${(x.talk_groups || []).length ? `<div class="box note" data-keep><p class="shopsec"><span data-l="ta">மற்ற பேச்சு · தலைப்பு வாரியாக</span><span data-l="en">Other talk · by topic</span></p><div class="tgroups">${x.talk_groups.map((g) => `<div class="tgroup"><span><span class="tchip t-${esc(g.topic)}">${esc(lab(g.topic))}</span></span><p>${esc(pickL(g))}</p></div>`).join('')}</div></div>` : ''}
+        ${(x.notes || []).length ? `<div class="box note" data-keep><p class="shopsec"><span data-l="ta">குறிப்புகள்</span><span data-l="en">Notes</span></p><ul style="margin:0;padding-left:18px">${x.notes.map((n) => `<li>${esc(pickL(n))}</li>`).join('')}</ul></div>` : ''}
+        ${(x.unclear || []).length ? `<div class="warn" role="note" data-keep><div><b data-l="ta">சரிபாருங்கள்</b><b data-l="en">Please check</b><ul style="margin:4px 0 0;padding-left:18px">${x.unclear.map((n) => `<li>${esc(pickL(n))}</li>`).join('')}</ul></div></div>` : ''}`;
     }
-    const lab = (t) => (TOPIC[t] ? (en() ? TOPIC[t][1] : TOPIC[t][0]) : t);
-    const transcript = heardPieces.map((p) => `<div class="shoprow"><b>${esc(p.time)}</b> ${p.error ? `<span class="neg">${esc(p.error)}</span>` : (p.talk && p.talk.length) ? p.talk.map((t) => `<div><span class="chip">${esc(lab(t.topic))}</span> ${t.who && t.who !== 'Unknown' ? `<b>${esc(t.who)}:</b> ` : ''}${esc(t.text)}</div>`).join('') : esc(p.heard || '—')}</div>`).join('');
+    const transcript = heardPieces.filter((p) => p.error || p.heard || (p.talk && p.talk.length)).map((p) => `<div class="tline"><span class="tt">${esc(p.time)}</span><div class="tx">${p.error ? `<div class="neg">${esc(p.error)}</div>` : (p.talk && p.talk.length) ? p.talk.map((t) => `<div><span class="tchip t-${esc(t.topic)}">${esc(lab(t.topic))}</span>${t.who && t.who !== 'Unknown' ? `<span class="who">${esc(t.who)}:</span>` : ''}<span>${esc(t.text)}</span></div>`).join('') : `<div>${esc(p.heard)}</div>`}</div></div>`).join('');
     $('#shopResult').innerHTML = `<article class="card"><span class="tag">SHOP MODE · TEST</span>
       <p class="note" style="margin:0"><span data-l="ta">${esc(hhmm(s.start))} முதல் ${dur} நிமிடம் · ${heardPieces.length} பகுதி கேட்டது</span><span data-l="en">From ${esc(hhmm(s.start))} for ${dur} min · ${heardPieces.length} pieces heard</span></p>
       ${body}
-      <details class="box note" data-keep><summary><span data-l="ta">Gemini கேட்டது (முழுதும்)</span><span data-l="en">What Gemini heard (all)</span></summary>${transcript || '—'}${x.working ? `<p><small>${esc(x.working)}</small></p>` : ''}</details>
+      <details class="box note shopdet" data-keep><summary><span data-l="ta">Gemini கேட்டது முழுதும்</span><span data-l="en">Everything Gemini heard</span></summary><div class="tlist">${transcript || '—'}</div></details>
       <p class="note" style="margin:0"><span data-l="ta">சோதனை: இது உங்கள் கணக்கில் தானாகச் சேர்க்கப்படாது.</span><span data-l="en">Test: this is not added to your accounts automatically.</span></p>
       <div class="acts"><button class="btn" id="shopClose"><span data-l="ta">மூடு</span><span data-l="en">Close</span></button></div></article>`;
     requestAnimationFrame(() => { const c = $('#shopResult .card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });

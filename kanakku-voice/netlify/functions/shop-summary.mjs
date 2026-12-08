@@ -22,9 +22,11 @@ Return ONLY one JSON object:
  "sales": [{"time": "HH:MM", "item": "...", "qty": number|null, "amount": number|null, "profit": number|null}],
  "totals": {"sales_amount": number, "profit_known": number|null, "sales_without_cost": number, "expenses": number, "purchases": number, "payments_received": number, "credit_owed": number},
  "credit": [{"person": "...", "amount": number|null, "detail": "..."}],
- "talk_groups": [{"topic": "customer|family|personal|phone_call|background|other", "summary": "..."}],
- "notes": ["..."], "unclear": ["..."], "working": "how you added the totals, briefly"}`;
+ "talk_groups": [{"topic": "customer|family|personal|phone_call|background|other", "ta": "1-2 sentences in spoken Tamil", "en": "the same in English"}],
+ "notes": [{"ta": "...", "en": "..."}], "unclear": [{"ta": "...", "en": "..."}], "working": "how you added the totals, briefly"}
+Write every note, unclear point and topic summary in both Tamil (Tamil script) and English.`;
 
+const bi = (v) => (v && typeof v === "object" ? { ta: cleanStr(String(v.ta || v.en || ""), 240), en: cleanStr(String(v.en || v.ta || ""), 240) } : { ta: cleanStr(String(v || ""), 240), en: cleanStr(String(v || ""), 240) });
 const num = (v) => (typeof v === "number" && Number.isFinite(v) && v >= -1e9 && v <= 1e9 ? v : null);
 
 export default async (req) => {
@@ -54,9 +56,9 @@ export default async (req) => {
       expenses: num(t.expenses), purchases: num(t.purchases), payments_received: num(t.payments_received), credit_owed: num(t.credit_owed),
     },
     credit: arr(x.credit, (c) => ({ person: cleanStr(c?.person, 40), amount: num(c?.amount), detail: cleanStr(c?.detail, 160) }), 40),
-    talk_groups: arr(x.talk_groups, (g) => ({ topic: cleanStr(g?.topic, 20), summary: cleanStr(g?.summary, 400) }), 10),
-    notes: arr(x.notes, (s) => cleanStr(String(s || ""), 200), 30),
-    unclear: arr(x.unclear, (s) => cleanStr(String(s || ""), 200), 30),
+    talk_groups: arr(x.talk_groups, (g) => ({ topic: cleanStr(g?.topic, 20), ta: cleanStr(g?.ta || g?.summary, 400), en: cleanStr(g?.en || g?.summary, 400) }), 10),
+    notes: arr(x.notes, bi, 30),
+    unclear: arr(x.unclear, bi, 30),
     working: cleanStr(String(x.working || ""), 1500),
   });
 };
