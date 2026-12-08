@@ -68,7 +68,7 @@
     if (!force && sig === lastSig) return;
     lastSig = sig;
     const h = new Date().getHours();
-    const who = ($('#whoName') && $('#whoName').textContent.trim()) || '';
+    let who = ($('#whoName') && $('#whoName').textContent.trim()) || ''; if (/^\+?[\d\s]+$/.test(who)) who = '';   // a mobile number is not a name
     $('#hello').textContent = (h < 12 ? L('காலை வணக்கம்', 'Good morning') : h < 17 ? L('மதிய வணக்கம்', 'Good afternoon') : L('மாலை வணக்கம்', 'Good evening')) + (who ? ', ' + who : '');
     const from = start(per), now = totals(S.entries.filter((e) => e.ts >= from));
     let cmp = '';
@@ -97,3 +97,43 @@
   new MutationObserver(() => { lastSig = ''; renderHome(); }).observe($('#whoName') || document.body, { childList: true, characterData: true, subtree: true });
   go('home');
 })();
+
+// Login: mobile number + 4-digit PIN by default; "Use username instead" keeps the old way (evaluators).
+(() => {
+  'use strict';
+  const form = document.getElementById('loginForm');
+  if (!form) return;
+  const user = document.getElementById('lgUser'), pass = document.getElementById('lgPass'), err = document.getElementById('lgErr');
+  const pins = [...form.querySelectorAll('.pin')];
+  const en = () => (globalThis.KLANG || document.documentElement.lang) === 'en';
+  let mode = 'phone'; try { mode = localStorage.getItem('kanakku-login-mode') || 'phone'; } catch (e) { /* ignore */ }
+  function setMode(m) {
+    mode = m === 'user' ? 'user' : 'phone'; form.dataset.mode = mode;
+    try { localStorage.setItem('kanakku-login-mode', mode); } catch (e) { /* ignore */ }
+    user.inputMode = mode === 'phone' ? 'numeric' : 'text';
+    user.placeholder = mode === 'phone' ? '98400 12345' : '';
+    user.autocomplete = mode === 'phone' ? 'tel-national' : 'username';
+    user.maxLength = mode === 'phone' ? 14 : 40;
+    err.textContent = '';
+  }
+  setMode(mode);
+  pins.forEach((p, i) => {
+    p.addEventListener('input', () => { p.value = p.value.replace(/\D/g, '').slice(-1); if (p.value && pins[i + 1]) pins[i + 1].focus(); pass.value = pins.map((x) => x.value).join(''); });
+    p.addEventListener('keydown', (e) => { if (e.key === 'Backspace' && !p.value && pins[i - 1]) { pins[i - 1].focus(); pins[i - 1].value = ''; pass.value = pins.map((x) => x.value).join(''); } });
+    p.addEventListener('paste', (e) => { const d = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 4); if (d.length > 1) { e.preventDefault(); pins.forEach((x, k) => { x.value = d[k] || ''; }); pass.value = d; (pins[d.length] || pins[3]).focus(); } });
+  });
+  // Runs before the app's own login handler: checks the phone and PIN, then hands over the clean values.
+  document.addEventListener('submit', (e) => {
+    if (e.target !== form || mode !== 'phone') return;
+    const digits = user.value.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+    const pin = pins.map((x) => x.value).join('');
+    if (digits.length !== 10) { e.preventDefault(); e.stopPropagation(); err.textContent = en() ? 'Enter your 10-digit mobile number' : '10 இலக்க மொபைல் எண்ணைப் போடுங்கள்'; user.focus(); return; }
+    if (!/^\d{4}$/.test(pin)) { e.preventDefault(); e.stopPropagation(); err.textContent = en() ? 'Enter your 4-digit PIN' : '4 இலக்க PIN-ஐப் போடுங்கள்'; (pins.find((x) => !x.value) || pins[0]).focus(); return; }
+    user.value = digits; pass.value = pin;
+    setTimeout(() => pins.forEach((x) => { x.value = ''; }), 0);
+  }, true);
+  document.getElementById('lgSwap').addEventListener('click', () => { setMode(mode === 'phone' ? 'user' : 'phone'); user.value = ''; pass.value = ''; pins.forEach((x) => { x.value = ''; }); user.focus(); });
+  document.getElementById('lgForgot').addEventListener('click', () => { err.textContent = en() ? 'Ask the Kanakku team to reset your PIN.' : 'PIN-ஐ மாற்ற Kanakku குழுவிடம் கேளுங்கள்.'; });
+})();
+(() => { const mark = () => document.querySelectorAll('.lglang [data-lang]').forEach((b) => { const on = b.dataset.lang === (globalThis.KLANG || document.documentElement.lang); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  mark(); new MutationObserver(mark).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] }); })();

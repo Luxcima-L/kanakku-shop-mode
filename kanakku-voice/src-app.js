@@ -492,26 +492,28 @@ function showPriceList(){current=null;$('#fixBox').hidden=true;$('#saidBox').hid
       <label>MRP<input name="mrp" inputmode="decimal" value="${p.mrp||''}"></label>
       <label>வகை · Category<input name="cat" value="${esc(p.cat||'')}" maxlength="30"></label>
       <div class="two full"><button class="btn pri" type="submit">${IC.check}சேமி · Save</button><button class="btn" type="button" data-pcancel="1">${IC.close}ரத்து · Cancel</button></div></form></div>`
-    :`<div class="prow"><div><div class="pname">${esc(p.ta&&p.ta!==p.name?`${p.ta} · ${p.name}`:p.name)}</div>
-      <div class="pmeta num">${[p.cost?`வாங்கியது ${rs(p.cost)}`:'',p.price?`விற்பது ${rs(p.price)}`:'',p.mrp?`MRP ${rs(p.mrp)}`:'',p.cat?esc(p.cat):''].filter(Boolean).join(' · ')||'—'}</div></div>
+    :`<div class="prow"><div><div class="pname" data-keep>${esc(p.ta&&p.ta!==p.name?`${p.ta} · ${p.name}`:p.name)}${p.cat?` <span class="pcat">${esc(p.cat)}</span>`:''}</div>
+      <div class="pgrid num"><span><small><span data-l="ta">வாங்கியது</span><span data-l="en">Cost</span></small><b>${p.cost?rs(p.cost):'—'}</b></span><span><small><span data-l="ta">விற்பது</span><span data-l="en">Selling</span></small><b class="pos">${p.price?rs(p.price):'—'}</b></span><span><small>MRP</small><b>${p.mrp?rs(p.mrp):'—'}</b></span></div></div>
       <div class="pacts"><button class="btn" data-pe="${i}" aria-label="Edit ${esc(p.name)}">${IC.edit}</button><button class="btn" data-pd="${i}" aria-label="Delete ${esc(p.name)}">${IC.trash}</button></div></div>`).join('')
     :`<div class="note"><span data-l="ta">இன்னும் பொருள் எதுவும் இல்லை. Kanakku-விடம் சொல்லுங்கள்: “லட்டு வாங்கினது 10, விக்கிறது 20”.</span><span data-l="en">No items yet. Tell Kanakku: “laddu bought at 10, sell at 20”.</span></div>`;
   $('#result').innerHTML=`<article class="card"><span class="tag">விலைப் பட்டியல் · PRICE LIST</span>
     <p class="note" style="margin:0"><span data-l="ta">ஒரு முறை விலையைச் சொன்னால் போதும். அப்புறம் “5 லட்டு” என்று சொன்னாலே போதும்.</span><span data-l="en">Say the prices once. After that, just say “5 laddu”.</span></p>
+    ${editIdx<0||!S.products[editIdx]||!S.products[editIdx]._new?`<button class="btn pri" type="button" data-padd="1">${IC.check}<span data-l="ta">புதிய பொருள் சேர்</span><span data-l="en">Add product</span></button>`:''}
     <div class="plist">${list}</div>
     <div class="acts"><button class="btn" id="closeBtn">${IC.close}மூடு · Close</button></div></article>`;
-  requestAnimationFrame(()=>{const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})})}
+  requestAnimationFrame(()=>{const f=$('#result form[data-pedit]');if(f){f.scrollIntoView({behavior:'smooth',block:'center'});const i=f.querySelector('input');if(i&&!i.value)i.focus();return}const c=$('#result .card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'})})}
 let delArm=-1,delTimer=null;
 document.addEventListener('submit',e=>{const f=e.target.closest('form[data-pedit]');if(!f)return;e.preventDefault();
   const p=S.products[+f.dataset.pedit];if(!p)return;const v=k=>f.elements[k].value;
-  const name=str(v('name'),40);if(name&&name!==p.name){p.aliases=[...new Set([p.name,...(p.aliases||[])])].slice(0,10);p.name=name;if(!/[஀-௿]/.test(p.ta||''))p.ta=name}
+  const name=str(v('name'),40);if(p._new){if(!name){f.elements.name.focus();return}p.name=name;p.ta=/[஀-௿]/.test(name)?name:'';p.aliases=[];delete p._new}else if(name&&name!==p.name){p.aliases=[...new Set([p.name,...(p.aliases||[])])].slice(0,10);p.name=name;if(!/[஀-௿]/.test(p.ta||''))p.ta=name}
   p.cost=num(v('cost'))||0;p.price=num(v('price'))||0;p.mrp=num(v('mrp'))||0;p.cat=str(v('cat'),30);
   save();editIdx=-1;showPriceList();status('சேமிக்கப்பட்டது · Saved',false,'ok')});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.id==='priceBtn'){editIdx=-1;showPriceList()}
   else if(b.id==='adviceBtn'){lastQ='';showAdvice('today',globalThis.KLANG||'ta')}
   else if(b.dataset.pe!==undefined){editIdx=+b.dataset.pe;showPriceList()}
-  else if(b.dataset.pcancel){editIdx=-1;showPriceList()}
+  else if(b.dataset.pcancel){const q=S.products[editIdx];if(q&&q._new)S.products.splice(editIdx,1);editIdx=-1;showPriceList()}
+  else if(b.dataset.padd){if(editIdx>=0){const q=S.products[editIdx];if(q&&q._new)S.products.splice(editIdx,1)}S.products.push({name:'',ta:'',aliases:[],cost:0,price:0,mrp:0,cat:'',comm:0,_new:1});editIdx=S.products.length-1;showPriceList()}
   else if(b.dataset.pd!==undefined){const i=+b.dataset.pd;
     if(delArm!==i){delArm=i;b.innerHTML=IC.warn+'உறுதியா? · Sure?';clearTimeout(delTimer);delTimer=setTimeout(()=>{delArm=-1;showPriceList()},4000);return}
     clearTimeout(delTimer);delArm=-1;S.products.splice(i,1);save();editIdx=-1;showPriceList();status('நீக்கப்பட்டது · Removed',false,'ok')}});

@@ -395,6 +395,31 @@ footer{background:transparent;border:0;padding:4px 0}
 .hdicon{width:56px;height:56px;border-radius:50%;background:var(--bad-box);color:var(--bad);display:grid;place-items:center}.hdicon svg{width:26px;height:26px}
 .hdelgo{background:#BF0715;border-color:#BF0715;color:#fff}.hdelgo svg{width:18px;height:18px}
 .hdel .rvbar{width:100%}
+
+/* login: mobile number + 4-digit PIN (username + password still works) */
+.app.locked .bnav,.app.locked .vstrip,.app.locked .top{display:none}
+.login{padding:32px 16px 24px;min-height:100dvh;align-items:flex-start}
+.lgwrap{width:100%;max-width:420px;display:flex;flex-direction:column;gap:22px}
+.lgbrand{text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}
+.lglogo{width:64px;height:64px;border-radius:16px;background:#1D4ED8;color:#fff;display:grid;place-items:center;margin-bottom:6px}.lglogo svg{width:34px;height:34px}
+.lgbrand h2{margin:0;font-size:28px}.lgbrand p{margin:0;color:var(--mut)}
+.login form{gap:10px;max-width:none}.login h2#loginTitle{font-size:20px}
+.login label{font-size:14px;color:var(--ink)}
+.phwrap{display:flex;gap:8px}.phwrap input{flex:1;width:100%}
+.cc{display:grid;place-items:center;min-width:60px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--low);font-weight:700}
+.pins{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.pin{text-align:center;font-size:24px!important;font-weight:700;min-height:56px;padding:0!important;-webkit-text-security:disc}
+.login form[data-mode=phone] [data-only=user],.login form[data-mode=user] [data-only=phone]{display:none!important}
+.lglinks{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px}
+.lglang{text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--mut)}.lglang div{display:flex;gap:8px}
+.lglang .hchip[aria-pressed=true],.lglang .hchip.on{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
+/* price list cards */
+.plist{display:flex;flex-direction:column;gap:10px}
+.plist .prow{border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;background:var(--lowest)}.plist .prow:last-child{border-bottom:1px solid var(--line)}
+.pcat{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:6px;background:var(--sec-box);color:var(--on-sec-box);vertical-align:2px}
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+.pgrid small{display:block;font-size:12px;color:var(--mut)}.pgrid b{font-size:16px}
+.plist .pacts .btn{min-height:40px;width:44px;padding:0;border:0;background:transparent}
 .soonbox{padding:28px 16px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:var(--r-lg)}
 </style>
 </head>
@@ -410,17 +435,28 @@ footer{background:transparent;border:0;padding:4px 0}
 </header>
 
 <section class="login" id="login" hidden aria-labelledby="loginTitle">
-  <form id="loginForm" class="card" autocomplete="on">
-    <h2 id="loginTitle"><span data-l="ta">உள்நுழையுங்கள்</span><span data-l="en">Log in</span></h2>
-    <p class="note"><span data-l="ta">உங்கள் பயனர் பெயரும் கடவுச்சொல்லும் போடுங்கள்</span><span data-l="en">Enter your username and password</span></p>
-    <label><span data-l="ta">பயனர் பெயர்</span><span data-l="en">Username</span>
-      <input id="lgUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" required></label>
-    <label><span data-l="ta">கடவுச்சொல்</span><span data-l="en">Password</span>
-      <span class="pwrap"><input id="lgPass" name="password" type="password" autocomplete="current-password" maxlength="100" required><button type="button" class="pshow" id="lgShow" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><line class="pslash" x1="3" y1="21" x2="21" y2="3" stroke="currentColor" stroke-width="2"/></svg></button></span></label>
+  <div class="lgwrap">
+  <div class="lgbrand"><div class="lglogo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M15 12h3"/></svg></div>
+    <h2>Kanakku</h2><p><span data-l="ta">உங்கள் கடைக்கான குரல் லாப உதவியாளர்</span><span data-l="en">Voice profit assistant for your shop</span></p></div>
+  <form id="loginForm" class="card" autocomplete="on" data-mode="phone" novalidate>
+    <h2 id="loginTitle"><span data-l="ta">உங்கள் கடைக்குள் நுழையுங்கள்</span><span data-l="en">Sign in to your shop</span></h2>
+    <p class="note lgsub" data-only="phone"><span data-l="ta">மொபைல் எண்ணும் 4 இலக்க PIN-உம் போடுங்கள்</span><span data-l="en">Enter your mobile number and 4-digit PIN</span></p>
+    <p class="note lgsub" data-only="user"><span data-l="ta">பயனர் பெயரும் கடவுச்சொல்லும் போடுங்கள்</span><span data-l="en">Enter your username and password</span></p>
+    <label for="lgUser"><span data-only="phone"><span data-l="ta">மொபைல் எண்</span><span data-l="en">Mobile number</span></span><span data-only="user"><span data-l="ta">பயனர் பெயர்</span><span data-l="en">Username</span></span></label>
+    <div class="phwrap"><span class="cc" data-only="phone">+91</span><input id="lgUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" inputmode="numeric" placeholder="98400 12345"></div>
+    <label for="pin0" data-only="phone">PIN</label>
+    <div class="pins" data-only="phone" role="group" aria-label="4-digit PIN">
+      <input class="pin" id="pin0" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="PIN digit 1"><input class="pin" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="PIN digit 2"><input class="pin" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="PIN digit 3"><input class="pin" inputmode="numeric" maxlength="1" autocomplete="off" aria-label="PIN digit 4">
+    </div>
+    <label for="lgPass" data-only="user"><span data-l="ta">கடவுச்சொல்</span><span data-l="en">Password</span></label>
+    <span class="pwrap" data-only="user"><input id="lgPass" name="password" type="password" autocomplete="current-password" maxlength="100"><button type="button" class="pshow" id="lgShow" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><line class="pslash" x1="3" y1="21" x2="21" y2="3" stroke="currentColor" stroke-width="2"/></svg></button></span>
     <div class="lgerr" id="lgErr" role="alert"></div>
-    <p class="note lghint">Evaluators: please use the evaluator login on the last slide of the pitch deck. This live demo uses a Gemini API key, so a login protects it from misuse. The Docker version needs no login.</p>
-    <button class="btn pri" type="submit" id="lgGo"><span data-l="ta">உள்ளே போ</span><span data-l="en">Log in</span></button>
+    <button class="btn pri" type="submit" id="lgGo"><span data-l="ta">உள்ளே போ</span><span data-l="en">Sign in</span></button>
+    <div class="lglinks"><button type="button" class="linkbtn" id="lgForgot" data-only="phone"><span data-l="ta">PIN மறந்துவிட்டதா?</span><span data-l="en">Forgot PIN?</span></button><button type="button" class="linkbtn" id="lgSwap"><span data-only="phone"><span data-l="ta">பயனர் பெயருடன் நுழை</span><span data-l="en">Use username instead</span></span><span data-only="user"><span data-l="ta">மொபைல் எண்ணுடன் நுழை</span><span data-l="en">Use mobile number instead</span></span></button></div>
+    <p class="note lghint">Evaluators: please use the evaluator login on the last slide of the pitch deck (tap “Use username instead”). This live demo uses a Gemini API key, so a login protects it from misuse.</p>
   </form>
+  <div class="lglang" role="group" aria-label="App language"><small><span data-l="ta">ஆப் மொழி</span><span data-l="en">App language</span></small><div><button type="button" class="hchip" data-lang="en">English</button><button type="button" class="hchip" data-lang="ta">தமிழ்</button></div></div>
+  </div>
 </section>
 
 <main>
