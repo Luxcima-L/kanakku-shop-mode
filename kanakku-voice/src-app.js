@@ -472,7 +472,7 @@ function showAdvice(per='today',lang=globalThis.KLANG||'ta',o={}){
   const a=dayAdvice(per),card=$('#result .card');if(!card)return a;
   const say=adviceText(a,lang),show=adviceText(a,globalThis.KLANG||'ta');
   card.querySelector('.tag').textContent='எப்படி போச்சு · HOW DID IT GO';
-  if(a.saved_entries){const box=document.createElement('div');box.className='box note';box.setAttribute('role','note');
+  if(a.saved_entries){const box=document.createElement('div');box.className='box note';box.setAttribute('role','note');box.setAttribute('data-keep','');   // keep product names like "laddu ₹40" visible in Tamil mode
     const lines=[];if(a.best_seller)lines.push(['அதிக லாபம்','Best seller',`${a.best_seller.name} ${rs(a.best_seller.profit)}`]);
     if(a.lowest_margin&&a.tip.kind==='low_margin')lines.push(['குறைந்த லாபம்','Lowest profit each',`${a.lowest_margin.name} ${rs(a.lowest_margin.profit_each)}`]);
     if(a.discounts_given)lines.push(['தள்ளுபடி','Discounts given',rs(a.discounts_given)]);
