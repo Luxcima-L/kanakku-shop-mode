@@ -93,10 +93,17 @@
       const secs = Math.floor((Date.now() - session.start) / 1000), hh = Math.floor(secs / 3600), mm = Math.floor(secs / 60) % 60, ss = secs % 60;
       const t = (hh ? hh + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0');
       setStatus('கேட்கிறேன்', 'Listening');
-      if (big) big.innerHTML = `<div class="sbstat"><div><small>${esc(en() ? 'Timer' : 'நேரம்')}</small><b class="num">${esc(t)}</b></div><div><small>${esc(en() ? 'Found' : 'கண்டது')}</small><b class="num sbfound">${items.length} ${esc(en() ? (items.length === 1 ? 'item' : 'items') : 'பொருள்')}</b></div></div>
-        <p class="note" style="margin:0">${esc(en() ? 'Nothing is saved yet. Turn off Shop Mode when you are ready to review.' : 'இன்னும் எதுவும் சேமிக்கவில்லை. சரிபார்க்கத் தயாரானதும் Shop Mode-ஐ ஆஃப் செய்யுங்கள்.')}</p>`;
+      const found = `${items.length} ${en() ? (items.length === 1 ? 'item' : 'items') : 'பொருள்'}`;
+      if (big && big.dataset.state === 'on' + (en() ? 'en' : 'ta')) { big.querySelector('.sbt').textContent = t; big.querySelector('.sbfound').textContent = found; }
+      else if (big) {
+        big.dataset.state = 'on' + (en() ? 'en' : 'ta');
+        big.innerHTML = `<div class="sbstat"><div><small>${esc(en() ? 'Timer' : 'நேரம்')}</small><b class="num sbt">${esc(t)}</b></div><div><small>${esc(en() ? 'Found' : 'கண்டது')}</small><b class="num sbfound">${esc(found)}</b></div></div>
+        <button class="btn tur sofarbtn" id="shopSoFar" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>${esc(en() ? 'Hear what was heard so far' : 'இதுவரை கேட்டதைக் கேள்')}</span></button>
+        <p class="note" style="margin:0">${esc(en() ? 'Shop Mode keeps listening. Nothing is saved yet: turn it off when you are ready to review and save.' : 'Shop Mode தொடர்ந்து கேட்கும். இன்னும் எதுவும் சேமிக்கவில்லை: சரிபார்த்துச் சேமிக்கத் தயாரானதும் ஆஃப் செய்யுங்கள்.')}</p>`;
+      }
     } else {
       setStatus('ஆஃப்', 'Off');
+      if (big) big.dataset.state = 'off';
       if (big) big.innerHTML = `<div class="sboff"><span class="sbicon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
         <b>${esc(en() ? 'Shop Mode is off' : 'Shop Mode ஆஃப்')}</b><p>${esc(en() ? 'Kanakku listens to the shop and finds sales for you. Nothing is saved until you check and tap Save.' : 'Kanakku கடையில் பேசுவதைக் கேட்டு விற்பனைகளைக் கண்டுபிடிக்கும். நீங்கள் சரிபார்த்து “சேமி” தட்டும் வரை எதுவும் சேமிக்காது.')}</p></div>`;
     }
@@ -231,12 +238,38 @@
     setStatus('ஆஃப். சுருக்கம் கீழே உள்ளது.', 'Off. The summary is below.');
   }
 
+  /* ---------- "so far" summary while Shop Mode keeps listening ---------- */
+  let soFar = null, soFarBusy = false;
+  async function summarizeSoFar() {
+    if (soFarBusy || !session) return;
+    const pieces = session.pieces.filter((p) => !p.skipped && !p.error && !p.note && (p.heard || (p.items && p.items.length))).map((p) => ({ time: p.time, heard: (p.heard || '').slice(0, 400), items: p.items || [], talk: (p.talk || []).slice(0, 12) }));
+    const card = (inner) => { $('#shopResult').innerHTML = `<article class="card sofar"><span class="tag">${esc(en() ? 'SO FAR · STILL LISTENING' : 'இதுவரை · இன்னும் கேட்கிறது')}</span><p class="note" style="margin:0">${esc(hhmm(session.start))} – ${esc(hhmm(Date.now()))}</p>${inner}<div class="acts"><button class="btn" id="shopClose"><span data-l="ta">மூடு</span><span data-l="en">Close</span></button></div></article>`; };
+    stopSpeaking(); shown = null;
+    if (!pieces.length) { soFar = null; card(`<div class="box note">${esc(en() ? 'Nothing clear has been heard yet. Shop Mode is still listening.' : 'இன்னும் தெளிவாக எதுவும் கேட்கவில்லை. Shop Mode தொடர்ந்து கேட்கிறது.')}</div>`); return; }
+    soFarBusy = true;
+    card(`<div class="box note">${esc(en() ? 'Gemini is putting together what it heard so far… Shop Mode keeps listening.' : 'இதுவரை கேட்டதை Gemini சுருக்கமாக எழுதுகிறது… Shop Mode தொடர்ந்து கேட்கிறது.')}</div>`);
+    try {
+      const r = await fetch('/api/shop-summary', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pieces, products: products() }) });
+      const d = await r.json().catch(() => null);
+      if (!r.ok || !d) throw new Error((d && d.error) || 'Gemini error');
+      soFar = { summary: d };
+      const t = d.totals || {}, sum = d.summary || d.summary_en || '';
+      const rowsT = [['விற்பனை', 'Sales', t.sales_amount], ['லாபம் (தெரிந்தது)', 'Profit (known cost)', t.profit_known], ['வந்த பணம்', 'Payments received', t.payments_received], ['கடன்', 'Credit owed', t.credit_owed], ['செலவு', 'Expenses', t.expenses]].filter((x) => x[2]);
+      card(`<div class="box reply"><div><span class="rt" data-keep>${esc(sum)}</span></div></div>
+        <button class="btn tur" id="shopSpeak" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span data-l="ta">சுருக்கத்தைக் கேள்</span><span data-l="en">Listen to the summary</span></button>
+        <div class="rows" data-keep>${rowsT.map((x) => `<div class="row"><span><span data-l="ta">${x[0]}</span><span data-l="en">${x[1]}</span></span><b class="num">${rs(x[2])}</b></div>`).join('')}</div>
+        <p class="note" style="margin:0">${esc(en() ? 'This is a preview. When you turn Shop Mode off, you get the full list to check and save.' : 'இது முன்னோட்டம் மட்டும். Shop Mode-ஐ ஆஃப் செய்ததும் சரிபார்த்துச் சேமிக்க முழுப் பட்டியல் வரும்.')}</p>`);
+      speakSummary(soFar);   // the owner asked to hear it: start reading at once
+    } catch (e) { soFar = null; card(`<div class="warn" role="note"><div><b>${esc(en() ? 'No summary right now' : 'இப்போது சுருக்கம் கிடைக்கவில்லை')}</b><span>${esc(String(e.message || e).slice(0, 120))}</span></div></div>`); }
+    finally { soFarBusy = false; }
+  }
+
   /* ---------- the summary card ---------- */
   function showWorking() {
     $('#shopResult').innerHTML = `<article class="card"><span class="tag">SHOP MODE</span><div class="box note"><span data-l="ta">Gemini கேட்டதை எல்லாம் சேர்த்து சுருக்கம் எழுதுகிறது…</span><span data-l="en">Gemini is putting together everything it heard…</span></div></article>`;
   }
   function showSummary(s) {
-    stopSpeaking(); if (!shown || shown.id !== s.id) { editing = -1; sumEn = false; }
+    stopSpeaking(); soFar = null; if (!shown || shown.id !== s.id) { editing = -1; sumEn = false; }
     const x = s.summary || {}, t = x.totals || {};
     const heardPieces = s.pieces.filter((p) => !p.skipped);
     const dur = Math.max(1, Math.round(((s.end || Date.now()) - s.start) / 60000));
@@ -398,8 +431,9 @@
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'shopLastBtn') { const all = load(); const s = all[all.length - 1]; if (s) { if (s.summary) showSummary(s); else { session = s; showWorking(); summarize(s); } } }
-    else if (b.id === 'shopSpeak') { const s = shown || load().slice(-1)[0]; if (s) speakSummary(s); }
-    else if (b.id === 'shopClose') { stopSpeaking(); $('#shopResult').innerHTML = ''; shown = null; }
+    else if (b.id === 'shopSpeak') { const s = soFar || shown || load().slice(-1)[0]; if (s) speakSummary(s); }
+    else if (b.id === 'shopSoFar') summarizeSoFar();
+    else if (b.id === 'shopClose') { stopSpeaking(); $('#shopResult').innerHTML = ''; shown = null; soFar = null; }
     else if (b.id === 'rvYes') saveReview();
     else if (b.dataset.rvedit != null && shown) { editing = +b.dataset.rvedit; redrawReview(); }
     else if (b.hasAttribute('data-rvcancel') && shown) { editing = -1; redrawReview(); }
