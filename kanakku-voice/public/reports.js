@@ -105,7 +105,7 @@
     if (cache[key]) return { text: cache[key], lang, ready: true };
     if (!pending.has(key)) {
       pending.add(key);
-      fetch('/api/shop-story', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lang, facts: facts(d) }) })
+      fetch('/api/shop-summary', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'story', lang, facts: facts(d) }) })
         .then((r) => r.json().then((x) => ({ ok: r.ok, x }))).then(({ ok, x }) => {
           if (ok && x && x.text) { let c = {}; try { c = JSON.parse(localStorage.getItem(CACHE)) || {}; } catch (e) { c = {}; } const ks = Object.keys(c); if (ks.length > 40) delete c[ks[0]]; c[key] = x.text; try { localStorage.setItem(CACHE, JSON.stringify(c)); } catch (e) { /* full */ } }
         }).catch(() => {}).finally(() => { pending.delete(key); refresh(); });

@@ -37,7 +37,12 @@ const sp = (v) => (v && typeof v === "object" ? { sp: cleanStr(String(v.text || 
 const bi = (v) => (v && typeof v === "object" ? { ta: cleanStr(String(v.ta || v.en || ""), 240), en: cleanStr(String(v.en || v.ta || ""), 240) } : { ta: cleanStr(String(v || ""), 240), en: cleanStr(String(v || ""), 240) });
 const num = (v) => (typeof v === "number" && Number.isFinite(v) && v >= -1e9 && v <= 1e9 ? v : null);
 
+import storyHandler from "./shop-story.mjs";
+
 export default async (req) => {
+  // The report story shares this endpoint (Vercel's free plan allows 12 server functions).
+  const peek = await req.clone().json().catch(() => null);
+  if (peek && peek.mode === "story") return storyHandler(req);
   const refused = await guard(req, "shopsum", 150);
   if (refused) return refused;
   let body;
