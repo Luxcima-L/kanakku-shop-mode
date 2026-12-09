@@ -210,19 +210,19 @@
   }
 
   /* ---------- download (CSV that opens in Excel, Tamil included) ---------- */
-  function csv(key) {
+  function csv(key, from, to, shopOnly) {
     const all = { entries: (globalThis.kApp.entries() || []), records: globalThis.kRecords ? globalThis.kRecords.all() : [] };
     const rows = [];
     for (const e of all.entries) rows.push({ ts: e.ts, src: e.s === 'shop' ? 'Shop Mode' : 'Voice', type: e.k === 'sale' ? 'Sale' : e.k === 'expense' ? 'Expense' : e.k || '', item: e.ta && e.p && e.ta !== e.p ? `${e.p} (${e.ta})` : e.p || e.ta || '', person: '', qty: e.k === 'sale' ? e.q : '', amount: e.k === 'sale' ? e.r : Math.abs(e.net), profit: e.k === 'sale' && e.nc ? '' : e.net, words: e.text || '' });
     for (const r of all.records) rows.push({ ts: r.ts, src: 'Shop Mode', type: KIND[r.kind] ? KIND[r.kind][1] : r.kind, item: r.product || r.detail || '', person: r.person || '', qty: r.qty || '', amount: r.amount ?? '', profit: '', words: r.words || '' });
-    const list = rows.filter((r) => key === 'all' || dayKey(r.ts) === key).sort((a, b) => a.ts - b.ts);
+    const list = rows.filter((r) => (from != null ? r.ts >= from && r.ts < to : key === 'all' || dayKey(r.ts) === key) && (!shopOnly || r.src === 'Shop Mode')).sort((a, b) => a.ts - b.ts);
     const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? '"' + s.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"' : s; };
     const head = ['Date', 'Time', 'Source', 'Type', 'Item', 'Person', 'Qty', 'Amount (Rs)', 'Profit (Rs)', 'Words heard'];
     const body = list.map((r) => { const d = new Date(r.ts); return [dayKey(r.ts), pad(d.getHours()) + ':' + pad(d.getMinutes()), r.src, r.type, r.item, r.person, r.qty, r.amount, r.profit, r.words].map(q).join(','); });
     return { text: '﻿' + [head.join(','), ...body].join('\r\n'), count: list.length };
   }
-  async function download(key) {
-    const { text, count } = csv(key);
+  async function download(key, from, to, shopOnly) {
+    const { text, count } = csv(key, from, to, shopOnly);
     const app = globalThis.kApp;
     if (!count) { if (app) app.status(L('பதிவிறக்க எதுவும் இல்லை.', 'Nothing to download yet.'), true); return; }
     const name = `kanakku-${key === 'all' ? 'all-' + dayKey(Date.now()) : key}.csv`;
@@ -241,6 +241,7 @@
     if (app) app.status(L(`${count} பதிவுகள் பதிவிறக்கப்பட்டன (${name}).`, `Downloaded ${count} entries (${name}).`), false, 'ok');
   }
   globalThis.kDownload = download;
+  globalThis.kDownloadRange = (from, to, shopOnly, label) => download(label + '-' + dayKey(Date.now()), from, to, shopOnly);
 
   /* ---------- events ---------- */
   document.addEventListener('click', (e) => {

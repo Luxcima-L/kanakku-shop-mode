@@ -363,6 +363,7 @@
     if (session && session.id === s.id) session.review = s.review;
     showSummary(s);
     if (globalThis.kRenderHome) globalThis.kRenderHome();
+    document.dispatchEvent(new CustomEvent('kanakku:data'));
   }
   function discardReview() {
     const s = shown; if (!s || (s.review && s.review.state)) return;
