@@ -64,33 +64,56 @@
     for (const p of records.filter((x) => x.kind === 'payment' && x.person)) { const o = owe.get(p.person.trim()); if (o && p.ts > o.since) o.amt = Math.max(0, o.amt - (p.amount || 0)); }
     const owed = [...owe.values()].filter((o) => o.amt > 0).sort((a, b) => b.amt - a.amt);
     const ses = sessions.filter((s) => inR(s.start));
-    const waiting = sessions.filter((s) => s.summary && !s.summary.error && !(s.review && s.review.state) && ((s.summary.items && s.summary.items.length) || (s.pieces || []).some((p) => p.items && p.items.length)));
+    const waiting = sessions.filter((s) => s.summary && !s.summary.error && !s.summary.empty && !(s.review && s.review.state));
     return { from, to, sales, salesAmt, profit, knownRev, unknown: sales.length - known.length, top, pays, payAmt: pays.reduce((a, r) => a + (r.amount || 0), 0), stock, stockAmt: stock.reduce((a, r) => a + (r.amount || 0), 0), owed, owedAmt: owed.reduce((a, o) => a + o.amt, 0), ses, listened: ses.reduce((a, s) => a + Math.max(0, (s.end || s.start) - s.start), 0), waiting };
   }
   const dur = (ms) => { const m = Math.round(ms / 60000), h = Math.floor(m / 60); return h ? `${h} h ${m % 60} m` : `${m} min`; };
 
-  /* ---------- the story (what Listen reads) ---------- */
-  function story(d) {
-    const P = { today: [L('இன்று', 'Today', 'आज')], week: [L('இந்த வாரம்', 'This week', 'इस हफ़्ते')], month: [L('இந்த மாதம்', 'This month', 'इस महीने')] }[per][0];
-    if (!d.sales.length && !d.owed.length && !d.pays.length) return L(`${P} Shop Mode-இல் சேமித்த விற்பனை எதுவும் இல்லை.`, `${P} there are no saved Shop Mode sales yet.`, `${P} शॉप मोड में अभी कोई बिक्री सेव नहीं है।`);
-    const parts = [];
-    if (ui() === 'hi') {
-      parts.push(`${P} आपने ${rs(d.salesAmt)} की बिक्री की` + (d.knownRev ? ` और ${rs(d.profit)} का ${d.profit < 0 ? 'नुकसान' : 'मुनाफ़ा'} हुआ।` : '।'));
-      if (d.top[0]) parts.push(`सबसे ज़्यादा ${d.top[0].name} बिका।`);
-      if (d.owed[0]) parts.push(`${d.owed[0].name} पर अभी ${rs(d.owed[0].amt)} उधार है` + (d.owed.length > 1 ? `, कुल उधार ${rs(d.owedAmt)}।` : '।'));
-    } else if (en()) {
-      parts.push(`${P} you sold ${rs(d.salesAmt)}` + (d.knownRev ? ` and made ${rs(d.profit)} ${d.profit < 0 ? 'loss' : 'profit'}.` : '.'));
-      if (d.top[0]) parts.push(`${d.top[0].name} sold the most.`);
-      if (d.owed[0]) parts.push(`${d.owed[0].name} still owes ${rs(d.owed[0].amt)}` + (d.owed.length > 1 ? `, ${rs(d.owedAmt)} owed in total.` : '.'));
-    } else {
-      parts.push(`${P} ${rs(d.salesAmt)}-க்கு விற்றீர்கள்` + (d.knownRev ? `, ${rs(d.profit)} ${d.profit < 0 ? 'நஷ்டம்' : 'லாபம்'}.` : '.'));
-      if (d.top[0]) parts.push(`${d.top[0].name} தான் அதிகம் விற்றது.`);
-      if (d.owed[0]) parts.push(`${d.owed[0].name} இன்னும் ${rs(d.owed[0].amt)} தர வேண்டும்` + (d.owed.length > 1 ? `, மொத்தக் கடன் ${rs(d.owedAmt)}.` : '.'));
-    }
-    return parts.join(' ');
+  /* ---------- the story (what Listen reads), in the language the shop was speaking ---------- */
+  const LANGS = { en: 'English', ta: 'Tamil', hi: 'Hindi', te: 'Telugu', ml: 'Malayalam', kn: 'Kannada', bn: 'Bengali', mr: 'Marathi', gu: 'Gujarati', pa: 'Punjabi', ur: 'Urdu', or: 'Odia', as: 'Assamese' };
+  function spokenLang(d) {
+    const count = new Map();
+    for (const x of d.ses) { const l = x.summary && x.summary.spoken_language; if (l) count.set(l, (count.get(l) || 0) + 1); }
+    if (count.size) return [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const last = (globalThis.kShopSessions ? globalThis.kShopSessions() : []).filter((x) => x.summary && x.summary.spoken_language).slice(-1)[0];
+    return last ? last.summary.spoken_language : (ui() || 'en');
   }
-  const storyHtml = (d) => {   // the same sentences, with the money in colour
-    let t = esc(story(d));
+  const PER = { today: { en: 'Today', ta: 'இன்று', hi: 'आज' }, week: { en: 'This week', ta: 'இந்த வாரம்', hi: 'इस हफ़्ते' }, month: { en: 'This month', ta: 'இந்த மாதம்', hi: 'इस महीने' } };
+  function localStory(d, lang) {   // Tamil, English and Hindi are written on the phone; other languages come from Gemini
+    const P = PER[per][lang] || PER[per].en;
+    const empty = !d.sales.length && !d.owed.length && !d.pays.length;
+    if (lang === 'hi') {
+      if (empty) return `${P} शॉप मोड में अभी कोई बिक्री सेव नहीं है।`;
+      return [`${P} आपने ${rs(d.salesAmt)} की बिक्री की` + (d.knownRev ? ` और ${rs(d.profit)} का ${d.profit < 0 ? 'नुकसान' : 'मुनाफ़ा'} हुआ।` : '।'), d.top[0] ? `सबसे ज़्यादा ${d.top[0].name} बिका।` : '', d.owed[0] ? `${d.owed[0].name} पर अभी ${rs(d.owed[0].amt)} उधार है` + (d.owed.length > 1 ? `, कुल उधार ${rs(d.owedAmt)}।` : '।') : ''].filter(Boolean).join(' ');
+    }
+    if (lang === 'ta') {
+      if (empty) return `${P} Shop Mode-இல் சேமித்த விற்பனை எதுவும் இல்லை.`;
+      return [`${P} ${rs(d.salesAmt)}-க்கு விற்றீர்கள்` + (d.knownRev ? `, ${rs(d.profit)} ${d.profit < 0 ? 'நஷ்டம்' : 'லாபம்'}.` : '.'), d.top[0] ? `${d.top[0].name} தான் அதிகம் விற்றது.` : '', d.owed[0] ? `${d.owed[0].name} இன்னும் ${rs(d.owed[0].amt)} தர வேண்டும்` + (d.owed.length > 1 ? `, மொத்தக் கடன் ${rs(d.owedAmt)}.` : '.') : ''].filter(Boolean).join(' ');
+    }
+    if (empty) return `${P} there are no saved Shop Mode sales yet.`;
+    return [`${P} you sold ${rs(d.salesAmt)}` + (d.knownRev ? ` and made ${rs(d.profit)} ${d.profit < 0 ? 'loss' : 'profit'}.` : '.'), d.top[0] ? `${d.top[0].name} sold the most.` : '', d.owed[0] ? `${d.owed[0].name} still owes ${rs(d.owed[0].amt)}` + (d.owed.length > 1 ? `, ${rs(d.owedAmt)} owed in total.` : '.') : ''].filter(Boolean).join(' ');
+  }
+  // Gemini-written stories are kept on the phone, so the same report is not paid for twice.
+  const CACHE = 'kanakku-story-cache';
+  const facts = (d) => ({ period: PER[per].en, sales: d.salesAmt, profit: d.profit, profitKnown: !!d.knownRev, top: d.top[0] ? d.top[0].name : '', owedName: d.owed[0] ? d.owed[0].name : '', owedAmt: d.owed[0] ? d.owed[0].amt : 0, owedTotal: d.owedAmt, owedCount: d.owed.length, empty: !d.sales.length && !d.owed.length && !d.pays.length });
+  const pending = new Set();
+  function story(d) {
+    const lang = spokenLang(d);
+    if (['en', 'ta', 'hi'].includes(lang)) return { text: localStory(d, lang), lang, ready: true };
+    const key = lang + '|' + JSON.stringify(facts(d));
+    let cache = {}; try { cache = JSON.parse(localStorage.getItem(CACHE)) || {}; } catch (e) { cache = {}; }
+    if (cache[key]) return { text: cache[key], lang, ready: true };
+    if (!pending.has(key)) {
+      pending.add(key);
+      fetch('/api/shop-story', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lang, facts: facts(d) }) })
+        .then((r) => r.json().then((x) => ({ ok: r.ok, x }))).then(({ ok, x }) => {
+          if (ok && x && x.text) { let c = {}; try { c = JSON.parse(localStorage.getItem(CACHE)) || {}; } catch (e) { c = {}; } const ks = Object.keys(c); if (ks.length > 40) delete c[ks[0]]; c[key] = x.text; try { localStorage.setItem(CACHE, JSON.stringify(c)); } catch (e) { /* full */ } }
+        }).catch(() => {}).finally(() => { pending.delete(key); refresh(); });
+    }
+    return { text: localStory(d, 'en'), lang, ready: false };   // English until the spoken-language version arrives
+  }
+  const storyHtml = (d, st) => {   // the same sentences, with the money in colour
+    let t = esc(st.text);
     if (d.knownRev) t = t.replace(esc(rs(d.profit)), `<b class="${d.profit < 0 ? 'neg' : 'pos'}">${esc(rs(d.profit))}</b>`);
     if (d.salesAmt) t = t.replace(esc(rs(d.salesAmt)), `<b>${esc(rs(d.salesAmt))}</b>`);
     if (d.owed[0]) t = t.replace(esc(rs(d.owed[0].amt)), `<b class="tur">${esc(rs(d.owed[0].amt))}</b>`);
@@ -106,15 +129,15 @@
   const li = (a, b, c) => `<div class="rpli"><span>${a}</span><b class="num ${c || ''}">${b}</b></div>`;
   function render() {
     const d = data();
-    const langName = { en: 'English', ta: 'Tamil', hi: 'Hindi' }[ui()] || 'English';
-    const secs = Math.max(4, Math.round(story(d).length / 14));
+    const st = story(d), langName = LANGS[st.lang] || st.lang.toUpperCase();
+    const secs = Math.max(4, Math.round(st.text.length / 14));
+    drawWaiting(d);
     const margin = d.knownRev ? Math.round((d.profit / d.knownRev) * 100) : null;
     root.innerHTML = `
-      ${d.waiting.length ? `<button type="button" class="rpwait" data-rpwait="${d.waiting[d.waiting.length - 1].id}">${svg('bell')}<span>${esc(L(`${d.waiting.length} அமர்வு சரிபார்க்க காத்திருக்கிறது`, `${d.waiting.length} session${d.waiting.length > 1 ? 's' : ''} waiting for review`, `${d.waiting.length} सत्र जाँच के लिए बाकी`))}</span>${svg('chev')}</button>` : ''}
       <div class="rphdr"><h3>${esc(L('அறிக்கைகள்', 'Reports', 'रिपोर्ट'))}</h3><button type="button" class="btn rpsm" data-rplisten>${svg('vol')}<span>${esc(L('கேள்', 'Listen', 'सुनें'))}</span></button><button type="button" class="btn rpsm" data-rpxl>${svg('dl')}<span>Excel</span></button></div>
       <div class="hchips" role="group" aria-label="Period">${[['today', L('இன்று', 'Today', 'आज')], ['week', L('இந்த வாரம்', 'This week', 'इस हफ़्ते')], ['month', L('இந்த மாதம்', 'This month', 'इस महीने')]].map(([k, t]) => `<button type="button" class="hchip${per === k ? ' on' : ''}" data-rper="${k}" aria-pressed="${per === k}">${esc(t)}</button>`).join('')}</div>
-      <div class="rpstory"><p data-keep>${storyHtml(d)}</p>
-        <button type="button" class="rpplay" data-rplisten><span class="rpbtn">${svg(speaking ? 'stop' : 'play')}</span><span class="rplbl">${esc(speaking ? L('நிறுத்து', 'Stop', 'रोकें') : L(`${langName}-இல் கேளுங்கள்`, `Hear this in ${langName}`, `${langName === 'Hindi' ? 'हिन्दी' : langName} में सुनें`))} · 0:${String(secs).padStart(2, '0')}</span><span class="rpwave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button></div>
+      <div class="rpstory"><p data-keep${st.ready ? '' : ' class="rpwaitlang"'}>${storyHtml(d, st)}</p>${st.ready ? '' : `<p class="note" style="margin:0">${esc(L(`${langName}-இல் எழுதுகிறது…`, `Writing it in ${langName}…`, `${langName} में लिख रहा है…`))}</p>`}
+        <button type="button" class="rpplay" data-rplisten><span class="rpbtn">${svg(speaking ? 'stop' : 'play')}</span><span class="rplbl">${esc(speaking ? L('நிறுத்து', 'Stop', 'रोकें') : L(`${langName}-இல் கேளுங்கள்`, `Hear this in ${langName}`, `${langName} में सुनें`))} · 0:${String(secs).padStart(2, '0')}</span><span class="rpwave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button></div>
       <div class="rplist">
         ${row('sales', 'sales', 'b', L('விற்பனை', 'Sales', 'बिक्री'), `${d.sales.length} ${L('பதிவுகள்', d.sales.length === 1 ? 'entry' : 'entries', 'एंट्री')}`, rs(d.salesAmt), '', d.top.length ? `<p class="shopsec">${esc(L('அதிகம் விற்றவை', 'Top selling', 'सबसे ज़्यादा बिका'))}</p>${d.top.slice(0, 5).map((t) => li(`${esc(t.name)} <span class="note">× ${t.q}</span>`, esc(rs(t.r)))).join('')}` : '')}
         ${row('profit', 'profit', 'g', L('லாபம்', 'Profit', 'मुनाफ़ा'), margin != null ? `${L('லாப சதவீதம்', 'Net margin', 'मार्जिन')} ${margin}%` : L('விலை தெரிந்த விற்பனை இல்லை', 'No sales with a known cost', 'लागत पता वाली बिक्री नहीं'), d.knownRev ? signed(d.profit) : '—', d.profit < 0 ? 'neg' : 'pos', `${li(esc(L('விலை தெரிந்த விற்பனை', 'Sales with known cost', 'पता लागत वाली बिक्री')), esc(rs(d.knownRev)))}${d.unknown ? `<p class="note">${esc(L(`${d.unknown} விற்பனைக்கு வாங்கிய விலை தெரியாது. விலைப் பட்டியலில் சேர்த்தால் லாபம் கணக்கிடப்படும்.`, `${d.unknown} sale${d.unknown > 1 ? 's have' : ' has'} no buying cost. Add it in the Price list to count the profit.`, `${d.unknown} बिक्री की लागत पता नहीं। दाम सूची में जोड़ें तो मुनाफ़ा गिना जाएगा।`))}</p>` : ''}`)}
@@ -125,6 +148,15 @@
       </div>`;
   }
 
+  /* ---------- sessions waiting for review: shown right under the Shop Mode card ---------- */
+  function drawWaiting(d) {
+    const box = $('#shopWaiting'); if (!box) return;
+    const list = d.waiting.slice().reverse();
+    box.innerHTML = list.length ? `<div class="rpwaitbox"><p class="rpwaith">${svg('bell')}<span>${esc(L(`${list.length} அமர்வு சேமிக்கக் காத்திருக்கிறது`, `${list.length} session${list.length > 1 ? 's' : ''} waiting for review`, `${list.length} सत्र जाँच के लिए बाकी`))}</span></p>
+      ${list.slice(0, 4).map((x) => `<button type="button" class="rpwaitrow" data-rpwait="${x.id}"><span>${esc(dshort(x.start))} · ${esc(hhmm(x.start))}–${esc(hhmm(x.end || x.start))}</span><b>${esc(L('சரிபார்த்து சேமி', 'Review and save', 'जाँचें और सेव करें'))}</b>${svg('chev')}</button>`).join('')}
+      ${list.length > 4 ? `<p class="note" style="margin:4px 0 0">${esc(L(`மேலும் ${list.length - 4} அமர்வுகள் வரலாறில் உள்ளன`, `${list.length - 4} more in History`, `${list.length - 4} और इतिहास में`))}</p>` : ''}</div>` : '';
+  }
+
   /* ---------- Listen ---------- */
   let speaking = null;
   function chunks(text) { const out = []; let cur = ''; for (const p of text.split(/(?<=[.!?।])\s+/)) { if ((cur + ' ' + p).length > 350 && cur) { out.push(cur); cur = p; } else cur = cur ? cur + ' ' + p : p; } if (cur) out.push(cur); return out; }
@@ -132,9 +164,10 @@
     if (speaking) { speaking.stop = true; if (speaking.audio) speaking.audio.pause(); speaking = null; render(); return; }
     const me = { stop: false, audio: null }; speaking = me; render();
     try {
-      for (const part of chunks(story(data()))) {
+      const st = story(data());
+      for (const part of chunks(st.text)) {
         if (me.stop) break;
-        const r = await fetch('/api/tts', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: part, lang: ui() }) });
+        const r = await fetch('/api/tts', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: part, lang: st.lang }) });
         const d = await r.json().catch(() => null);
         if (!r.ok || !d || !d.audio) throw new Error((d && d.error) || 'voice');
         if (me.stop) break;
@@ -146,7 +179,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener('click', (e) => {
-    const b = e.target.closest && e.target.closest('#shopReports button'); if (!b) return;
+    const b = e.target.closest && e.target.closest('#shopReports button, #shopWaiting button'); if (!b) return;
     if (b.dataset.rper) { per = b.dataset.rper; try { localStorage.setItem('kanakku-report-per', per); } catch (x) { /* ignore */ } open = ''; render(); }
     else if (b.dataset.rp) { open = open === b.dataset.rp ? '' : b.dataset.rp; render(); }
     else if (b.hasAttribute('data-rplisten')) listen();
