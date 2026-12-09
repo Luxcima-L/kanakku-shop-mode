@@ -853,5 +853,6 @@ globalThis.kApp=Object.freeze({toDraft,showResult,commit,undoLast,showSummary,su
   current:()=>current,voiceOff:()=>voiceOff,status,
   canSave:d=>!!d&&saveOk(d),dayAdvice,showAdvice,showPriceList,
   discard:()=>{current=null;$('#result').innerHTML=''},
-  entries:()=>S.entries.map(e=>({...e})),products:()=>S.products.map(p=>({...p})),addEntries,updateEntry,deleteEntry});
+  entries:()=>S.entries.map(e=>({...e})),products:()=>S.products.map(p=>({...p})),addEntries,updateEntry,deleteEntry,
+  reloadData:()=>{S=load();renderToday()}});   // cloud sync wrote new data: read it again
 }

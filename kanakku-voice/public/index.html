@@ -436,6 +436,7 @@ footer{background:transparent;border:0;padding:4px 0}
 .hdelday{width:100%;color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent);background:transparent}.hdelday svg{width:18px;height:18px}
 .htalk>summary .hib{margin-left:auto}.hshop .pchead .hacts{align-items:center;gap:4px}
 .sofarbtn{width:100%;margin:0}.sofar .tag{background:var(--ok-box);color:var(--on-ok-box)}
+.syncbox{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--lowest)}.syncbox span{flex:1;font-size:14px;color:var(--mut)}.syncbox .btn{min-height:42px;padding:8px 14px;font-size:14px}
 .sumlang{display:block;margin-top:8px;padding:4px 0;font-size:14px}
 .htalk{gap:0;padding:0}.htalk>summary{list-style:none;cursor:pointer;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
 .htalk>summary::-webkit-details-marker{display:none}.htalk>summary::after{content:"▾";color:var(--mut)}.htalk[open]>summary::after{transform:rotate(180deg)}
@@ -602,6 +603,11 @@ footer{background:transparent;border:0;padding:4px 0}
     <div class="who" id="who" hidden><span id="whoName"></span><button type="button" id="logoutBtn"><span data-l="ta">வெளியேறு</span><span data-l="en">Log out</span></button></div>
   </div>
   <div class="sgroup">
+    <h3><span data-l="ta">கிளவுட் ஒத்திசைவு</span><span data-l="en">Cloud sync</span></h3>
+    <p><span data-l="ta">உங்கள் கணக்கில் உள்நுழையும் எந்த போனிலும் அதே விற்பனை, வரலாறு, Shop Mode தெரியும். தரவு இந்தியாவில் (மும்பை) பாதுகாப்பாக இருக்கும்.</span><span data-l="en">Log in on any phone and see the same sales, History and Shop Mode. Data is kept safely in India (Mumbai).</span></p>
+    <div class="syncbox"><span id="syncState" data-keep></span><button class="btn" id="syncNow" type="button"><span data-l="ta">இப்போது ஒத்திசை</span><span data-l="en">Sync now</span></button></div>
+  </div>
+  <div class="sgroup">
     <h3><span data-l="ta">தரவு</span><span data-l="en">Data</span></h3>
   <button class="btn" type="button" data-dl="all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span data-l="ta">என் தரவைப் பதிவிறக்கு (Excel)</span><span data-l="en">Download my data (Excel)</span></button>
   <button class="btn reset" id="resetBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>புதுசா தொடங்கு · Start fresh</button>
@@ -640,11 +646,12 @@ footer{background:transparent;border:0;padding:4px 0}
   <button class="nb" type="button" data-go="settings"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></i><span data-l="ta">அமைப்பு</span><span data-l="en">Settings</span></button>
 </nav>
 </div>
-<script src="app.js?v=202612090718"></script>
-<script src="nav.js?v=202612090718" defer></script>
-<script src="live.js?v=202612090718" defer></script>
-<script src="shop.js?v=202612090718" defer></script>
-<script src="history.js?v=202612090718" defer></script>
-<script src="hindi.js?v=202612090718" defer></script>
+<script src="app.js?v=202612090735"></script>
+<script src="nav.js?v=202612090735" defer></script>
+<script src="live.js?v=202612090735" defer></script>
+<script src="shop.js?v=202612090735" defer></script>
+<script src="history.js?v=202612090735" defer></script>
+<script src="sync.js?v=202612090735" defer></script>
+<script src="hindi.js?v=202612090735" defer></script>
 </body>
 </html>

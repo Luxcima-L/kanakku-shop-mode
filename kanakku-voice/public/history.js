@@ -265,6 +265,7 @@
     else if (b.dataset.sess) { if (globalThis.kShowShopSession) globalThis.kShowShopSession(+b.dataset.sess); }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet) closeSheet(); });
+  document.addEventListener('kanakku:synced', () => { if ($('#app').dataset.page === 'history' && !sheet) render(); });
   document.addEventListener('kanakku:page', (e) => { if (e.detail === 'history') render(); else closeSheet(); });
   new MutationObserver(() => { if ($('#app').dataset.page === 'history') render(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
 })();

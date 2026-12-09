@@ -21,6 +21,7 @@ import { voiceReady, provider } from "./netlify/lib/guard.mjs";
 import reply, { config as replyCfg } from "./netlify/functions/reply.mjs";
 import login from "./netlify/functions/login.mjs";
 import signup from "./netlify/functions/signup.mjs";
+import sync from "./netlify/functions/sync.mjs";
 import liveToken, { config as liveCfg } from "./netlify/functions/live-token.mjs";
 import shopListen, { config as shopCfg } from "./netlify/functions/shop-listen.mjs";
 import shopSummary, { config as shopSumCfg } from "./netlify/functions/shop-summary.mjs";
@@ -39,6 +40,7 @@ const ROUTES = {
   "/api/reply": { handler: reply, limit: replyCfg.rateLimit.windowLimit },
   "/api/login": { handler: login, limit: 20 },
   "/api/signup": { handler: signup, limit: 10 },
+  "/api/sync": { handler: sync, limit: 60 },
   "/api/logout": { handler: login, limit: 20 },
   "/api/live-token": { handler: liveToken, limit: liveCfg.rateLimit.windowLimit },
   "/api/shop-listen": { handler: shopListen, limit: shopCfg.rateLimit.windowLimit },
