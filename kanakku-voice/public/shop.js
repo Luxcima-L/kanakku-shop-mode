@@ -109,7 +109,8 @@
     }
     const last = $('#shopLast'); if (!last) return;
     const recent = on && session ? mergeNotes(session.pieces).slice(-3).reverse() : [];
-    last.innerHTML = recent.map((p) => `<div class="shoprow"><b>${esc(p.note ? noteTime(p) : p.time)}</b> ${p.note ? `<small>${esc(noteLabel(p))}</small>` : p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
+    const wait = on && session ? (() => { const left = 30 - (Math.floor((Date.now() - session.start) / 1000) % 30); return `<div class="shoprow"><b>${esc(hhmm(Date.now()))}</b> <small>${esc(en() ? `Listening… what Kanakku hears shows here about every 30 seconds (next piece in ${left} s).` : `கேட்கிறது… Kanakku கேட்டது சுமார் 30 வினாடிக்கு ஒருமுறை இங்கே வரும் (அடுத்தது ${left} வினாடியில்).`)}</small></div>`; })() : '';
+    last.innerHTML = wait + recent.map((p) => `<div class="shoprow"><b>${esc(p.note ? noteTime(p) : p.time)}</b> ${p.note ? `<small>${esc(noteLabel(p))}</small>` : p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
       ? p.items.slice(0, 4).map((i) => `<span class="tchip k-${esc(i.kind)}">${esc(i.kind)}${i.product ? ' · ' + esc(i.product) : ''}${i.qty ? ' ×' + esc(i.qty) : ''}${i.total || i.price_each ? ' · ' + rs(i.total || i.price_each) : ''}</span>`).join(' ')
       : `<small>${esc((p.heard || '').slice(0, 90)) || (en() ? '(no speech)' : '(பேச்சு இல்லை)')}</small>`}</div>`).join('');
     $('#shopLastBtn').hidden = on || !load().some((s) => s.summary || (s.pieces && s.pieces.length));
@@ -196,7 +197,10 @@
     clock = setInterval(render, 1000); render();
     if (app) app.status(en() ? 'Shop Mode is on. Keep the app open on the counter.' : 'Shop Mode ஆன். App-ஐ திறந்தபடி கவுண்டரில் வையுங்கள்.', false, 'ok');
   }
+  // The green "Shop Mode is on" banner belongs to the listening time only: clear it when listening stops.
+  function clearOnBanner() { const st = document.getElementById('status'); if (st && st.classList.contains('ok') && /Shop Mode/.test(st.textContent) && globalThis.kApp) globalThis.kApp.status(''); }
   async function turnOff(fromNotification) {
+    clearOnBanner();
     if (nativeOn) {
       on = false; nativeOn = false; globalThis.kShopOn = false; clearInterval(clock); clearInterval(poll);
       if (!session) { render(); return; }
@@ -465,7 +469,8 @@
       if (st.running && last && last.native && !last.end) {
         session = last; on = true; nativeOn = true; globalThis.kShopOn = true;
         await pull(); poll = setInterval(async () => { const r = await pull(); if (r && !r.running && on) turnOff(true); }, 4000); clock = setInterval(render, 1000); render();
-      } else if (!st.running && last && last.native && !last.end) {   // stopped from the notification while the app was closed
+      } else if (!st.running && last && last.native && !last.end) {
+        clearOnBanner();   // stopped from the notification while the app was closed
         session = last; await pull(); session.end = Date.now(); saveSession(); showWorking(); await summarize(session);
       }
     } catch (e) { /* not available */ }
