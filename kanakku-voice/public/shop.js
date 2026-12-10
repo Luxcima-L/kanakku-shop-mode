@@ -35,6 +35,18 @@
   const noteLabel = (p) => noteText(p.note) + (p.count > 1 ? ` · ${p.count} ${en() ? 'pieces' : 'பகுதி'}` : '');
   // "Speaker 1: … Speaker 2: …" → one line per speaker
   const speakerLines = (txt, max) => { let t = String(txt || '').trim(); if (max && t.length > max) t = t.slice(0, max) + '…'; return t.split(/(?=Speaker\s*\d+\s*:)/).map((x) => x.trim()).filter(Boolean).map((x) => { const m = x.match(/^(Speaker\s*\d+)\s*:\s*(.*)$/s); return `<div class="spk">${m ? `<span class="who">${esc(m[1])}:</span> ${esc(m[2])}` : esc(x)}</div>`; }).join(''); };
+  // Which language was mostly spoken? Count the words heard by their script (Tamil letters, Hindi letters, English letters…).
+  // The app counts, Gemini writes: so the "so far" and final summaries always pick the same language.
+  const SCRIPTS = [[/[\u0B80-\u0BFF]/, 'ta'], [/[\u0C00-\u0C7F]/, 'te'], [/[\u0C80-\u0CFF]/, 'kn'], [/[\u0D00-\u0D7F]/, 'ml'], [/[\u0900-\u097F]/, 'hi'], [/[\u0980-\u09FF]/, 'bn'], [/[\u0A80-\u0AFF]/, 'gu'], [/[\u0A00-\u0A7F]/, 'pa'], [/[\u0B00-\u0B7F]/, 'or'], [/[\u0600-\u06FF]/, 'ur'], [/[A-Za-z]/, 'en']];
+  function mainLang(list) {
+    const count = {};
+    for (const p of list) {
+      const text = (p.talk && p.talk.length ? p.talk.map((t) => t.text || '').join(' ') : (p.heard || '')).replace(/(Speaker\s*\d+|Unknown)\s*:/gi, ' ');
+      for (const w of text.split(/\s+/)) { if (!w) continue; const hit = SCRIPTS.find(([re]) => re.test(w)); if (hit) count[hit[1]] = (count[hit[1]] || 0) + 1; }
+    }
+    const best = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
+    return best && best[1] >= 3 ? best[0] : null;   // too few words to tell: Gemini decides
+  }
   const TOPIC = { business: ['வியாபாரம்', 'Business'], customer: ['வாடிக்கையாளர் பேச்சு', 'Customer talk'], family: ['குடும்பம்', 'Family'], personal: ['தனிப்பட்டது', 'Personal'], phone_call: ['போன் கால்', 'Phone call'], background: ['பின்னணி (TV, சத்தம்)', 'Background (TV, noise)'], other: ['மற்றவை', 'Other'] };
 
   let on = false, stream = null, rec = null, mime = '', pieceTimer = null, clock = null, wake = null;
@@ -235,7 +247,7 @@
     const pieces = s.pieces.filter((p) => !p.skipped && !p.error && !p.note && (p.heard || (p.items && p.items.length))).map((p) => ({ time: p.time, heard: (p.heard || '').slice(0, 400), items: p.items || [], talk: (p.talk || []).slice(0, 12) }));
     if (!pieces.length) { s.summary = s.pieces.some((p) => p.heard) ? { noBusiness: true } : { empty: true }; saveSession(); showSummary(s); render(); setStatus('ஆஃப். சுருக்கம் கீழே உள்ளது.', 'Off. The summary is below.'); return; }
     try {
-      const r = await fetch('/api/shop-summary', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pieces, products: products() }) });
+      const r = await fetch('/api/shop-summary', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pieces, products: products(), lang: mainLang(pieces) }) });
       const d = await r.json().catch(() => null);
       if (!r.ok || !d) throw new Error((d && d.error) || 'Gemini error');
       s.summary = d;
@@ -255,7 +267,7 @@
     soFarBusy = true;
     card(`<div class="box note">${esc(en() ? 'Gemini is putting together what it heard so far… Shop Mode keeps listening.' : 'இதுவரை கேட்டதை Gemini சுருக்கமாக எழுதுகிறது… Shop Mode தொடர்ந்து கேட்கிறது.')}</div>`);
     try {
-      const r = await fetch('/api/shop-summary', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pieces, products: products() }) });
+      const r = await fetch('/api/shop-summary', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pieces, products: products(), lang: mainLang(pieces) }) });
       const d = await r.json().catch(() => null);
       if (!r.ok || !d) throw new Error((d && d.error) || 'Gemini error');
       soFar = { summary: d };

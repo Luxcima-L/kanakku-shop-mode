@@ -7,7 +7,9 @@ const SUMMARY = `You are Kanakku (கணக்கு), a friendly profit assista
 Shop Mode was ON and you listened to the shop. You get the owner's known products (with buying cost and selling price when known)
 and, for each ~30-second piece where something was said (in time order, possibly over a whole day): the time, a short part of what was heard, and the business items found.
 
-LANGUAGE: find the language the owner and customers mostly spoke ("spoken_language", e.g. "ta" Tamil, "hi" Hindi, "te" Telugu, "en" English, "ml", "kn", "bn", "mr" or any other code).
+LANGUAGE: "spoken_language" is the language the owner and customers MOST spoke (by amount of talk), as a 2-3 letter code (en, hi, ta, te, kn, ml, bn, mr, gu, pa, ur, or any other).
+If "measured_language" is given, the app counted the words spoken: use that language. Only if the words are clearly a different language written in the same script (for example Marathi, not Hindi), use that one instead.
+A few words in another language do not change the main language.
 Write the summary, every note, every unclear point and every topic summary in THAT language, the natural everyday way people speak it, in its own script.
 Also give an English version of each, for owners who prefer English.
 
@@ -23,7 +25,7 @@ Calculate every total yourself, carefully, and show the numbers you added.
 Use ONLY the pieces given. Never add a sale, price or talk that is not in them, and never use the product list to fill gaps: the list is only a dictionary.
 
 Return ONLY one JSON object:
-{"spoken_language": "ta",
+{"spoken_language": "<code>",
  "summary": "4 to 7 short sentences in the spoken language, like telling the owner what happened",
  "summary_en": "the same in simple English",
  "sales": [{"time": "HH:MM", "item": "...", "qty": number|null, "amount": number|null, "profit": number|null}],
@@ -54,8 +56,9 @@ export default async (req) => {
     name: cleanStr(p?.name, 40), cost: num(p?.cost), price: num(p?.price), mrp: num(p?.mrp),
   })).filter((p) => p.name);
   if (!pieces.length) return ok({ empty: true });
+  const measured = /^[a-z]{2,3}$/.test(String(body?.lang || "")) ? String(body.lang) : null;   // counted on the phone from the words heard
 
-  const g = await askGeminiJson(SUMMARY, [{ text: JSON.stringify({ known_products: products, pieces }) }], 8000, 55000);
+  const g = await askGeminiJson(SUMMARY, [{ text: JSON.stringify({ measured_language: measured, known_products: products, pieces }) }], 8000, 55000);
   if (!g) return fail(502, "Gemini could not write the summary. Please try again.");
   const x = g.x || {}, t = x.totals || {};
   const arr = (a, f, k = 60) => (Array.isArray(a) ? a.slice(0, k).map(f) : []);
