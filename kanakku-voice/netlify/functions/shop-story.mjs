@@ -5,8 +5,10 @@
 import { guard, gemini, envStr, fail, ok, cleanStr } from "../lib/guard.mjs";
 
 const SYSTEM = `You are Kanakku, a friendly profit assistant for small shops in India.
-Write the owner's Shop Mode report as 2 or 3 short spoken sentences, in the language with the given code, in its own script, the natural everyday way people in that language talk.
+Write the owner's business report as 2 or 3 short spoken sentences, in the language with the given code, in its own script, the natural everyday way people in that language talk.
 Use ONLY the facts given. Keep every number exactly as given (write rupees as ₹ with digits). Do not add advice, greetings or anything else.
+If no_sales is true and wider_period is given, say there are no sales yet in this period, then give the wider period's sales (and profit if known).
+If no_sales is true and there is no wider_period, say nothing is recorded yet and that they can tap to talk or turn on Shop Mode.
 Return only the sentences.`;
 
 export default async (req) => {
@@ -22,6 +24,7 @@ export default async (req) => {
     period: cleanStr(f.period, 20), sales_rupees: n(f.sales), profit_rupees: n(f.profit), profit_known: !!f.profitKnown,
     top_item: cleanStr(f.top, 40), owed_top_person: cleanStr(f.owedName, 40), owed_top_rupees: n(f.owedAmt), owed_total_rupees: n(f.owedTotal),
     people_owing: n(f.owedCount), no_sales: !!f.empty,
+    wider_period: f.wider && typeof f.wider === "object" ? { period: cleanStr(f.wider.period, 20), sales_rupees: n(f.wider.sales), profit_rupees: n(f.wider.profit), profit_known: !!f.wider.profitKnown } : null,
   };
   const models = [...new Set([envStr("GEMINI_MODEL", "gemini-3.8-flash"), "gemini-3.5-flash"])];
   const req2 = {

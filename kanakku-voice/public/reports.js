@@ -1,5 +1,5 @@
-// Kanakku Shop Mode reports © 2026 Luxcima L.
-// Today / This week / This month for what Shop Mode found and the owner saved: a short spoken story on top,
+// Kanakku reports © 2026 Luxcima L.
+// Today / This week / This month for the whole business (voice entries and saved Shop Mode sales): a short spoken story on top,
 // then one row per kind (sales, profit, credit, payments, stock bought, sessions) that opens its details.
 // Everything is worked out on the phone from saved data. Only the "Listen" voice uses the server.
 (() => {
@@ -41,9 +41,9 @@
   }
 
   /* ---------- numbers ---------- */
-  function data() {
-    const [from, to] = range(per);
-    const entries = (globalThis.kApp && globalThis.kApp.entries ? globalThis.kApp.entries() : []).filter((e) => e.s === 'shop');
+  function data(p = per) {
+    const [from, to] = range(p);
+    const entries = (globalThis.kApp && globalThis.kApp.entries ? globalThis.kApp.entries() : []);   // every sale: spoken to Kanakku or saved from Shop Mode
     const records = (globalThis.kRecords ? globalThis.kRecords.all() : []);
     const sessions = (globalThis.kShopSessions ? globalThis.kShopSessions() : []);
     const inR = (t) => t >= from && t < to;
@@ -56,6 +56,7 @@
     const items = new Map();
     for (const e of sales) { const k = (e.ta || e.p || '').trim() || '?'; const v = items.get(k) || { name: k, q: 0, r: 0 }; v.q += e.q || 1; v.r += e.r || 0; items.set(k, v); }
     const top = [...items.values()].sort((a, b) => b.r - a.r);
+    const shopAmt = sales.filter((e) => e.s === 'shop').reduce((a, e) => a + (e.r || 0), 0);
     const pays = recs.filter((r) => r.kind === 'payment');
     const stock = recs.filter((r) => r.kind === 'purchase');
     // credit still owed now (not just this period): each person's latest credit, minus payments they made after it
@@ -65,7 +66,7 @@
     const owed = [...owe.values()].filter((o) => o.amt > 0).sort((a, b) => b.amt - a.amt);
     const ses = sessions.filter((s) => inR(s.start));
     const waiting = sessions.filter((s) => s.summary && !s.summary.error && !s.summary.empty && !(s.review && s.review.state));
-    return { from, to, sales, salesAmt, profit, knownRev, unknown: sales.length - known.length, top, pays, payAmt: pays.reduce((a, r) => a + (r.amount || 0), 0), stock, stockAmt: stock.reduce((a, r) => a + (r.amount || 0), 0), owed, owedAmt: owed.reduce((a, o) => a + o.amt, 0), ses, listened: ses.reduce((a, s) => a + Math.max(0, (s.end || s.start) - s.start), 0), waiting };
+    return { from, to, sales, salesAmt, shopAmt, profit, knownRev, unknown: sales.length - known.length, top, pays, payAmt: pays.reduce((a, r) => a + (r.amount || 0), 0), stock, stockAmt: stock.reduce((a, r) => a + (r.amount || 0), 0), owed, owedAmt: owed.reduce((a, o) => a + o.amt, 0), ses, listened: ses.reduce((a, s) => a + Math.max(0, (s.end || s.start) - s.start), 0), waiting };
   }
   const dur = (ms) => { const m = Math.round(ms / 60000), h = Math.floor(m / 60); return h ? `${h} h ${m % 60} m` : `${m} min`; };
 
@@ -78,24 +79,37 @@
     const last = (globalThis.kShopSessions ? globalThis.kShopSessions() : []).filter((x) => x.summary && x.summary.spoken_language).slice(-1)[0];
     return last ? last.summary.spoken_language : (ui() || 'en');
   }
+  // Today empty? Point to this week (or this month) instead of a dead "nothing" line.
+  function wider(d) {
+    if (d.sales.length) return null;
+    for (const p of (per === 'today' ? ['week', 'month'] : per === 'week' ? ['month'] : [])) { const w = data(p); if (w.sales.length) return { p, d: w }; }
+    return null;
+  }
   const PER = { today: { en: 'Today', ta: 'இன்று', hi: 'आज' }, week: { en: 'This week', ta: 'இந்த வாரம்', hi: 'इस हफ़्ते' }, month: { en: 'This month', ta: 'இந்த மாதம்', hi: 'इस महीने' } };
   function localStory(d, lang) {   // Tamil, English and Hindi are written on the phone; other languages come from Gemini
     const P = PER[per][lang] || PER[per].en;
     const empty = !d.sales.length && !d.owed.length && !d.pays.length;
+    const w = wider(d), WP = w ? (PER[w.p][lang] || PER[w.p].en) : '';
+    if (!d.sales.length && w) {   // nothing yet in this period, but the week/month has sales
+      const pr = w.d.knownRev;
+      if (lang === 'hi') return `${P} अभी कोई बिक्री नहीं। ${WP}: ${rs(w.d.salesAmt)} की बिक्री` + (pr ? `, ${rs(w.d.profit)} ${w.d.profit < 0 ? 'नुकसान' : 'मुनाफ़ा'}।` : '।');
+      if (lang === 'ta') return `${P} இன்னும் விற்பனை இல்லை. ${WP}: ${rs(w.d.salesAmt)} விற்பனை` + (pr ? `, ${rs(w.d.profit)} ${w.d.profit < 0 ? 'நஷ்டம்' : 'லாபம்'}.` : '.');
+      return `No sales yet ${P.toLowerCase()}. ${WP}: ${rs(w.d.salesAmt)} in sales` + (pr ? ` and ${rs(w.d.profit)} ${w.d.profit < 0 ? 'loss' : 'profit'}.` : '.');
+    }
     if (lang === 'hi') {
-      if (empty) return `${P} शॉप मोड में अभी कोई बिक्री सेव नहीं है।`;
+      if (empty) return `${P} अभी कोई बिक्री दर्ज नहीं। बोलकर बिक्री जोड़ें या काम करते समय शॉप मोड चालू रखें।`;
       return [`${P} आपने ${rs(d.salesAmt)} की बिक्री की` + (d.knownRev ? ` और ${rs(d.profit)} का ${d.profit < 0 ? 'नुकसान' : 'मुनाफ़ा'} हुआ।` : '।'), d.top[0] ? `सबसे ज़्यादा ${d.top[0].name} बिका।` : '', d.owed[0] ? `${d.owed[0].name} पर अभी ${rs(d.owed[0].amt)} उधार है` + (d.owed.length > 1 ? `, कुल उधार ${rs(d.owedAmt)}।` : '।') : ''].filter(Boolean).join(' ');
     }
     if (lang === 'ta') {
-      if (empty) return `${P} Shop Mode-இல் சேமித்த விற்பனை எதுவும் இல்லை.`;
+      if (empty) return `${P} இன்னும் விற்பனை எதுவும் பதிவாகவில்லை. பேசிச் சேர்க்கலாம், அல்லது வேலை செய்யும்போது Shop Mode-ஐ ஆன் செய்யுங்கள்.`;
       return [`${P} ${rs(d.salesAmt)}-க்கு விற்றீர்கள்` + (d.knownRev ? `, ${rs(d.profit)} ${d.profit < 0 ? 'நஷ்டம்' : 'லாபம்'}.` : '.'), d.top[0] ? `${d.top[0].name} தான் அதிகம் விற்றது.` : '', d.owed[0] ? `${d.owed[0].name} இன்னும் ${rs(d.owed[0].amt)} தர வேண்டும்` + (d.owed.length > 1 ? `, மொத்தக் கடன் ${rs(d.owedAmt)}.` : '.') : ''].filter(Boolean).join(' ');
     }
-    if (empty) return `${P} there are no saved Shop Mode sales yet.`;
+    if (empty) return `No business recorded ${P.toLowerCase()} yet. Tap to talk to add a sale, or turn on Shop Mode while you work.`;
     return [`${P} you sold ${rs(d.salesAmt)}` + (d.knownRev ? ` and made ${rs(d.profit)} ${d.profit < 0 ? 'loss' : 'profit'}.` : '.'), d.top[0] ? `${d.top[0].name} sold the most.` : '', d.owed[0] ? `${d.owed[0].name} still owes ${rs(d.owed[0].amt)}` + (d.owed.length > 1 ? `, ${rs(d.owedAmt)} owed in total.` : '.') : ''].filter(Boolean).join(' ');
   }
   // Gemini-written stories are kept on the phone, so the same report is not paid for twice.
   const CACHE = 'kanakku-story-cache';
-  const facts = (d) => ({ period: PER[per].en, sales: d.salesAmt, profit: d.profit, profitKnown: !!d.knownRev, top: d.top[0] ? d.top[0].name : '', owedName: d.owed[0] ? d.owed[0].name : '', owedAmt: d.owed[0] ? d.owed[0].amt : 0, owedTotal: d.owedAmt, owedCount: d.owed.length, empty: !d.sales.length && !d.owed.length && !d.pays.length });
+  const facts = (d) => { const w = wider(d); return { period: PER[per].en, wider: w ? { period: PER[w.p].en, sales: w.d.salesAmt, profit: w.d.profit, profitKnown: !!w.d.knownRev } : null, sales: d.salesAmt, profit: d.profit, profitKnown: !!d.knownRev, top: d.top[0] ? d.top[0].name : '', owedName: d.owed[0] ? d.owed[0].name : '', owedAmt: d.owed[0] ? d.owed[0].amt : 0, owedTotal: d.owedAmt, owedCount: d.owed.length, empty: !d.sales.length && !d.owed.length && !d.pays.length }; };
   const pending = new Set();
   function story(d) {
     const lang = spokenLang(d);
@@ -117,6 +131,8 @@
     if (d.knownRev) t = t.replace(esc(rs(d.profit)), `<b class="${d.profit < 0 ? 'neg' : 'pos'}">${esc(rs(d.profit))}</b>`);
     if (d.salesAmt) t = t.replace(esc(rs(d.salesAmt)), `<b>${esc(rs(d.salesAmt))}</b>`);
     if (d.owed[0]) t = t.replace(esc(rs(d.owed[0].amt)), `<b class="tur">${esc(rs(d.owed[0].amt))}</b>`);
+    const w = wider(d);
+    if (w) { t = t.replace(esc(rs(w.d.salesAmt)), `<b>${esc(rs(w.d.salesAmt))}</b>`); if (w.d.knownRev) t = t.replace(esc(rs(w.d.profit)), `<b class="${w.d.profit < 0 ? 'neg' : 'pos'}">${esc(rs(w.d.profit))}</b>`); }
     return t;
   };
 
@@ -137,13 +153,13 @@
       <div class="rphdr"><h3>${esc(L('அறிக்கைகள்', 'Reports', 'रिपोर्ट'))}</h3><button type="button" class="btn rpsm" data-rplisten>${svg('vol')}<span>${esc(L('கேள்', 'Listen', 'सुनें'))}</span></button><button type="button" class="btn rpsm" data-rpxl>${svg('dl')}<span>Excel</span></button></div>
       <div class="hchips" role="group" aria-label="Period">${[['today', L('இன்று', 'Today', 'आज')], ['week', L('இந்த வாரம்', 'This week', 'इस हफ़्ते')], ['month', L('இந்த மாதம்', 'This month', 'इस महीने')]].map(([k, t]) => `<button type="button" class="hchip${per === k ? ' on' : ''}" data-rper="${k}" aria-pressed="${per === k}">${esc(t)}</button>`).join('')}</div>
       <div class="rpstory"><p data-keep${st.ready ? '' : ' class="rpwaitlang"'}>${storyHtml(d, st)}</p>${st.ready ? '' : `<p class="note" style="margin:0">${esc(L(`${langName}-இல் எழுதுகிறது…`, `Writing it in ${langName}…`, `${langName} में लिख रहा है…`))}</p>`}
-        <button type="button" class="rpplay" data-rplisten><span class="rpbtn">${svg(speaking ? 'stop' : 'play')}</span><span class="rplbl">${esc(speaking ? L('நிறுத்து', 'Stop', 'रोकें') : L(`${langName}-இல் கேளுங்கள்`, `Hear this in ${langName}`, `${langName} में सुनें`))} · 0:${String(secs).padStart(2, '0')}</span><span class="rpwave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button></div>
+        <button type="button" class="rpplay" data-rplisten><span class="rpbtn">${svg(speaking ? 'stop' : 'play')}</span><span class="rplbl">${esc(speaking ? L('நிறுத்து', 'Stop', 'रोकें') : L(`${langName}-இல் கேளுங்கள்`, `Hear this in ${langName}`, `${langName} में सुनें`))} · 0:${String(secs).padStart(2, '0')}</span><span class="rpwave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>${(() => { const w = wider(d); return w ? `<button type="button" class="linkbtn" data-rper="${w.p}">${esc(L('பார்: ', 'See ', 'देखें: ') + (PER[w.p][en() ? 'en' : ui() === 'hi' ? 'hi' : 'ta']).toLowerCase())} ›</button>` : ''; })()}</div>
       <div class="rplist">
-        ${row('sales', 'sales', 'b', L('விற்பனை', 'Sales', 'बिक्री'), `${d.sales.length} ${L('பதிவுகள்', d.sales.length === 1 ? 'entry' : 'entries', 'एंट्री')}`, rs(d.salesAmt), '', d.top.length ? `<p class="shopsec">${esc(L('அதிகம் விற்றவை', 'Top selling', 'सबसे ज़्यादा बिका'))}</p>${d.top.slice(0, 5).map((t) => li(`${esc(t.name)} <span class="note">× ${t.q}</span>`, esc(rs(t.r)))).join('')}` : '')}
+        ${row('sales', 'sales', 'b', L('விற்பனை', 'Sales', 'बिक्री'), `${d.sales.length} ${L('பதிவுகள்', d.sales.length === 1 ? 'entry' : 'entries', 'एंट्री')}`, rs(d.salesAmt), '', d.top.length ? `${li(esc(L('பேசிச் சேர்த்தது', 'Added by voice', 'बोलकर जोड़ा')), esc(rs(d.salesAmt - d.shopAmt)))}${li(esc(L('Shop Mode', 'Shop Mode', 'शॉप मोड')), esc(rs(d.shopAmt)))}` + `<p class="shopsec">${esc(L('அதிகம் விற்றவை', 'Top selling', 'सबसे ज़्यादा बिका'))}</p>${d.top.slice(0, 5).map((t) => li(`${esc(t.name)} <span class="note">× ${t.q}</span>`, esc(rs(t.r)))).join('')}` : '')}
         ${row('profit', 'profit', 'g', L('லாபம்', 'Profit', 'मुनाफ़ा'), margin != null ? `${L('லாப சதவீதம்', 'Net margin', 'मार्जिन')} ${margin}%` : L('விலை தெரிந்த விற்பனை இல்லை', 'No sales with a known cost', 'लागत पता वाली बिक्री नहीं'), d.knownRev ? signed(d.profit) : '—', d.profit < 0 ? 'neg' : 'pos', `${li(esc(L('விலை தெரிந்த விற்பனை', 'Sales with known cost', 'पता लागत वाली बिक्री')), esc(rs(d.knownRev)))}${d.unknown ? `<p class="note">${esc(L(`${d.unknown} விற்பனைக்கு வாங்கிய விலை தெரியாது. விலைப் பட்டியலில் சேர்த்தால் லாபம் கணக்கிடப்படும்.`, `${d.unknown} sale${d.unknown > 1 ? 's have' : ' has'} no buying cost. Add it in the Price list to count the profit.`, `${d.unknown} बिक्री की लागत पता नहीं। दाम सूची में जोड़ें तो मुनाफ़ा गिना जाएगा।`))}</p>` : ''}`)}
-        ${row('credit', 'credit', 'a', L('கடன் பாக்கி', 'Credit owed', 'बाकी उधार'), `${d.owed.length} ${L('பேர்', d.owed.length === 1 ? 'person' : 'people', 'लोग')} · ${L('இப்போது', 'right now', 'अभी')}`, rs(d.owedAmt), 'tur', d.owed.map((o) => li(`${esc(o.name)} <span class="note">· ${esc(L('முதல்', 'since', 'से'))} ${esc(dshort(o.since))}</span>`, esc(rs(o.amt)), 'tur')).join(''))}
-        ${row('pay', 'pay', 'b', L('வந்த பணம்', 'Payments in', 'मिला पैसा'), `${d.pays.length} ${L('முறை', d.pays.length === 1 ? 'payment' : 'payments', 'भुगतान')}`, rs(d.payAmt), '', d.pays.slice().reverse().map((r) => li(`${esc(r.person || '—')} <span class="note">· ${esc(dshort(r.ts))} ${esc(hhmm(r.ts))}</span>`, esc(rs(r.amount)))).join(''))}
-        ${row('stock', 'stock', 'r', L('சரக்கு வாங்கியது', 'Stock bought', 'माल ख़रीदा'), `${d.stock.length} ${L('பில்', d.stock.length === 1 ? 'bill' : 'bills', 'बिल')}`, d.stockAmt ? '−' + rs(d.stockAmt) : rs(0), 'neg', d.stock.slice().reverse().map((r) => li(`${esc(r.product || r.detail || '—')} <span class="note">· ${esc(dshort(r.ts))}</span>`, esc('−' + rs(r.amount)), 'neg')).join(''))}
+        ${!d.owed.length ? '' : row('credit', 'credit', 'a', L('கடன் பாக்கி', 'Credit owed', 'बाकी उधार'), `${d.owed.length} ${L('பேர்', d.owed.length === 1 ? 'person' : 'people', 'लोग')} · ${L('இப்போது', 'right now', 'अभी')}`, rs(d.owedAmt), 'tur', d.owed.map((o) => li(`${esc(o.name)} <span class="note">· ${esc(L('முதல்', 'since', 'से'))} ${esc(dshort(o.since))}</span>`, esc(rs(o.amt)), 'tur')).join(''))}
+        ${!d.pays.length ? '' : row('pay', 'pay', 'b', L('வந்த பணம்', 'Payments in', 'मिला पैसा'), `${d.pays.length} ${L('முறை', d.pays.length === 1 ? 'payment' : 'payments', 'भुगतान')}`, rs(d.payAmt), '', d.pays.slice().reverse().map((r) => li(`${esc(r.person || '—')} <span class="note">· ${esc(dshort(r.ts))} ${esc(hhmm(r.ts))}</span>`, esc(rs(r.amount)))).join(''))}
+        ${!d.stock.length ? '' : row('stock', 'stock', 'r', L('சரக்கு வாங்கியது', 'Stock bought', 'माल ख़रीदा'), `${d.stock.length} ${L('பில்', d.stock.length === 1 ? 'bill' : 'bills', 'बिल')}`, d.stockAmt ? '−' + rs(d.stockAmt) : rs(0), 'neg', d.stock.slice().reverse().map((r) => li(`${esc(r.product || r.detail || '—')} <span class="note">· ${esc(dshort(r.ts))}</span>`, esc('−' + rs(r.amount)), 'neg')).join(''))}
         ${row('ses', 'mic', 'm', L('அமர்வுகள்', 'Sessions', 'सत्र'), `${d.ses.length} · ${dur(d.listened)}`, String(d.ses.length), '', d.ses.slice().reverse().map((s) => `<button type="button" class="rpli rpses" data-rpses="${s.id}"><span>${esc(dshort(s.start))} · ${esc(hhmm(s.start))}–${esc(hhmm(s.end || s.start))}</span><b>${esc(s.review && s.review.state === 'saved' ? L('சேமித்தது', 'Saved', 'सेव') : s.review && s.review.state ? L('சேமிக்கவில்லை', 'Not saved', 'सेव नहीं') : L('சரிபார்க்க', 'Review', 'जाँचें'))} ›</b></button>`).join(''))}
       </div>`;
   }
@@ -183,7 +199,7 @@
     if (b.dataset.rper) { per = b.dataset.rper; try { localStorage.setItem('kanakku-report-per', per); } catch (x) { /* ignore */ } open = ''; render(); }
     else if (b.dataset.rp) { open = open === b.dataset.rp ? '' : b.dataset.rp; render(); }
     else if (b.hasAttribute('data-rplisten')) listen();
-    else if (b.hasAttribute('data-rpxl')) { const [from, to] = range(per); if (globalThis.kDownloadRange) globalThis.kDownloadRange(from, to, true, `shop-${per}`); }
+    else if (b.hasAttribute('data-rpxl')) { const [from, to] = range(per); if (globalThis.kDownloadRange) globalThis.kDownloadRange(from, to, false, `kanakku-${per}`); }
     else if (b.dataset.rpwait || b.dataset.rpses) { if (globalThis.kShowShopSession) { globalThis.kShowShopSession(+(b.dataset.rpwait || b.dataset.rpses)); const r = $('#shopResult'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
   });
   const refresh = () => { if ($('#app').dataset.page === 'shop' && !speaking) render(); };
