@@ -10,6 +10,8 @@
   const en = () => (globalThis.KLANG || document.documentElement.lang) === 'en';
   const L = (ta, e) => (en() ? e : ta);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // "Speaker 1: … Speaker 2: …" → one line per speaker
+  const speakerLines = (txt, max) => { let t = String(txt || '').trim(); if (max && t.length > max) t = t.slice(0, max) + '…'; return t.split(/(?=Speaker\s*\d+\s*:)/).map((x) => x.trim()).filter(Boolean).map((x) => { const m = x.match(/^(Speaker\s*\d+)\s*:\s*(.*)$/s); return `<div class="spk">${m ? `<span class="who">${esc(m[1])}:</span> ${esc(m[2])}` : esc(x)}</div>`; }).join(''); };
   const rs = (n) => '₹' + Math.round(Math.abs(n || 0)).toLocaleString('en-IN');
   const signed = (n) => (n < 0 ? '−' : '+') + rs(n);
   const pad = (n) => String(n).padStart(2, '0');
@@ -109,7 +111,7 @@
     const noteRows = notes.map((r) => row('shop', r.detail || r.words || '', esc(hhmm(r.ts)), null, '', acts('r', r.id)));
     const shopBlocks = day.sessions.map((s) => {
       const x = s.summary || {}, sum = x.summary || (en() ? (x.summary_en || x.summary_ta) : (x.summary_ta || x.summary_en));
-      const heard = (s.pieces || []).filter((p) => p.heard || (p.talk && p.talk.length)).map((p) => `<div class="tline"><span class="tt">${esc(p.time)}</span><div class="tx">${(p.talk && p.talk.length) ? p.talk.map((t) => `<div><span class="tchip t-${esc(t.topic)}">${esc(TOPIC[t.topic] ? TOPIC[t.topic][en() ? 1 : 0] : t.topic)}</span>${t.who && t.who !== 'Unknown' ? `<span class="who">${esc(t.who)}:</span>` : ''}<span>${esc(t.text)}</span></div>`).join('') : `<div>${esc(p.heard)}</div>`}</div></div>`).join('');
+      const heard = (s.pieces || []).filter((p) => p.heard || (p.talk && p.talk.length)).map((p) => `<div class="tline"><span class="tt">${esc(p.time)}</span><div class="tx">${(p.talk && p.talk.length) ? p.talk.map((t) => `<div><span class="tchip t-${esc(t.topic)}">${esc(TOPIC[t.topic] ? TOPIC[t.topic][en() ? 1 : 0] : t.topic)}</span>${t.who && t.who !== 'Unknown' ? `<span class="who">${esc(t.who)}:</span>` : ''}<span>${esc(t.text)}</span></div>`).join('') : speakerLines(p.heard)}</div></div>`).join('');
       const talk = (x.talk_groups || []).map((g) => `<div class="tgroup"><span><span class="tchip t-${esc(g.topic)}">${esc(TOPIC[g.topic] ? TOPIC[g.topic][en() ? 1 : 0] : g.topic)}</span></span><p>${esc(pickL(g))}</p></div>`).join('');
       const snotes = (x.notes || []).map((n) => `<li>${esc(pickL(n))}</li>`).join('');
       const state = s.review && s.review.state === 'saved' ? L('சேமிக்கப்பட்டது', 'Saved') : s.review && s.review.state === 'discarded' ? L('சேமிக்கவில்லை', 'Not saved') : L('சரிபார்க்க வேண்டும்', 'Waiting for review');
