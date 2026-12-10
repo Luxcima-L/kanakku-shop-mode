@@ -26,6 +26,7 @@ import shopStory from "./netlify/functions/shop-story.mjs";
 import liveToken, { config as liveCfg } from "./netlify/functions/live-token.mjs";
 import shopListen, { config as shopCfg } from "./netlify/functions/shop-listen.mjs";
 import shopSummary, { config as shopSumCfg } from "./netlify/functions/shop-summary.mjs";
+import device from "./netlify/functions/device.mjs";
 
 const ROOT = fileURLToPath(new URL("./public/", import.meta.url));
 const PORT = Number(process.env.PORT) || 8080;
@@ -47,6 +48,9 @@ const ROUTES = {
   "/api/live-token": { handler: liveToken, limit: liveCfg.rateLimit.windowLimit },
   "/api/shop-listen": { handler: shopListen, limit: shopCfg.rateLimit.windowLimit },
   "/api/shop-summary": { handler: shopSummary, limit: shopSumCfg.rateLimit.windowLimit },
+  "/api/device/audio": { handler: device, limit: 30 },
+  "/api/device/list": { handler: device, limit: 60 },
+  "/api/device/shop": { handler: device, limit: 60 },
 };
 
 const MIME = {

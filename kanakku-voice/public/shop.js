@@ -61,6 +61,42 @@
     if (cap && cap.isNativePlatform && cap.isNativePlatform()) nativeL = cap.registerPlugin ? cap.registerPlugin('ShopListener') : (cap.Plugins && cap.Plugins.ShopListener) || null;
   } catch (e) { nativeL = null; }
   let poll = null, nativeOn = false;
+  // Device mode: a Kanakku mic device records and uploads; the phone only collects what Gemini heard (/api/device/shop).
+  let devOn = false, devId = '', devBusy = false;
+  async function devCall(body) {
+    const r = await fetch('/api/device/shop', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) });
+    const d = await r.json().catch(() => null);
+    if (r.status === 401 && globalThis.kShowLogin) globalThis.kShowLogin();
+    if (!r.ok || !d) throw new Error((d && d.error) || 'Server error');
+    return d;
+  }
+  async function devPull(flush) {
+    if (!session || !devId || devBusy) return null;
+    devBusy = true;
+    try {
+      for (let i = 0; i < 4; i++) {   // catch up when several pieces are waiting
+        const before = session.pieces[session.pieces.length - 1], prev = before && before.heard ? before.heard.slice(-1200) : '';
+        const d = await devCall({ mode: 'next', device: devId, products: products(), previous: prev, flush: Boolean(flush) });
+        addNativePieces(d.pieces);
+        if (!d.running || !d.left || d.left < (flush ? 1 : 2)) return d;
+      }
+      return { running: true };
+    } catch (e) {
+      if (session) { session.pieces.push({ time: hhmm(Date.now()), t: Date.now(), heard: '', items: [], error: String(e.message || e).slice(0, 80) }); saveSession(); render(); }
+      return null;
+    } finally { devBusy = false; }
+  }
+  async function startDevice(dev) {
+    const app = globalThis.kApp;
+    try { await devCall({ mode: 'start', device: dev.id }); } catch (e) { if (app) app.status(String(e.message || e).slice(0, 120), true); render(); return; }
+    devId = dev.id; devOn = true; on = true; globalThis.kShopOn = true;
+    session = { id: Date.now(), start: Date.now(), end: null, pieces: [], summary: null, device: dev.id, deviceName: dev.name };
+    saveSession();
+    poll = setInterval(async () => { const r = await devPull(false); if (r && r.running === false && on) turnOff(true); }, 5000);
+    clock = setInterval(render, 1000); render();
+    if (globalThis.kDevices) globalThis.kDevices.redraw();
+    if (app) app.status(en() ? `Shop Mode is on with ${dev.name}. The phone can be locked; the device keeps listening.` : `Shop Mode ${dev.name} மூலம் ஆன். போனை லாக் செய்யலாம்; சாதனம் தொடர்ந்து கேட்கும்.`, false, 'ok');
+  }
   function addNativePieces(list) {
     if (!session || !Array.isArray(list) || !list.length) return;
     for (const p of list) session.pieces.push({ time: hhmm(p.t || Date.now()), t: p.t || Date.now(), heard: String(p.heard || '').slice(0, 900), items: Array.isArray(p.items) ? p.items : [], talk: Array.isArray(p.talk) ? p.talk.slice(0, 20) : [], error: p.error || undefined, note: p.note || undefined });
@@ -185,6 +221,8 @@
     const app = globalThis.kApp;
     if (globalThis.kLiveOn) { if (app) app.status(en() ? 'End the live conversation first, then turn on Shop Mode.' : 'முதலில் நேரடி உரையாடலை முடியுங்கள், பிறகு Shop Mode-ஐ ஆன் செய்யுங்கள்.', true); render(); return; }
     if (app && app.voiceOff()) { app.status('குரல் இயங்கவில்லை. API key அமைக்கப்படவில்லை. · Voice is off. API key not set.', true, 'key'); render(); return; }
+    const dev = globalThis.kDevices && globalThis.kDevices.chosen();
+    if (dev) { if (app) app.stopVoice(); return startDevice(dev); }
     if (!navigator.mediaDevices || !window.MediaRecorder) { if (app) app.status(en() ? 'This browser cannot record.' : 'இந்த பிரவுசரில் பதிவு செய்ய முடியாது.', true); render(); return; }
     try {
       if (app) app.stopVoice();
@@ -215,6 +253,18 @@
   function clearOnBanner() { const st = document.getElementById('status'); if (st && st.classList.contains('ok') && /Shop Mode/.test(st.textContent) && globalThis.kApp) globalThis.kApp.status(''); }
   async function turnOff(fromNotification) {
     clearOnBanner();
+    if (devOn) {
+      on = false; devOn = false; globalThis.kShopOn = false; clearInterval(clock); clearInterval(poll);
+      if (globalThis.kDevices) globalThis.kDevices.redraw();
+      if (!session) { render(); return; }
+      setStatus('கடைசி பகுதியை எடுக்கிறது…', 'Collecting the last piece…'); showWorking();
+      for (let i = 0; i < 10 && devBusy; i++) await new Promise((res) => setTimeout(res, 1000));
+      if (!fromNotification) await devPull(true);
+      try { await devCall({ mode: 'stop', device: devId }); } catch (e) { /* ends by itself after 4 h */ }
+      session.end = Date.now(); saveSession();
+      setStatus('Gemini சுருக்கம் எழுதுகிறது…', 'Gemini is writing the summary…');
+      await summarize(session); return;
+    }
     if (nativeOn) {
       on = false; nativeOn = false; globalThis.kShopOn = false; clearInterval(clock); clearInterval(poll);
       if (!session) { render(); return; }
@@ -467,7 +517,7 @@
   }, true);
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', async () => {
-    if (!on || !session || nativeOn) { if (nativeOn && !document.hidden) pull(); return; }   // native listening keeps going: just collect what came in
+    if (!on || !session || nativeOn || devOn) { if (nativeOn && !document.hidden) pull(); if (devOn && !document.hidden) devPull(false); return; }   // native listening keeps going: just collect what came in
     if (document.hidden) { hiddenAt = Date.now(); return; }
     if (hiddenAt && Date.now() - hiddenAt > 3000) {   // the owner used another app or locked the phone: listening paused meanwhile
       session.pieces.push({ time: hhmm(hiddenAt), t: hiddenAt, heard: '', items: [], error: en() ? `Paused ${Math.round((Date.now() - hiddenAt) / 1000)} s: Kanakku was not on screen` : `${Math.round((Date.now() - hiddenAt) / 1000)} வினாடி இடைநிறுத்தம்: Kanakku திரையில் இல்லை` });
@@ -476,8 +526,15 @@
     hiddenAt = 0;
     if (navigator.wakeLock && !wake) { try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* ignore */ } }
   });
+  (() => {   // the app was closed while a device session was on: pick it up again
+    const all = load(), last = all[all.length - 1];
+    if (!last || !last.device || last.end) return;
+    session = last; devId = last.device; devOn = true; on = true; globalThis.kShopOn = true;
+    poll = setInterval(async () => { const r = await devPull(false); if (r && r.running === false && on) turnOff(true); }, 5000);
+    clock = setInterval(render, 1000); devPull(false);
+  })();
   (async () => {
-    if (!nativeL) return;
+    if (!nativeL || devOn) return;
     try {
       const st = await nativeL.status(); const all = load(); const last = all[all.length - 1];
       if (st.running && last && last.native && !last.end) {

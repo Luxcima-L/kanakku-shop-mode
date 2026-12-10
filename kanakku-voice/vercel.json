@@ -3,6 +3,9 @@
   "buildCommand": "",
   "outputDirectory": "public",
   "cleanUrls": false,
+  "rewrites": [
+    { "source": "/api/device/:action", "destination": "/api/shop-listen?device=:action" }
+  ],
   "functions": {
     "api/*.mjs": {
       "maxDuration": 60
