@@ -1,0 +1,4 @@
+secrets.h
+receiver/clips/
+.DS_Store
+__pycache__/

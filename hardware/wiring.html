@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kanakku mic wiring</title>
+<meta name="claude:search" content="Wiring sheet for a voice-recording prototype: an ESP32 DevKit with an INMP441 I2S microphone, three status LEDs (green, yellow, red) sharing one resistor, and a LiPo battery, plus a small pendant version on a Seeed XIAO ESP32C3. Each build has a colour-coded wiring diagram, a pin-by-pin connection table and a parts and safety checklist. Reads like a printed electronics assembly sheet or breadboard guide.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an assembly sheet you keep open beside the breadboard
+   IDEA a printed wiring card from a kit box, wires drawn in their real colours
+   PICTURE one large colour-coded schematic per build, rails across the top like a breadboard
+   COLOUR white ground, near-black ink, wire colours as the only hues (red power, yellow, blue, green signals)
+   TYPE Space Grotesk headings + Inter text
+   LAYOUT title and build switch on top, diagram full width, table and checklist side by side below; stacked on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#e9edf2);--mute:light-dark(#5b6470,#9aa4b1);--line:light-dark(#dfe3e8,#262c35);--panel:light-dark(#f5f7f9,#151a21);--red:#e5322d;--yel:light-dark(#c98a00,#f2b62a);--blu:light-dark(#2563eb,#5b8cff);--grn:light-dark(#15803d,#34c46a);--led-g:#22c55e;--led-r:#ef4444;--brd:#1f2d3d;--mic:#1c1c1c;--gold:#c9a13b}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px);text-wrap:balance;max-width:20ch}
+h2{font-size:clamp(24px,3vw,32px)}
+h3{font-size:18px;margin-bottom:10px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;gap:20px 40px;align-items:end;justify-content:space-between}
+.lede{color:var(--mute);max-width:62ch;margin:12px 0 0}
+.nav{display:flex;flex-wrap:wrap;gap:8px}
+.nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-weight:600}
+.nav a:hover,.nav a:focus-visible{border-color:var(--ink);outline:none}
+.build{border-top:1px solid var(--line)}
+.head{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between;margin-bottom:18px}
+.tag{color:var(--mute);font-size:15px}
+figure{margin:0}
+.dia{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.dia svg{display:block;width:100%;min-width:640px;height:auto;color:var(--ink)}
+figcaption{color:var(--mute);font-size:14px;margin-top:10px}
+.cols{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:32px;margin-top:28px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td b{font-weight:600}
+.sw{display:inline-block;width:22px;height:6px;border-radius:3px;vertical-align:middle;margin-right:8px}
+.pin{white-space:nowrap;font-weight:600}
+ul{margin:0;padding-left:20px}
+li{margin:6px 0}
+.warn{background:color-mix(in srgb,var(--red) 10%,var(--bg));border-left:4px solid var(--red);padding:12px 14px;border-radius:8px;margin-top:16px;font-size:15px}
+.note{font-size:14px;color:var(--mute);margin-top:12px}
+.today{background:var(--panel)}
+:root{--wk:light-dark(#111418,#e9edf2)}
+#real svg .nl{paint-order:stroke;stroke:#1c1c1c;stroke-width:3px}
+#real figcaption,#real li{font-size:15px}
+.small{max-width:720px}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute);font-size:12px}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap top">
+    <div>
+      <h1>Kanakku mic: wiring for both builds</h1>
+      <p class="lede">One INMP441 mic, two boards. The main build is the stage demo on an ESP32 DevKit; the pendant is the same idea shrunk onto a XIAO ESP32C3 in a 20 ml jar. Wire colours below match the diagrams.</p>
+    </div>
+    <nav class="nav" aria-label="Builds">
+      <a href="#real">Real wiring</a>
+      <a href="#main">Main build</a>
+      <a href="#pendant">Pendant</a>
+      <a href="#nodemcu">NodeMCU test</a>
+    </nav>
+  </div>
+</header>
+
+<section class="band build" id="real">
+  <div class="wrap">
+    <div class="head"><h2>Real wiring: ESP32 + mic + LEDs</h2><span class="tag">Top view, USB at the bottom · mic labels facing up</span></div>
+    <figure>
+      <div class="dia"><svg viewBox="-190 0 1190 650" role="img" aria-label="Top view of the ESP32 DevKit with its real pin order, the round INMP441 mic seen from its labelled side, and three LEDs on the left. Mic: red 3V3 to VDD, right-side GND to mic GND, grey wire from mic L/R to the left-side GND, blue D15 to WS, yellow D14 to SCK, green D32 to SD. LEDs: D25 to the green LED long leg, D26 to red, D27 to yellow; the three short legs join and go through one 1 kilo-ohm resistor to the mic GND.">
+<rect x="300" y="60" width="260" height="500" rx="12" fill="#1f2d3d"/>
+<rect x="370" y="74" width="120" height="26" rx="3" fill="#2c3e52"/><text x="430" y="92" font-size="11" text-anchor="middle" fill="#8b97a6">antenna end</text>
+<rect x="375" y="200" width="110" height="130" rx="4" fill="#c7ccd2"/><text x="430" y="262" font-size="13" text-anchor="middle" fill="#1f2d3d" font-weight="700">ESP32</text><text x="430" y="280" font-size="11" text-anchor="middle" fill="#1f2d3d">WROOM-32</text>
+<rect x="405" y="548" width="50" height="30" rx="5" fill="#c7ccd2"/><text x="430" y="568" font-size="11" text-anchor="middle" fill="#1f2d3d" font-weight="700">USB</text>
+<circle cx="330" cy="110" r="6" fill="#c9a13b"/><text x="346" y="115" font-size="14" fill="#8b97a6" font-weight="400">EN</text><circle cx="330" cy="140" r="6" fill="#c9a13b"/><text x="346" y="145" font-size="14" fill="#8b97a6" font-weight="400">VP</text><circle cx="330" cy="170" r="6" fill="#c9a13b"/><text x="346" y="175" font-size="14" fill="#8b97a6" font-weight="400">VN</text><circle cx="330" cy="200" r="6" fill="#c9a13b"/><text x="346" y="205" font-size="14" fill="#8b97a6" font-weight="400">D34</text><circle cx="330" cy="230" r="6" fill="#c9a13b"/><text x="346" y="235" font-size="14" fill="#8b97a6" font-weight="400">D35</text><circle cx="330" cy="260" r="6" fill="#c9a13b"/><text x="346" y="265" font-size="14" fill="#fff" font-weight="700">D32</text><circle cx="330" cy="290" r="6" fill="#c9a13b"/><text x="346" y="295" font-size="14" fill="#8b97a6" font-weight="400">D33</text><circle cx="330" cy="320" r="6" fill="#c9a13b"/><text x="346" y="325" font-size="14" fill="#fff" font-weight="700">D25</text><circle cx="330" cy="350" r="6" fill="#c9a13b"/><text x="346" y="355" font-size="14" fill="#fff" font-weight="700">D26</text><circle cx="330" cy="380" r="6" fill="#c9a13b"/><text x="346" y="385" font-size="14" fill="#fff" font-weight="700">D27</text><circle cx="330" cy="410" r="6" fill="#c9a13b"/><text x="346" y="415" font-size="14" fill="#fff" font-weight="700">D14</text><circle cx="330" cy="440" r="6" fill="#c9a13b"/><text x="346" y="445" font-size="14" fill="#8b97a6" font-weight="400">D12</text><circle cx="330" cy="470" r="6" fill="#c9a13b"/><text x="346" y="475" font-size="14" fill="#8b97a6" font-weight="400">D13</text><circle cx="330" cy="500" r="6" fill="#c9a13b"/><text x="346" y="505" font-size="14" fill="#fff" font-weight="700">GND</text><circle cx="330" cy="530" r="6" fill="#c9a13b"/><text x="346" y="535" font-size="14" fill="#8b97a6" font-weight="400">VIN</text><circle cx="530" cy="110" r="6" fill="#c9a13b"/><text x="514" y="115" font-size="14" text-anchor="end" fill="#8b97a6" font-weight="400">D23</text><circle cx="530" cy="140" r="6" fill="#c9a13b"/><text x="514" y="145" font-size="14" text-anchor="end" fill="#8b97a6" font-weight="400">D22</text><circle cx="530" cy="170" r="6" fill="#c9a13b"/><text x="514" y="175" font-size="14" text-anchor="end" fill="#8b97a6" font-weight="400">TX0</text><circle cx="530" cy="200" r="6" fill="#c9a13b"/><text x="514" y="205" font-size="14" text-anchor="end" fill="#8b97a6" font-weight="400">RX0</text><circle cx="530" cy="230" r="6" fill="#c9a13b"/><text x="514" y="235" font-size="14" text-anchor="end" fill="#8b97a6" font-weight="400">D21</text><circle cx="530" cy="260" r="6" fill="#c9a13b"/><text x="514" y="265" font-size="14" text-anchor="end" fill="#8b97a6" font-weight="400">D19</text><circle cx="530" cy="290" r="6" fill="#c9a13b"/><text x="514" y="295" font-size="14" text-anchor="end" fill="#8b97a6" font-weight="400">D18</text><circle cx="530" cy="320" r="6" fill="#c9a13b"/><text x="514" y="325" font-size="14" text-anchor="end" fill="#8b97a6" font-weight="400">D5</text><circle cx="530" cy="350" r="6" fill="#c9a13b"/><text x="514" y="355" font-size="14" text-anchor="end" fill="#8b97a6" font-weight="400">TX2</text><circle cx="530" cy="380" r="6" fill="#c9a13b"/><text x="514" y="385" font-size="14" text-anchor="end" fill="#8b97a6" font-weight="400">RX2</text><circle cx="530" cy="410" r="6" fill="#c9a13b"/><text x="514" y="415" font-size="14" text-anchor="end" fill="#8b97a6" font-weight="400">D4</text><circle cx="530" cy="440" r="6" fill="#c9a13b"/><text x="514" y="445" font-size="14" text-anchor="end" fill="#8b97a6" font-weight="400">D2</text><circle cx="530" cy="470" r="6" fill="#c9a13b"/><text x="514" y="475" font-size="14" text-anchor="end" fill="#fff" font-weight="700">D15</text><circle cx="530" cy="500" r="6" fill="#c9a13b"/><text x="514" y="505" font-size="14" text-anchor="end" fill="#fff" font-weight="700">GND</text><circle cx="530" cy="530" r="6" fill="#c9a13b"/><text x="514" y="535" font-size="14" text-anchor="end" fill="#fff" font-weight="700">3V3</text>
+<g id="leds">
+<polyline points="330,320 230,320 230,200 82,200" fill="none" stroke="#f97316" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="330,350 200,350 200,300 82,300" fill="none" stroke="#f97316" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="330,380 170,380 170,400 82,400" fill="none" stroke="#f97316" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="38,200 0,200 0,400" fill="none" stroke="var(--wk)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="0,200 0,170" fill="none" stroke="var(--wk)" stroke-width="5"/>
+<polyline points="0,70 0,12 980,12 980,250 940,250" fill="none" stroke="var(--wk)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="38,300 0,300" fill="none" stroke="var(--wk)" stroke-width="5" stroke-linecap="round"/>
+<polyline points="38,400 0,400" fill="none" stroke="var(--wk)" stroke-width="5" stroke-linecap="round"/>
+<circle cx="0" cy="200" r="6" fill="currentColor"/><circle cx="0" cy="300" r="6" fill="currentColor"/><circle cx="940" cy="250" r="6" fill="currentColor"/>
+<rect x="-11" y="70" width="22" height="100" rx="10" fill="#e8d9b5" stroke="#8a7a55"/>
+<rect x="-11" y="88" width="22" height="7" fill="#7a4a1e"/><rect x="-11" y="102" width="22" height="7" fill="#111"/><rect x="-11" y="116" width="22" height="7" fill="#111"/><rect x="-11" y="130" width="22" height="7" fill="#7a4a1e"/><rect x="-11" y="150" width="22" height="7" fill="#7a4a1e"/>
+<text x="-22" y="112" font-size="13" text-anchor="end" fill="currentColor" font-weight="700">1 kΩ resistor</text>
+<text x="-22" y="130" font-size="12" text-anchor="end" fill="currentColor">shared by all three,</text>
+<text x="-22" y="146" font-size="12" text-anchor="end" fill="currentColor">goes to the mic's GND</text>
+<text x="490" y="36" font-size="13" text-anchor="middle" fill="#9ca3af" font-weight="600">L/R → left GND</text>
+<g font-size="12" fill="currentColor">
+<circle cx="60" cy="200" r="16" fill="#22c55e" stroke="#0f5132" stroke-width="2"/>
+<circle cx="60" cy="300" r="16" fill="#ef4444" stroke="#7f1d1d" stroke-width="2"/>
+<circle cx="60" cy="400" r="16" fill="#facc15" stroke="#854d0e" stroke-width="2"/>
+<text x="92" y="190">+ long leg → D25</text><text x="92" y="290">+ long leg → D26</text><text x="92" y="390">+ long leg → D27</text>
+</g>
+<g font-size="14" font-weight="700" text-anchor="end">
+<text x="-12" y="196" fill="#16a34a">Green</text><text x="-12" y="296" fill="#dc2626">Red</text><text x="-12" y="396" fill="#ca8a04">Yellow</text>
+</g>
+<g font-size="12" text-anchor="end" fill="currentColor">
+<text x="-12" y="212">short leg →</text><text x="-12" y="312">short leg →</text><text x="-12" y="412">short leg →</text>
+</g>
+</g>
+<circle cx="800" cy="300" r="112" fill="#1c1c1c" stroke="#c9a13b" stroke-width="2"/>
+<circle cx="800" cy="300" r="4" fill="#c7ccd2"/><text x="800" y="442" font-size="12" text-anchor="middle" fill="currentColor">INMP441, labels up</text>
+<polyline points="530,530 910,530 910,300 840,300" fill="none" stroke="#e5322d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><polyline points="530,500 940,500 940,250 840,250" fill="none" stroke="var(--wk)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><polyline points="530,470 640,470 640,300 760,300" fill="none" stroke="#2563eb" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><polyline points="330,410 310,410 310,595 690,595 690,350 760,350" fill="none" stroke="#e0a100" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><polyline points="330,260 290,260 290,615 880,615 880,350 840,350" fill="none" stroke="#16a34a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="940" cy="250" r="6" fill="currentColor"/>
+<polyline points="760,250 720,250 720,44 260,44 260,500 330,500" fill="none" stroke="#9ca3af" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="760" cy="250" r="9" fill="#c9a13b" stroke="#1c1c1c" stroke-width="2"/><text x="760" y="235" font-size="13" text-anchor="middle" fill="#fff" font-weight="700" class="nl">L/R</text><circle cx="760" cy="300" r="9" fill="#c9a13b" stroke="#1c1c1c" stroke-width="2"/><text x="760" y="285" font-size="13" text-anchor="middle" fill="#fff" font-weight="700" class="nl">WS</text><circle cx="760" cy="350" r="9" fill="#c9a13b" stroke="#1c1c1c" stroke-width="2"/><text x="760" y="335" font-size="13" text-anchor="middle" fill="#fff" font-weight="700" class="nl">SCK</text><circle cx="840" cy="250" r="9" fill="#c9a13b" stroke="#1c1c1c" stroke-width="2"/><text x="840" y="235" font-size="13" text-anchor="middle" fill="#fff" font-weight="700" class="nl">GND</text><circle cx="840" cy="300" r="9" fill="#c9a13b" stroke="#1c1c1c" stroke-width="2"/><text x="840" y="285" font-size="13" text-anchor="middle" fill="#fff" font-weight="700" class="nl">VDD</text><circle cx="840" cy="350" r="9" fill="#c9a13b" stroke="#1c1c1c" stroke-width="2"/><text x="840" y="335" font-size="13" text-anchor="middle" fill="#fff" font-weight="700" class="nl">SD</text>
+<g font-size="13" font-weight="600">
+<text x="740" y="524" fill="#e5322d">3V3 → VDD</text>
+<text x="760" y="494" fill="currentColor">GND → mic GND</text>
+<text x="545" y="462" fill="#2563eb">D15 → WS</text>
+<text x="560" y="589" fill="#b07d00">D14 → SCK</text>
+<text x="400" y="636" fill="#16a34a">D32 → SD</text>
+</g>
+</svg></div>
+      <figcaption>Pins drawn in the ESP32 DevKit's real order; check them against the labels printed on your board. Bold pins are the ones you use. Mic GND goes to the right-side GND; mic L/R goes to the left-side GND (all GND pins are joined inside the board, so either works). The three LED short legs join in one row, then one 1 kΩ resistor takes them to the mic's GND.</figcaption>
+    </figure>
+    <div class="cols">
+      <div>
+        <h3>Connect it</h3>
+        <ul>
+          <li><b>Easiest:</b> keep the ESP32 out of the breadboard. Use female-to-male jumpers: female end on the ESP32 pin, male end into the breadboard next to the mic.</li>
+          <li><b>Mic on the breadboard:</b> one 3-pin row each side of the middle gap, so no two mic pins share a strip.</li>
+          <li><b>L/R to ground:</b> its own wire to the ESP32's left-side GND. Any GND pin works: they're all the same ground.</li>
+          <li><b>LEDs:</b> long leg (+) gets the wire from the pin. All three short legs go in one shared row. The 1 kΩ resistor goes from that row to the mic's GND row.</li>
+          <li><b>LED stays dark?</b> Turn it around. Reversed LEDs don't light but don't get damaged.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Why not the breadboard for the ESP32?</h3>
+        <p class="note" style="margin-top:0"><b>What the lights mean:</b> yellow blinking = joining Wi-Fi, yellow steady = reaching the server, green dim = recording, green bright = hearing a voice, red = needs attention (no Wi-Fi/server for 20 s, mic missing, or battery low).</p>
+        <p class="note">The 30-pin ESP32 is wide. Pushed into one breadboard it covers almost every hole: one side has no free hole at all. Two breadboards side by side, with the ESP32 bridging them, also works.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band build" id="main">
+  <div class="wrap">
+    <div class="head"><h2>Main build: ESP32 DevKit</h2><span class="tag">Stage demo · breadboard · 800 mAh LiPo</span></div>
+    <figure>
+      <div class="dia">
+      <svg viewBox="0 0 1000 560" role="img" aria-label="ESP32 DevKit wired to an INMP441 mic on pins D14, D15 and D32, two LEDs on D25 and D26 through 330 ohm resistors, powered from a LiPo through a TP4056 charger and a 3.3 volt buck-boost onto shared 3.3 V and ground rails.">
+        <defs>
+          <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+          <symbol id="g1" viewBox="0 0 24 16" overflow="visible"><path d="M12 0V6M2 6H22M6 10H18M10 14H14" stroke="currentColor" stroke-width="2" fill="none"/></symbol>
+        </defs>
+        <!-- rails -->
+        <line x1="40" y1="40" x2="980" y2="40" stroke="#e5322d" stroke-width="4"/>
+        <text x="40" y="28" font-size="13" fill="#e5322d" font-weight="600">3.3 V rail</text>
+        <line x1="40" y1="72" x2="980" y2="72" stroke="currentColor" stroke-width="4"/>
+        <text x="40" y="96" font-size="13" fill="currentColor" font-weight="600">GND rail</text>
+        <!-- power chain -->
+        <rect x="40" y="150" width="180" height="64" rx="8" fill="none" stroke="currentColor" stroke-width="2"/>
+        <text x="130" y="178" font-size="14" text-anchor="middle" fill="currentColor" font-weight="600">LiPo 3.7 V</text>
+        <text x="130" y="198" font-size="12" text-anchor="middle" fill="currentColor">800 mAh</text>
+        <line x1="110" y1="214" x2="110" y2="270" stroke="#e5322d" stroke-width="3"/>
+        <line x1="150" y1="214" x2="150" y2="270" stroke="currentColor" stroke-width="3"/>
+        <text x="100" y="246" font-size="12" text-anchor="end" fill="currentColor">B+ / B−</text>
+        <rect x="40" y="270" width="180" height="64" rx="8" fill="none" stroke="currentColor" stroke-width="2"/>
+        <text x="130" y="298" font-size="14" text-anchor="middle" fill="currentColor" font-weight="600">TP4056 charger</text>
+        <text x="130" y="318" font-size="12" text-anchor="middle" fill="currentColor">USB in = charging</text>
+        <line x1="110" y1="334" x2="110" y2="390" stroke="#e5322d" stroke-width="3"/>
+        <line x1="150" y1="334" x2="150" y2="390" stroke="currentColor" stroke-width="3"/>
+        <text x="100" y="366" font-size="12" text-anchor="end" fill="currentColor">OUT+ / OUT−</text>
+        <rect x="40" y="390" width="180" height="64" rx="8" fill="none" stroke="currentColor" stroke-width="2"/>
+        <text x="130" y="418" font-size="14" text-anchor="middle" fill="currentColor" font-weight="600">Buck-boost</text>
+        <text x="130" y="438" font-size="12" text-anchor="middle" fill="currentColor">steady 3.3 V out</text>
+        <polyline points="220,408 280,408 280,40" fill="none" stroke="#e5322d" stroke-width="3"/>
+        <polyline points="220,436 300,436 300,72" fill="none" stroke="currentColor" stroke-width="3"/>
+        <circle cx="280" cy="40" r="5" fill="#e5322d"/><circle cx="300" cy="72" r="5" fill="currentColor"/>
+        <!-- board -->
+        <rect x="340" y="130" width="200" height="400" rx="10" fill="#1f2d3d"/>
+        <rect x="380" y="150" width="120" height="70" rx="4" fill="#c7ccd2"/>
+        <text x="440" y="190" font-size="12" text-anchor="middle" fill="#1f2d3d" font-weight="600">WROOM-32</text>
+        <text x="440" y="508" font-size="14" text-anchor="middle" fill="#ffffff" font-weight="700">ESP32 DevKit</text>
+        <g font-size="13" fill="#ffffff" text-anchor="end" font-weight="600">
+          <text x="530" y="254">3V3</text><text x="530" y="284">GND</text>
+          <text x="530" y="324">D14</text><text x="530" y="354">D15</text><text x="530" y="384">D32</text>
+          <text x="530" y="434">D25</text><text x="530" y="474">D26</text>
+        </g>
+        <g stroke="#c9a13b" stroke-width="3">
+          <line x1="540" y1="250" x2="556" y2="250"/><line x1="540" y1="280" x2="556" y2="280"/>
+          <line x1="540" y1="320" x2="556" y2="320"/><line x1="540" y1="350" x2="556" y2="350"/><line x1="540" y1="380" x2="556" y2="380"/>
+          <line x1="540" y1="430" x2="556" y2="430"/><line x1="540" y1="470" x2="556" y2="470"/>
+        </g>
+        <polyline points="556,250 580,250 580,40" fill="none" stroke="#e5322d" stroke-width="3"/>
+        <polyline points="556,280 600,280 600,72" fill="none" stroke="currentColor" stroke-width="3"/>
+        <circle cx="580" cy="40" r="5" fill="#e5322d"/><circle cx="600" cy="72" r="5" fill="currentColor"/>
+        <!-- mic -->
+        <rect x="760" y="150" width="180" height="250" rx="12" fill="#1c1c1c" stroke="#c9a13b" stroke-width="2"/>
+        <circle cx="880" cy="200" r="16" fill="#c7ccd2"/><circle cx="880" cy="200" r="3" fill="#1c1c1c"/>
+        <text x="850" y="384" font-size="14" text-anchor="middle" fill="#ffffff" font-weight="700">INMP441</text>
+        <g font-size="13" fill="#ffffff" font-weight="600">
+          <text x="772" y="194">VDD</text><text x="772" y="224">GND</text>
+          <text x="772" y="324">SCK</text><text x="772" y="354">WS</text><text x="772" y="384">SD</text>
+          <text x="928" y="264" text-anchor="end">L/R</text>
+        </g>
+        <polyline points="760,190 700,190 700,40" fill="none" stroke="#e5322d" stroke-width="3"/>
+        <polyline points="760,220 720,220 720,72" fill="none" stroke="currentColor" stroke-width="3"/>
+        <polyline points="940,260 970,260 970,72" fill="none" stroke="currentColor" stroke-width="3"/>
+        <circle cx="700" cy="40" r="5" fill="#e5322d"/><circle cx="720" cy="72" r="5" fill="currentColor"/><circle cx="970" cy="72" r="5" fill="currentColor"/>
+        <line x1="556" y1="320" x2="760" y2="320" stroke="#e0a100" stroke-width="3"/>
+        <line x1="556" y1="350" x2="760" y2="350" stroke="#2563eb" stroke-width="3"/>
+        <line x1="556" y1="380" x2="760" y2="380" stroke="#16a34a" stroke-width="3"/>
+        <text x="650" y="314" font-size="12" text-anchor="middle" fill="currentColor">clock</text>
+        <text x="650" y="344" font-size="12" text-anchor="middle" fill="currentColor">word select</text>
+        <text x="650" y="374" font-size="12" text-anchor="middle" fill="currentColor">audio data</text>
+        <!-- LEDs -->
+        <g fill="none" stroke-width="3">
+          <polyline points="556,430 620,430" stroke="#f97316"/>
+          <path d="M620 430l6-8 8 16 8-16 8 16 8-16 6 8" stroke="currentColor" stroke-width="2"/>
+          <polyline points="664,430 710,430" stroke="#f97316"/>
+          <polyline points="556,470 620,470" stroke="#f97316"/>
+          <path d="M620 470l6-8 8 16 8-16 8 16 8-16 6 8" stroke="currentColor" stroke-width="2"/>
+          <polyline points="664,470 710,470" stroke="#f97316"/>
+          <polyline points="734,430 780,430 780,446" stroke="currentColor"/>
+          <polyline points="734,470 800,470 800,486" stroke="currentColor"/>
+        </g>
+        <polygon points="710,418 710,442 732,430" fill="#22c55e" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="734" y1="418" x2="734" y2="442" stroke="currentColor" stroke-width="2.5"/>
+        <polygon points="710,458 710,482 732,470" fill="#ef4444" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="734" y1="458" x2="734" y2="482" stroke="currentColor" stroke-width="2.5"/>
+        <use href="#g1" x="768" y="446" width="24" height="16"/>
+        <use href="#g1" x="788" y="486" width="24" height="16"/>
+        <text x="642" y="418" font-size="12" text-anchor="middle" fill="currentColor">330 Ω</text>
+        <text x="642" y="502" font-size="12" text-anchor="middle" fill="currentColor">330 Ω</text>
+        <text x="830" y="434" font-size="13" fill="currentColor"><tspan font-weight="600">Green</tspan> on / Wi-Fi</text>
+        <text x="830" y="474" font-size="13" fill="currentColor"><tspan font-weight="600">Red</tspan> hearing speech</text>
+      </svg>
+      </div>
+      <figcaption>Battery power and the ESP32 share two rails, like a breadboard's power strips. The mic needs three signal wires. LEDs: this sketch shows the older two-LED plan; the current wiring is three LEDs (green D25, red D26, yellow D27) sharing one resistor, as in "Real wiring" above and the table below.</figcaption>
+    </figure>
+    <div class="cols">
+      <div>
+        <h3>Connections</h3>
+        <table class="stack">
+          <thead><tr><th>From</th><th>To</th><th>Wire</th><th>Job</th></tr></thead>
+          <tbody id="t-main"></tbody>
+        </table>
+      </div>
+      <div>
+        <h3>Parts</h3>
+        <ul>
+          <li>ESP32 NodeMCU 30-pin (WROOM-32)</li>
+          <li>INMP441 mic, header pins soldered</li>
+          <li>Green, yellow and red 5 mm LED, one 220 Ω–1 kΩ resistor (shared)</li>
+          <li>LiPo 800 mAh, TP4056 charger, 3.3 V buck-boost</li>
+          <li>Breadboard across two halves, jumper wires</li>
+        </ul>
+        <div class="warn"><b>Never plug in USB while the battery feeds 3V3.</b> Use one power source at a time. For testing, USB from the laptop alone is enough.</div>
+        <p class="note">Code: <code>hardware/esp32_mic/esp32_mic.ino</code> already uses D14, D15, D32. The LED pins arrive with the talk-detection update. The board's built-in blue LED (GPIO 2) can stand in for green.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band build" id="pendant">
+  <div class="wrap">
+    <div class="head"><h2>Pendant: XIAO ESP32C3</h2><span class="tag">Fits a 20 ml clear jar · charger built in</span></div>
+    <figure>
+      <div class="dia">
+      <svg viewBox="0 0 1000 500" role="img" aria-label="XIAO ESP32C3 wired to an INMP441 mic on pins D1, D2 and D3, two LEDs on D4 and D5 through 330 ohm resistors, and a small LiPo soldered to the BAT plus and BAT minus pads on the back of the board.">
+        <defs>
+          <symbol id="g2" viewBox="0 0 24 16" overflow="visible"><path d="M12 0V6M2 6H22M6 10H18M10 14H14" stroke="currentColor" stroke-width="2" fill="none"/></symbol>
+        </defs>
+        <line x1="300" y1="40" x2="980" y2="40" stroke="#e5322d" stroke-width="4"/>
+        <text x="300" y="28" font-size="13" fill="#e5322d" font-weight="600">3.3 V (from XIAO)</text>
+        <line x1="300" y1="72" x2="980" y2="72" stroke="currentColor" stroke-width="4"/>
+        <text x="300" y="96" font-size="13" fill="currentColor" font-weight="600">GND</text>
+        <!-- battery -->
+        <rect x="40" y="230" width="190" height="80" rx="8" fill="none" stroke="currentColor" stroke-width="2"/>
+        <text x="135" y="262" font-size="14" text-anchor="middle" fill="currentColor" font-weight="600">LiPo 3.7 V</text>
+        <text x="135" y="284" font-size="12" text-anchor="middle" fill="currentColor">500 mAh · 602530</text>
+        <line x1="230" y1="250" x2="340" y2="250" stroke="#e5322d" stroke-width="3"/>
+        <line x1="230" y1="290" x2="340" y2="290" stroke="currentColor" stroke-width="3"/>
+        <text x="285" y="242" font-size="12" text-anchor="middle" fill="currentColor">BAT+</text>
+        <text x="285" y="310" font-size="12" text-anchor="middle" fill="currentColor">BAT−</text>
+        <text x="135" y="336" font-size="12" text-anchor="middle" fill="currentColor">pads on the back</text>
+        <!-- board -->
+        <rect x="340" y="140" width="200" height="300" rx="10" fill="#1f2d3d"/>
+        <rect x="410" y="128" width="60" height="22" rx="6" fill="#c7ccd2"/>
+        <text x="440" y="172" font-size="11" text-anchor="middle" fill="#ffffff">USB-C · charges battery</text>
+        <text x="440" y="420" font-size="14" text-anchor="middle" fill="#ffffff" font-weight="700">XIAO ESP32C3</text>
+        <g font-size="13" fill="#ffffff" text-anchor="end" font-weight="600">
+          <text x="530" y="204">3V3</text><text x="530" y="234">GND</text>
+          <text x="530" y="274">D1</text><text x="530" y="304">D2</text><text x="530" y="334">D3</text>
+          <text x="530" y="364">D4</text><text x="530" y="394">D5</text>
+        </g>
+        <g stroke="#c9a13b" stroke-width="3">
+          <line x1="540" y1="200" x2="556" y2="200"/><line x1="540" y1="230" x2="556" y2="230"/>
+          <line x1="540" y1="270" x2="556" y2="270"/><line x1="540" y1="300" x2="556" y2="300"/><line x1="540" y1="330" x2="556" y2="330"/>
+          <line x1="540" y1="360" x2="556" y2="360"/><line x1="540" y1="390" x2="556" y2="390"/>
+        </g>
+        <polyline points="556,200 580,200 580,40" fill="none" stroke="#e5322d" stroke-width="3"/>
+        <polyline points="556,230 600,230 600,72" fill="none" stroke="currentColor" stroke-width="3"/>
+        <circle cx="580" cy="40" r="5" fill="#e5322d"/><circle cx="600" cy="72" r="5" fill="currentColor"/>
+        <!-- mic -->
+        <rect x="760" y="120" width="180" height="230" rx="12" fill="#1c1c1c" stroke="#c9a13b" stroke-width="2"/>
+        <circle cx="880" cy="170" r="16" fill="#c7ccd2"/><circle cx="880" cy="170" r="3" fill="#1c1c1c"/>
+        <text x="850" y="338" font-size="14" text-anchor="middle" fill="#ffffff" font-weight="700">INMP441</text>
+        <g font-size="13" fill="#ffffff" font-weight="600">
+          <text x="772" y="164">VDD</text><text x="772" y="194">GND</text>
+          <text x="772" y="274">SCK</text><text x="772" y="304">WS</text><text x="772" y="334">SD</text>
+          <text x="928" y="234" text-anchor="end">L/R</text>
+        </g>
+        <polyline points="760,160 700,160 700,40" fill="none" stroke="#e5322d" stroke-width="3"/>
+        <polyline points="760,190 720,190 720,72" fill="none" stroke="currentColor" stroke-width="3"/>
+        <polyline points="940,230 970,230 970,72" fill="none" stroke="currentColor" stroke-width="3"/>
+        <circle cx="700" cy="40" r="5" fill="#e5322d"/><circle cx="720" cy="72" r="5" fill="currentColor"/><circle cx="970" cy="72" r="5" fill="currentColor"/>
+        <line x1="556" y1="270" x2="760" y2="270" stroke="#e0a100" stroke-width="3"/>
+        <line x1="556" y1="300" x2="760" y2="300" stroke="#2563eb" stroke-width="3"/>
+        <line x1="556" y1="330" x2="760" y2="330" stroke="#16a34a" stroke-width="3"/>
+        <text x="650" y="264" font-size="12" text-anchor="middle" fill="currentColor">clock</text>
+        <text x="650" y="294" font-size="12" text-anchor="middle" fill="currentColor">word select</text>
+        <text x="650" y="324" font-size="12" text-anchor="middle" fill="currentColor">audio data</text>
+        <!-- LEDs -->
+        <g fill="none" stroke-width="3">
+          <polyline points="556,360 600,360 600,400 620,400" stroke="#f97316"/>
+          <path d="M620 400l6-8 8 16 8-16 8 16 8-16 6 8" stroke="currentColor" stroke-width="2"/>
+          <polyline points="664,400 710,400" stroke="#f97316"/>
+          <polyline points="556,390 580,390 580,450 620,450" stroke="#f97316"/>
+          <path d="M620 450l6-8 8 16 8-16 8 16 8-16 6 8" stroke="currentColor" stroke-width="2"/>
+          <polyline points="664,450 710,450" stroke="#f97316"/>
+          <polyline points="734,400 780,400 780,416" stroke="currentColor"/>
+          <polyline points="734,450 800,450 800,466" stroke="currentColor"/>
+        </g>
+        <polygon points="710,388 710,412 732,400" fill="#22c55e" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="734" y1="388" x2="734" y2="412" stroke="currentColor" stroke-width="2.5"/>
+        <polygon points="710,438 710,462 732,450" fill="#ef4444" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="734" y1="438" x2="734" y2="462" stroke="currentColor" stroke-width="2.5"/>
+        <use href="#g2" x="768" y="416" width="24" height="16"/>
+        <use href="#g2" x="788" y="466" width="24" height="16"/>
+        <text x="642" y="388" font-size="12" text-anchor="middle" fill="currentColor">330 Ω</text>
+        <text x="642" y="482" font-size="12" text-anchor="middle" fill="currentColor">330 Ω</text>
+        <text x="830" y="404" font-size="13" fill="currentColor"><tspan font-weight="600">Green</tspan> on / Wi-Fi</text>
+        <text x="830" y="454" font-size="13" fill="currentColor"><tspan font-weight="600">Red</tspan> hearing speech</text>
+      </svg>
+      </div>
+      <figcaption>The XIAO charges and runs from the LiPo by itself, so the pendant needs no TP4056 or buck-boost. LEDs: this sketch shows the older two-LED plan; the current plan adds yellow on D10, all three sharing one resistor (see the table).</figcaption>
+    </figure>
+    <div class="cols">
+      <div>
+        <h3>Connections</h3>
+        <table class="stack">
+          <thead><tr><th>From</th><th>To</th><th>Wire</th><th>Job</th></tr></thead>
+          <tbody id="t-pend"></tbody>
+        </table>
+      </div>
+      <div>
+        <h3>Parts</h3>
+        <ul>
+          <li>Seeed XIAO ESP32C3</li>
+          <li>INMP441 mic (the second one)</li>
+          <li>Green, yellow and red LED, one 220 Ω–1 kΩ resistor (shared)</li>
+          <li>LiPo 400–500 mAh, about 25 × 30 mm (602530 from Sharvi)</li>
+          <li>20 ml clear jar, double-sided foam tape</li>
+        </ul>
+        <div class="warn"><b>Battery must be 400 mAh or more.</b> The XIAO always charges at about 380 mA; a 300 mAh cell is charged too fast. Red to BAT+, black to BAT−: check with a multimeter before soldering.</div>
+        <p class="note">Jar: a 2–3 mm hole in the lid over the mic's pinhole, a slot in the side for USB-C. D0, D8 and D9 are left free on purpose: the chip checks them at power-on.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band build today" id="nodemcu">
+  <div class="wrap small">
+    <div class="head"><h2>Today's test: NodeMCU (ESP8266)</h2><span class="tag">Before the ESP32 arrives</span></div>
+    <table class="stack">
+      <thead><tr><th>INMP441</th><th>NodeMCU</th><th>Note</th></tr></thead>
+      <tbody id="t-node"></tbody>
+    </table>
+    <p class="note">Pins are fixed by the ESP8266 core. If PROBE mode shows no change in loudness when you clap, the NodeMCU can't clock this mic: move to the ESP32 build above.</p>
+  </div>
+</section>
+
+<script>
+{
+const C={red:'#e5322d',gnd:'currentColor',yel:'#e0a100',blu:'#2563eb',grn:'#16a34a',org:'#f97316'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sw=c=>`<span class="sw" style="background:${c}"></span>`;
+const row=(a,b,c,w,j)=>`<tr><td data-l="From" class="pin">${esc(a)}</td><td data-l="To" class="pin">${esc(b)}</td><td data-l="Wire">${sw(c)}${esc(w)}</td><td data-l="Job">${esc(j)}</td></tr>`;
+const main=[
+ ['Mic VDD','3.3 V rail',C.red,'Red','Mic power'],
+ ['Mic GND','GND rail',C.gnd,'Black','Ground'],
+ ['Mic SCK','ESP32 D14',C.yel,'Yellow','Clock'],
+ ['Mic WS','ESP32 D15',C.blu,'Blue','Left/right timing'],
+ ['Mic SD','ESP32 D32',C.grn,'Green','Audio data'],
+ ['Mic L/R','ESP32 GND (left side)',C.gnd,'Black / grey','Use left channel'],
+ ['ESP32 D25','Green LED long leg',C.org,'Orange','Listening (bright on voice)'],
+ ['ESP32 D26','Red LED long leg',C.org,'Orange','Needs attention'],
+ ['ESP32 D27','Yellow LED long leg',C.org,'Orange','Working on it (Wi-Fi/server)'],
+ ['All 3 LED short legs','One 1 kΩ resistor → mic GND row',C.gnd,'Black','Shared resistor'],
+ ['Battery red / black','TP4056 B+ / B−',C.red,'Red / black','Charge the cell'],
+ ['TP4056 OUT+ / OUT−','Buck-boost IN+ / IN−',C.red,'Red / black','Raw battery out'],
+ ['Buck-boost OUT','3.3 V rail + GND rail',C.red,'Red / black','Steady 3.3 V'],
+ ['ESP32 3V3 / GND','3.3 V rail + GND rail',C.red,'Red / black','Board power']
+];
+const pend=[
+ ['Mic VDD','XIAO 3V3',C.red,'Red','Mic power'],
+ ['Mic GND','XIAO GND',C.gnd,'Black','Ground'],
+ ['Mic SCK','XIAO D1 (GPIO 3)',C.yel,'Yellow','Clock'],
+ ['Mic WS','XIAO D2 (GPIO 4)',C.blu,'Blue','Left/right timing'],
+ ['Mic SD','XIAO D3 (GPIO 5)',C.grn,'Green','Audio data'],
+ ['Mic L/R','XIAO GND',C.gnd,'Black','Use left channel'],
+ ['XIAO D4 (GPIO 6)','Green LED long leg',C.org,'Orange','Listening (bright on voice)'],
+ ['XIAO D5 (GPIO 7)','Red LED long leg',C.org,'Orange','Needs attention'],
+ ['XIAO D10 (GPIO 10)','Yellow LED long leg',C.org,'Orange','Working on it (Wi-Fi/server)'],
+ ['All 3 LED short legs','One 1 kΩ resistor → XIAO GND',C.gnd,'Black','Shared resistor'],
+ ['Battery red','BAT+ pad (back)',C.red,'Red','Battery +'],
+ ['Battery black','BAT− pad (back)',C.gnd,'Black','Battery −']
+];
+const node=[['VDD','3V3','Power'],['GND','GND','Ground'],['SCK','D7 (GPIO 13)','Clock'],['WS','D5 (GPIO 14)','Word select'],['SD','D6 (GPIO 12)','Audio data'],['L/R','GND','Left channel']];
+document.getElementById('t-main').innerHTML=main.map(r=>row(...r)).join('');
+document.getElementById('t-pend').innerHTML=pend.map(r=>row(...r)).join('');
+document.getElementById('t-node').innerHTML=node.map(([a,b,c])=>`<tr><td data-l="INMP441" class="pin">${esc(a)}</td><td data-l="NodeMCU" class="pin">${esc(b)}</td><td data-l="Note">${esc(c)}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>
