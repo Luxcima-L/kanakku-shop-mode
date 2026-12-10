@@ -69,7 +69,7 @@
   let ble = null;
   try {
     const cap = window.Capacitor;
-    if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.getPlatform && cap.getPlatform() === 'android') ble = cap.registerPlugin ? cap.registerPlugin('BluetoothLe') : null;
+    if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.getPlatform && cap.getPlatform() === 'android') ble = (cap.Plugins && cap.Plugins.BluetoothLe) || (cap.registerPlugin ? cap.registerPlugin('BluetoothLe') : null);   // the remote page has no @capacitor/core, so use the bridge's plugin proxy
   } catch (e) { ble = null; }
   const toHex = (s) => [...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, '0')).join('');
   const fromHex = (h) => { const b = String(h || '').replace(/[^0-9a-f]/gi, ''); const a = new Uint8Array(b.length / 2); for (let i = 0; i < a.length; i++) a[i] = parseInt(b.substr(i * 2, 2), 16); return new TextDecoder().decode(a); };

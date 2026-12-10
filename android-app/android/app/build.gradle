@@ -21,11 +21,17 @@ android {
         def kanakkuTest = project.hasProperty('kanakkuTest')
         if (kanakkuTest) applicationIdSuffix ".devtest"
         manifestPlaceholders = [appLabel: kanakkuTest ? "Kanakku Test" : "@string/app_name", cleartext: kanakkuTest ? "true" : "false"]
+        // Test copy against a protected Vercel preview: the bypass secret is passed at build time, never committed.
+        buildConfigField "String", "TEST_URL", "\"${kanakkuTest && project.hasProperty('testUrl') ? project.property('testUrl') : ''}\""
+        buildConfigField "String", "VERCEL_BYPASS", "\"${kanakkuTest && project.hasProperty('vercelBypass') ? project.property('vercelBypass') : ''}\""
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
+    }
+    buildFeatures {
+        buildConfig true
     }
     buildTypes {
         release {
