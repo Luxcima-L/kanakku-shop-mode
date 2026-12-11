@@ -488,7 +488,7 @@
     wrap.addEventListener('click', (e) => { if (e.target === wrap) { stopSpeaking(); res.innerHTML = ''; shown = null; soFar = null; } });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !wrap.hidden) { stopSpeaking(); res.innerHTML = ''; shown = null; soFar = null; } });
   })();
-  globalThis.kShowShopSession = (id) => { const s = load().find((x) => x.id === id); if (!s) return; if (s.summary) showSummary(s); else { shown = null; showWorking(); summarize(s); } };
+  globalThis.kShowShopSession = (id) => { const s = load().find((x) => x.id === id); if (!s) return; if (s.summary && !s.summary.error) showSummary(s); else { shown = null; showWorking(); summarize(s); } };   // a failed summary is tried again
 
   /* ---------- read the summary aloud (only when the owner taps the speaker button) ---------- */
   let speaking = null;
