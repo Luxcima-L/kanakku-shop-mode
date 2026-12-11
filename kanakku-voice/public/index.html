@@ -472,7 +472,7 @@ html[data-theme=dark] .rpbtn{background:#1D4ED8}@media (prefers-color-scheme:dar
 .rpli:last-child{border-bottom:0}.rpli b.tur{color:var(--tur)}.rpses b{color:var(--pri);font-weight:600}
 .soonbox{padding:28px 16px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:var(--r-lg)}
 </style>
-<link rel="stylesheet" href="minimal.css?v=202612111750">
+<link rel="stylesheet" href="minimal.css?v=202612111930">
 </head>
 <body>
 <div class="app booting" id="app" data-page="home">
@@ -482,6 +482,7 @@ html[data-theme=dark] .rpbtn{background:#1D4ED8}@media (prefers-color-scheme:dar
     <h1>Kanakku</h1>
     <p id="topSub"><span data-l="ta">பேசுங்க, லாபம் தெரியும்</span><span data-l="en">Speak, know your profit</span></p>
   </div>
+  <button class="iconbtn" id="setBtn" type="button" data-go="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   <button class="iconbtn" id="themeBtn" type="button" aria-label="Switch light or dark theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
 </header>
 
@@ -522,12 +523,6 @@ html[data-theme=dark] .rpbtn{background:#1D4ED8}@media (prefers-color-scheme:dar
 <main>
 <section class="page" data-page="home" aria-label="Home">
   <h2 class="hello" id="hello"></h2>
-  <div class="segs pb" role="group" aria-label="Profit period">
-
-        <button class="seg" data-sum="today"><span data-l="ta">இன்று</span><span data-l="en">Today</span></button>
-        <button class="seg" data-sum="week"><span data-l="ta">இந்த வாரம்</span><span data-l="en">This week</span></button>
-        <button class="seg" data-sum="month"><span data-l="ta">இந்த மாசம்</span><span data-l="en">This month</span></button>
-        </div>
   <article class="pcard" id="homeCard" aria-live="polite"></article>
   <div class="tiles" role="group" aria-label="Tools">
     <button class="tile" id="priceBtn" type="button"><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></span><span><b><span data-l="ta">விலைப் பட்டியல்</span><span data-l="en">Price list</span></b><small id="tilePrice" data-keep></small></span></button>
@@ -593,8 +588,12 @@ html[data-theme=dark] .rpbtn{background:#1D4ED8}@media (prefers-color-scheme:dar
     <div class="shoplast" id="shopLast" data-keep></div>
   </div>
   <div id="shopWaiting"></div>
+  <div id="shopToday"></div>
   <button class="btn shoplastbtn" id="shopLastBtn" type="button" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg><span data-l="ta">கடைசி சுருக்கத்தைத் திற</span><span data-l="en">Open last summary</span></button>
-  <section id="shopReports" class="reports" aria-label="Shop Mode reports"></section>
+</section>
+
+<section class="page" data-page="reports" aria-label="Reports">
+  <section id="shopReports" class="reports" aria-label="Reports"></section>
 </section>
 
 <section class="page" data-page="history" aria-label="History">
@@ -660,15 +659,15 @@ html[data-theme=dark] .rpbtn{background:#1D4ED8}@media (prefers-color-scheme:dar
       </button>
   </div><span data-l="ta">பேசு</span><span data-l="en">Tap to talk</span></div>
   <button class="nb" type="button" data-go="history"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></i><span data-l="ta">வரலாறு</span><span data-l="en">History</span></button>
-  <button class="nb" type="button" data-go="settings"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></i><span data-l="ta">அமைப்பு</span><span data-l="en">Settings</span></button>
+  <button class="nb" type="button" data-go="reports"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></i><span data-l="ta">அறிக்கை</span><span data-l="en">Reports</span></button>
 </nav>
 </div>
 <script src="app.js?v=202612111715"></script>
-<script src="nav.js?v=202612111520" defer></script>
+<script src="nav.js?v=202612111930" defer></script>
 <script src="live.js?v=202612090832" defer></script>
 <script src="shop.js?v=202612111745" defer></script>
 <script src="history.js?v=202612111745" defer></script>
-<script src="reports.js?v=202612111500" defer></script>
+<script src="reports.js?v=202612111940" defer></script>
 <script src="sync.js?v=202612090832" defer></script>
 <script src="settings.js?v=202612111330" defer></script>
 <script src="hindi.js?v=202612090832" defer></script>

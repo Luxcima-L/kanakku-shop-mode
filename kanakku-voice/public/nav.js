@@ -14,7 +14,7 @@
 
   /* ---------- pages ---------- */
   function go(page) {
-    if (!['home', 'shop', 'history', 'settings'].includes(page)) page = 'home';
+    if (!['home', 'shop', 'history', 'reports', 'settings'].includes(page)) page = 'home';
     if (app.dataset.page !== page) { app.dataset.page = page; window.scrollTo({ top: 0 }); }
     document.querySelectorAll('.nb[data-go]').forEach((b) => { if (b.dataset.go === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     if (page === 'home') renderHome();
@@ -46,8 +46,7 @@
   });
 
   /* ---------- Home: greeting, profit card, recent entries ---------- */
-  let per = 'today';
-  document.addEventListener('click', (e) => { const b = e.target.closest('[data-sum]'); if (b) { per = b.dataset.sum; renderHome(); } }, true);
+  const per = 'today';   // Home is today only; periods live in the Reports tab
   function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && Array.isArray(v.entries) ? v : { entries: [], products: [] }; } catch (e) { return { entries: [], products: [] }; } }
   function start(p) {
     const d = new Date(); d.setHours(0, 0, 0, 0);
@@ -76,13 +75,21 @@
     if (per === 'today') {
       const y0 = from - 864e5, yest = totals(S.entries.filter((e) => e.ts >= y0 && e.ts < from));
       const diff = now.profit - yest.profit;
-      if (S.entries.some((e) => e.ts < from)) cmp = `<span class="pill ${diff < 0 ? 'down' : 'up'}">${esc(signed(diff))} ${esc(L('நேற்றை விட', 'vs yesterday'))}</span>`;
+      if (S.entries.some((e) => e.ts < from)) cmp = `<span class="rpcmp ${diff < 0 ? 'down' : 'up'}">${diff < 0 ? '▼' : '▲'} ${esc(rs(diff))} ${esc(L('நேற்றை விட', 'vs yesterday'))}</span>`;
     }
-    const title = { today: L('இன்றைய லாபம்', "Today's profit"), week: L('இந்த வார லாபம்', "This week's profit"), month: L('இந்த மாத லாபம்', "This month's profit") }[per];
-    const lossTitle = { today: L('இன்றைய நஷ்டம்', "Today's loss"), week: L('இந்த வார நஷ்டம்', "This week's loss"), month: L('இந்த மாத நஷ்டம்', "This month's loss") }[per];
-    $('#homeCard').innerHTML = `<div class="pchead"><span>${esc(now.profit < 0 ? lossTitle : title)}</span>${cmp}</div>
-      <div class="pbig num ${now.profit < 0 ? 'neg' : 'pos'}">${esc(now.profit < 0 ? '−' + rs(now.profit) : rs(now.profit))}</div>
-      <div class="psplit"><div><small>${esc(L('விற்பனை', 'Sales'))}</small><b class="num">${esc(rs(now.sales))}</b></div><div><small>${esc(L('செலவு', 'Expenses'))}</small><b class="num neg">${esc(rs(now.spent))}</b></div></div>`;
+    // a small line of today's sales hour by hour (cumulative), drawn under the profit
+    const todayE = S.entries.filter((e) => e.ts >= from && e.k === 'sale').sort((x, y) => x.ts - y.ts);
+    const hNow = new Date().getHours(), cum = []; let run = 0;
+    for (let hr = 0; hr <= hNow; hr++) { const t1 = from + (hr + 1) * 36e5; while (todayE.length && todayE[0].ts < t1) run += (todayE.shift().r || 0); cum.push(run); }
+    const mx = Math.max(1, ...cum), W = 360, H = 56, n = cum.length;
+    const pts = cum.map((v, i) => [n === 1 ? W : (i * W) / (n - 1), H - 6 - (v / mx) * (H - 16)]);
+    let path = `M${pts[0][0]} ${pts[0][1]}`; for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], c = (x0 + x1) / 2; path += ` C${c} ${y0} ${c} ${y1} ${x1} ${y1}`; }
+    const lastP = pts[pts.length - 1];
+    const owed = globalThis.kOwedNow ? globalThis.kOwedNow() : 0;
+    $('#homeCard').innerHTML = `<div class="hhero"><span class="hlab">${esc(now.profit < 0 ? L('இன்றைய நஷ்டம்', "Today's loss") : L('இன்றைய லாபம்', "Today's profit"))}</span>
+      <div class="hbig num ${now.profit < 0 ? 'neg' : 'pos'}">${esc(now.profit < 0 ? '−' + rs(now.profit) : rs(now.profit))}${cmp}</div>
+      <svg class="hspark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${path} L${W} ${H} L0 ${H}Z" class="rpfill"/><path d="${path}" class="rpline"/><circle cx="${Math.min(lastP[0], W - 5)}" cy="${lastP[1]}" r="4" class="rpdot"/></svg></div>
+      <div class="hstats"><div><b class="num">${esc(rs(now.sales))}</b><small>${esc(L('விற்பனை', 'Sales'))}</small></div><div><b class="num">${esc(rs(now.spent))}</b><small>${esc(L('செலவு', 'Spent'))}</small></div><div><b class="num ${owed ? 'tur' : ''}">${esc(rs(owed))}</b><small>${esc(L('வர வேண்டியது', 'Owed to you'))}</small></div></div>`;
     const tp = $('#tilePrice'); if (tp) tp.textContent = S.products.length + ' ' + L('பொருட்கள்', S.products.length === 1 ? 'item' : 'items');
     const recent = S.entries.slice(-3).reverse();
     $('#recentList').innerHTML = recent.length ? recent.map((e) => {
