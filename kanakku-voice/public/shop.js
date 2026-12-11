@@ -47,6 +47,9 @@
     const best = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
     return best && best[1] >= 3 ? best[0] : null;   // too few words to tell: Gemini decides
   }
+  // Speaker names stay neutral (Gemini only guesses who is the owner or a customer): Owner, Customer… become Speaker 1, Speaker 2…
+  const speakerNamer = () => { const m = new Map(); return (w) => { w = String(w || '').trim(); const sn = /^speaker\s*(\d+)$/i.exec(w); if (sn) return 'Speaker ' + sn[1]; if (!w || /^unknown$/i.test(w)) return ''; const k = w.toLowerCase(); if (!m.has(k)) m.set(k, 'Speaker ' + (m.size + 1)); return m.get(k); }; };
+  const talkLine = (t, nameOf) => { const n = nameOf(t.who); return `<div class="${t.topic === 'background' ? 'tbg' : ''}">${n ? `<span class="who">${esc(n)}:</span> ` : ''}<span>${esc(t.text)}</span></div>`; };
   const TOPIC = { business: ['வியாபாரம்', 'Business'], customer: ['வாடிக்கையாளர் பேச்சு', 'Customer talk'], family: ['குடும்பம்', 'Family'], personal: ['தனிப்பட்டது', 'Personal'], phone_call: ['போன் கால்', 'Phone call'], background: ['பின்னணி (TV, சத்தம்)', 'Background (TV, noise)'], other: ['மற்றவை', 'Other'] };
 
   let on = false, stream = null, rec = null, mime = '', pieceTimer = null, clock = null, wake = null;
@@ -316,7 +319,8 @@
         ${(x.talk_groups || []).length || (x.notes || []).length ? '</details>' : ''}
         ${(x.unclear || []).length ? `<div class="warn" role="note" data-keep><div><b data-l="ta">சரிபாருங்கள்</b><b data-l="en">Please check</b><ul style="margin:4px 0 0;padding-left:18px">${x.unclear.map((n) => `<li>${esc(pickL(n))}</li>`).join('')}</ul></div></div>` : ''}`;
     }
-    const transcript = mergeNotes(heardPieces.filter((p) => p.note || p.error || p.heard || (p.talk && p.talk.length))).map((p) => `<div class="tline"><span class="tt">${esc(p.note ? noteTime(p) : p.time)}</span><div class="tx">${p.note ? `<div><span class="tchip t-background">${esc(noteLabel(p))}</span></div>` : p.error ? `<div class="neg">${esc(p.error)}</div>` : (p.talk && p.talk.length) ? p.talk.map((t) => `<div><span class="tchip t-${esc(t.topic)}">${esc(lab(t.topic))}</span>${t.who && t.who !== 'Unknown' ? `<span class="who">${esc(t.who)}:</span>` : ''}<span>${esc(t.text)}</span></div>`).join('') : speakerLines(p.heard)}</div></div>`).join('');
+    const nameOf = speakerNamer();
+    const transcript = mergeNotes(heardPieces.filter((p) => p.note || p.error || p.heard || (p.talk && p.talk.length))).map((p) => `<div class="tline"><span class="tt">${esc(p.note ? noteTime(p) : p.time)}</span><div class="tx">${p.note ? `<div class="tbg">${esc(noteLabel(p))}</div>` : p.error ? `<div class="neg">${esc(p.error)}</div>` : (p.talk && p.talk.length) ? p.talk.map((t) => talkLine(t, nameOf)).join('') : speakerLines(p.heard)}</div></div>`).join('');
     $('#shopResult').innerHTML = `<article class="card rvcard"><div class="rvhead"><div><b><span data-l="ta">அமர்வைச் சரிபார்</span><span data-l="en">Review session</span></b>
       <small><span data-l="ta">${esc(hhmm(s.start))} முதல் ${dur} நிமிடம் · ${heardPieces.filter((p) => !p.note).length} பகுதி</span><span data-l="en">${esc(hhmm(s.start))} · ${dur} min · ${heardPieces.filter((p) => !p.note).length} pieces heard</span></small></div>
       <button class="hib" id="shopClose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
