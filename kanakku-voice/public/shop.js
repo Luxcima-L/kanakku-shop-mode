@@ -141,16 +141,18 @@
     rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     const at = Date.now(), r = rec;
     r.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-    r.onstop = () => { const blob = new Blob(chunks, { type: (r.mimeType || mime || 'audio/webm') }); const spoke = loud; send(blob, at, spoke); };
+    r.onstop = () => { const blob = new Blob(chunks, { type: (r.mimeType || mime || 'audio/webm') }); const spoke = r.kLoud != null ? r.kLoud : loud; send(blob, at, spoke); };   // the count taken when this piece stopped (the next piece has already reset it)
     r.start();
-    pieceTimer = setTimeout(() => { try { if (r.state !== 'inactive') r.stop(); } catch (e) { /* ignore */ } if (on) startPiece(); }, PIECE_MS);
+    pieceTimer = setTimeout(() => { r.kLoud = loud; try { if (r.state !== 'inactive') r.stop(); } catch (e) { /* ignore */ } if (on) startPiece(); }, PIECE_MS);
   }
   function watchLevel() {
     try {
       const AC = window.AudioContext || window.webkitAudioContext; actx = new AC();
       const src = actx.createMediaStreamSource(stream); analyser = actx.createAnalyser(); analyser.fftSize = 1024; src.connect(analyser);
       const buf = new Uint8Array(analyser.fftSize);
+      try { actx.resume(); } catch (e) { /* ignore */ }   // a browser may start it paused after the mic prompt
       levelTimer = setInterval(() => {
+        if (actx.state !== 'running') { loud++; try { actx.resume(); } catch (e) { /* ignore */ } return; }   // can't measure: never call real talk "quiet"
         analyser.getByteTimeDomainData(buf); let sum = 0;
         for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
         if (Math.sqrt(sum / buf.length) > 0.02) loud++;   // counts moments with voice-level sound
@@ -331,7 +333,10 @@
   const amountOf = (i) => (i.total != null ? i.total : i.price_each != null ? i.price_each * (i.qty || 1) : null);
   function atTime(s, hm, n) {   // "HH:MM" said during the session -> a time on that day
     const m = /^(\d{1,2}):(\d{2})$/.exec(hm || ''); if (!m) return s.start + n;
-    const d = new Date(s.start); d.setHours(+m[1], +m[2], 0, 0); let t = d.getTime(); if (t < s.start - 36e5) t += 864e5; return t + n;
+    const d = new Date(s.start); d.setHours(+m[1], +m[2], 0, 0); let t = d.getTime(); if (t < s.start - 36e5) t += 864e5;
+    const end = (s.end || Date.now()) + 6e5;
+    if (t < s.start - 6e5 || t > end || t > Date.now() + 6e5) t = s.start;   // a time outside the session (or in the future) is not trusted: keep the sale on the session's day
+    return t + n;
   }
   function reviewItems(s) {
     const out = [], merged = s.summary && Array.isArray(s.summary.items) && s.summary.items.length ? s.summary.items : null;
