@@ -39,7 +39,7 @@
     const app = globalThis.kApp;
     const entries = app && app.entries ? app.entries() : [];
     const records = globalThis.kRecords ? globalThis.kRecords.all() : [];
-    const sessions = globalThis.kShopSessions ? globalThis.kShopSessions().filter((s) => s.summary && !s.summary.error) : [];
+    const sessions = globalThis.kShopSessions ? globalThis.kShopSessions().filter((s) => s.end && !(s.summary && s.summary.empty)) : [];   // one rule everywhere: sessions where nothing was heard are left out
     const ok = (src) => filter === 'all' || (filter === 'shop' ? src === 'shop' : src !== 'shop');
     const talks = globalThis.kTalks ? globalThis.kTalks() : [];
     return {
