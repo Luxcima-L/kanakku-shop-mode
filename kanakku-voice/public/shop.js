@@ -282,6 +282,8 @@
     finally { soFarBusy = false; }
   }
 
+  const LNAME = { ta: 'Tamil', hi: 'Hindi', te: 'Telugu', kn: 'Kannada', ml: 'Malayalam', bn: 'Bengali', mr: 'Marathi', gu: 'Gujarati', pa: 'Punjabi', ur: 'Urdu', or: 'Odia' };
+  const LNAME_TA = { ta: 'தமிழ்', hi: 'இந்தி', te: 'தெலுங்கு', kn: 'கன்னடம்', ml: 'மலையாளம்', bn: 'வங்காளம்', mr: 'மராத்தி', gu: 'குஜராத்தி', pa: 'பஞ்சாபி', ur: 'உருது' };
   /* ---------- the summary card ---------- */
   function showWorking() {
     $('#shopResult').innerHTML = `<article class="card"><span class="tag">SHOP MODE</span><div class="box note"><span data-l="ta">Gemini கேட்டதை எல்லாம் சேர்த்து சுருக்கம் எழுதுகிறது…</span><span data-l="en">Gemini is putting together everything it heard…</span></div></article>`;
@@ -293,8 +295,8 @@
     const dur = Math.max(1, Math.round(((s.end || Date.now()) - s.start) / 60000));
     let body;
     if (x.error) body = `<div class="warn" role="note"><div><b data-l="ta">சுருக்கம் கிடைக்கவில்லை</b><b data-l="en">No summary</b><span>${esc(x.error)}</span></div></div><button class="btn" id="shopRetry"><span data-l="ta">மீண்டும் முயற்சி</span><span data-l="en">Try again</span></button>`;
-    else if (x.noBusiness) body = `<div class="box note"><span data-l="ta">Gemini பேச்சைக் கேட்டது, ஆனால் விற்பனை, விலை, செலவு எதுவும் கண்டுபிடிக்கவில்லை. கீழே “Gemini கேட்டது” திறந்து பாருங்கள்.</span><span data-l="en">Gemini heard talk but found no sales, prices or expenses. Open “What Gemini heard” below to see it.</span></div>`;
-    else if (x.empty) body = `<div class="box note"><span data-l="ta">இந்த நேரத்தில் Gemini எந்தப் பேச்சையும் கேட்கவில்லை.</span><span data-l="en">Gemini heard no speech in this session.</span></div>`;
+    else if (x.noBusiness) body = `${x.summary || x.summary_en ? `<div class="box reply rvsum"><div><span class="rt" data-keep>${esc(x.summary || x.summary_en)}</span></div></div>` : ''}${reviewBar(s)}`;
+    else if (x.empty) body = `<div class="box note"><span data-l="ta">இந்த நேரத்தில் Gemini எந்தப் பேச்சையும் கேட்கவில்லை.</span><span data-l="en">Gemini heard no speech in this session.</span></div>${reviewBar(s)}`;
     else {
       const sum = sumEn ? (x.summary_en || x.summary) : (x.summary || (en() ? (x.summary_en || x.summary_ta) : (x.summary_ta || x.summary_en)));
       const canEn = x.summary && x.summary_en && x.spoken_language && x.spoken_language !== 'en';
@@ -302,7 +304,7 @@
         ['விற்பனை மொத்தம்', 'Total sales', t.sales_amount], ['லாபம் (தெரிந்தது)', 'Profit (known cost)', t.profit_known],
         ['செலவு', 'Expenses', t.expenses], ['வாங்கியது', 'Purchases', t.purchases], ['வந்த பணம்', 'Payments received', t.payments_received], ['கடன்', 'Credit owed', t.credit_owed],
       ].filter((r) => r[2]);
-      body = `<div class="box reply rvsum"><div><span class="rt" data-keep>${esc(sum)}</span>${canEn ? `<button type="button" class="linkbtn sumlang" id="sumLang">${esc(sumEn ? (en() ? 'Show in the spoken language' : 'பேசிய மொழியில் காட்டு') : 'English')}</button>` : ''}</div></div>
+      body = `<div class="box reply rvsum"><div><span class="rt" data-keep>${esc(sum)}</span>${canEn ? `<button type="button" class="linkbtn sumlang" id="sumLang">${esc(sumEn ? (en() ? `Show in ${LNAME[x.spoken_language] || 'the spoken language'}` : `${LNAME_TA[x.spoken_language] || 'பேசிய மொழி'}-இல் காட்டு`) : (en() ? 'Show in English' : 'ஆங்கிலத்தில் காட்டு'))}</button>` : ''}</div></div>
         <button class="btn tur" id="shopSpeak" type="button" aria-label="Read the summary aloud"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span data-l="ta">சுருக்கத்தைக் கேள்</span><span data-l="en">Listen to the summary</span></button>
         <div class="rows" data-keep>${rowsT.map((r) => `<div class="row"><span><span data-l="ta">${r[0]}</span><span data-l="en">${r[1]}</span></span><b class="num">${rs(r[2])}</b></div>`).join('')}</div>
         ${reviewHtml(s)}${reviewBar(s)}
@@ -319,7 +321,7 @@
       ${body}
       <details class="shopdet" data-keep><summary><span data-l="ta">கேட்டது முழுதும்</span><span data-l="en">What was heard</span></summary><div class="tlist">${transcript || '—'}</div></details></article>`;
     shown = s;
-    requestAnimationFrame(() => { const c = $('#shopResult .card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+
   }
 
   /* ---------- review: the owner decides what goes into the accounts ---------- */
@@ -358,8 +360,12 @@
     return `<div class="rvlist" data-keep><p class="shopsec">${esc(en() ? `Found items (${list.length})` : `கண்டவை (${list.length})`)}</p>${rows}</div>`;
   }
   function reviewBar(s) {
-    if (!reviewItems(s).length) return '';
     const r = s.review;
+    if (!reviewItems(s).length) {
+      if (s.summary && s.summary.error) return '';
+      if (r && r.state) return `<div class="box note">${esc(en() ? 'Reviewed. Nothing to save in this session.' : 'சரிபார்க்கப்பட்டது. இந்த அமர்வில் சேமிக்க எதுவும் இல்லை.')}</div>`;
+      return `<div class="rvnone"><b>${esc(en() ? 'No sales found' : 'விற்பனை எதுவும் இல்லை')}</b><small>${esc(en() ? 'Nothing to save from this session.' : 'இந்த அமர்விலிருந்து சேமிக்க எதுவும் இல்லை.')}</small></div><div class="rvbar rvbar1"><button class="btn rvyes" id="rvDone" type="button">${esc(en() ? 'Mark as reviewed' : 'சரிபார்த்ததாகக் குறி')}</button></div>`;
+    }
     if (r && r.state === 'saved') return `<div class="status ok" style="display:flex">${esc(en() ? `Saved ${r.count} item${r.count === 1 ? '' : 's'}. See them in History.` : `${r.count} பதிவு சேமிக்கப்பட்டது. வரலாறில் பார்க்கலாம்.`)}</div>`;
     if (r && r.state === 'discarded') return `<div class="box note">${esc(en() ? 'Not saved. Nothing was added to your accounts.' : 'சேமிக்கவில்லை. உங்கள் கணக்கில் எதுவும் சேர்க்கப்படவில்லை.')}</div>`;
     const n = reviewItems(s).filter((i) => !needsCheck(i)).length;
@@ -381,16 +387,25 @@
     s.review = { state: 'saved', at: Date.now(), picked, count: picked.length };
     const all = load().map((x) => (x.id === s.id ? { ...x, review: s.review } : x)); store(all);
     if (session && session.id === s.id) session.review = s.review;
-    showSummary(s);
+    showSummary(s); closeSoon(s);
     if (globalThis.kRenderHome) globalThis.kRenderHome();
     document.dispatchEvent(new CustomEvent('kanakku:data'));
   }
+  function markReviewed() {
+    const s = shown; if (!s || (s.review && s.review.state)) return;
+    s.review = { state: 'reviewed', at: Date.now(), picked: [] };
+    const all = load().map((x) => (x.id === s.id ? { ...x, review: s.review } : x)); store(all);
+    if (session && session.id === s.id) session.review = s.review;
+    showSummary(s); closeSoon(s); document.dispatchEvent(new CustomEvent('kanakku:data'));
+  }
+  // after Save / Don't save / Mark as reviewed the sheet closes by itself, once the owner has seen the result
+  function closeSoon(s) { setTimeout(() => { if (shown && shown.id === s.id) { stopSpeaking(); $('#shopResult').innerHTML = ''; shown = null; } }, 1300); }
   function discardReview() {
     const s = shown; if (!s || (s.review && s.review.state)) return;
     s.review = { state: 'discarded', at: Date.now(), picked: [] };
     const all = load().map((x) => (x.id === s.id ? { ...x, review: s.review } : x)); store(all);
     if (session && session.id === s.id) session.review = s.review;
-    showSummary(s);
+    showSummary(s); closeSoon(s); document.dispatchEvent(new CustomEvent('kanakku:data'));
   }
   document.addEventListener('change', (e) => {
     if (!e.target.matches || !e.target.matches('#shopResult [data-rv]')) return;
@@ -417,7 +432,15 @@
     editing = -1; redrawReview();
     const box = $(`#shopResult [data-rv="${n}"]`); if (box) { box.checked = true; box.closest('.rv').classList.add('on'); const c = $('#rvCount'); if (c) { const k = pickedIdx().length; c.textContent = en() ? `Save ${k}` : `${k} சேமி`; } }
   });
-  globalThis.kShowShopSession = (id) => { const s = load().find((x) => x.id === id); if (s) { if (globalThis.kGo) globalThis.kGo('shop'); if (s.summary) showSummary(s); } };
+  // Review opens as a sheet over whatever page the owner is on (History, Shop Mode…): no jumping between pages.
+  (() => {
+    const wrap = $('#rvSheet'), res = $('#shopResult'); if (!wrap || !res) return;
+    const sync = () => { const open = !!res.innerHTML.trim(); wrap.hidden = !open; document.documentElement.classList.toggle('sheet-open', open); if (open) res.parentElement.scrollTop = 0; };
+    new MutationObserver((m) => { if (m.some((r) => r.target === res && r.type === 'childList')) sync(); }).observe(res, { childList: true });
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) { stopSpeaking(); res.innerHTML = ''; shown = null; soFar = null; } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !wrap.hidden) { stopSpeaking(); res.innerHTML = ''; shown = null; soFar = null; } });
+  })();
+  globalThis.kShowShopSession = (id) => { const s = load().find((x) => x.id === id); if (!s) return; if (s.summary) showSummary(s); else { shown = null; showWorking(); summarize(s); } };
 
   /* ---------- read the summary aloud (only when the owner taps the speaker button) ---------- */
   let speaking = null;
@@ -456,6 +479,7 @@
     else if (b.id === 'shopSoFar') summarizeSoFar();
     else if (b.id === 'shopClose') { stopSpeaking(); $('#shopResult').innerHTML = ''; shown = null; soFar = null; }
     else if (b.id === 'rvYes') saveReview();
+    else if (b.id === 'rvDone') markReviewed();
     else if (b.dataset.rvedit != null && shown) { editing = +b.dataset.rvedit; redrawReview(); }
     else if (b.hasAttribute('data-rvcancel') && shown) { editing = -1; redrawReview(); }
     else if (b.id === 'sumLang' && shown) { sumEn = !sumEn; showSummary(shown); }

@@ -387,3 +387,19 @@ details.rpwaitbox .rpwaitrow{padding-left:12px}
 .htalk{border-top:0}
 .hsec .sechead{margin-bottom:-4px}
 .hdelday{font-size:13.5px}
+
+/* Review sheet: slides up over any page */
+.rvsheetwrap{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.38);display:flex;align-items:flex-end;justify-content:center}
+.rvsheet{width:100%;max-width:480px;max-height:90dvh;overflow-y:auto;overscroll-behavior:contain;background:var(--lowest);border-radius:16px 16px 0 0;padding:8px 16px calc(12px + env(safe-area-inset-bottom));animation:rvup .22s ease-out}
+@keyframes rvup{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.rvsheet{animation:none}}
+.rvgrab{width:36px;height:4px;border-radius:2px;background:var(--line);margin:2px auto 10px}
+html.sheet-open,html.sheet-open body{overflow:hidden}
+.rvsheet #shopResult:not(:empty){margin:0}
+.rvsheet .card{border:0;padding:0;background:transparent;border-radius:0}
+.rvsheet .rvcard{border-top:0;padding-top:0}
+.rvsheet .rvbar,.rvsheet .rvcard .rvbar{position:sticky;bottom:calc(-12px - env(safe-area-inset-bottom));background:var(--lowest);margin:0 -16px;padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.rvbar1{grid-template-columns:1fr!important}
+.rvnone{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;padding:14px 0 10px;border-top:1px solid var(--line)}
+.rvnone b{font-size:15px}.rvnone small{font-size:12.5px;color:var(--mut)}
+.sumlang{font-size:13.5px}

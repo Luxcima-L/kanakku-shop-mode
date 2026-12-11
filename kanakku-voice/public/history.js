@@ -119,7 +119,7 @@
       const line = sum || (x.noBusiness ? L('விற்பனை எதுவும் கேட்கவில்லை.', 'No sales heard.') : L('இன்னும் சுருக்கம் இல்லை', 'Not summarised yet'));
       const more = talk || snotes || heard;
       // one quiet row per session; tap it to see the summary, review, what was heard and delete
-      return `<details class="hses" data-keep><summary><span class="hsest"><b>${esc(hhmm(s.start))}–${esc(hhmm(s.end || s.start))}</b><small>${esc(line)}</small></span><span class="hsesst ${saved ? 'pos' : done ? '' : 'tur'}">${esc(saved ? L('சேமிக்கப்பட்டது', 'Saved') : done ? L('சேமிக்கவில்லை', 'Not saved') : L('சரிபார்க்க', 'To review'))}</span>${ICON.chev || ''}</summary>
+      return `<details class="hses" data-keep><summary><span class="hsest"><b>${esc(hhmm(s.start))}–${esc(hhmm(s.end || s.start))}</b><small>${esc(line)}</small></span><span class="hsesst ${saved ? 'pos' : done ? '' : 'tur'}">${esc(saved ? L('சேமிக்கப்பட்டது', 'Saved') : s.review && s.review.state === 'reviewed' ? L('சரிபார்த்தது', 'Reviewed') : done ? L('சேமிக்கவில்லை', 'Not saved') : L('சரிபார்க்க', 'To review'))}</span>${ICON.chev || ''}</summary>
         <div class="hsesb">${sum ? `<p class="hsum">${esc(sum)}</p>` : ''}${s.slim && !heard ? `<p class="note">${esc(L('பழைய அமர்வு: முழு உரை சேமிக்கப்படவில்லை.', 'Older session: the full transcript is no longer kept.'))}</p>` : ''}
         <div class="hseslinks"><button class="linkbtn" type="button" data-sess="${s.id}">${esc(done ? L('முழு சுருக்கம் ›', 'Open summary ›') : L('சரிபார்த்து சேமி ›', 'Review and save ›'))}</button>
         <button type="button" class="hib del" data-del="s:${s.id}" aria-label="${esc(L('நீக்கு', 'Delete'))}">${ICON.del}</button></div>
@@ -271,6 +271,7 @@
     else if (b.dataset.sess) { if (globalThis.kShowShopSession) globalThis.kShowShopSession(+b.dataset.sess); }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet) closeSheet(); });
+  document.addEventListener('kanakku:data', () => { if ($('#app').dataset.page === 'history' && !sheet) render(); });
   document.addEventListener('kanakku:synced', () => { if ($('#app').dataset.page === 'history' && !sheet) render(); });
   document.addEventListener('kanakku:page', (e) => { if (e.detail === 'history') render(); else closeSheet(); });
   new MutationObserver(() => { if ($('#app').dataset.page === 'history') render(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });

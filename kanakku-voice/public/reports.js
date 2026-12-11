@@ -205,7 +205,7 @@
     else if (b.dataset.rp) { open = open === b.dataset.rp ? '' : b.dataset.rp; render(); }
     else if (b.hasAttribute('data-rplisten')) listen();
     else if (b.hasAttribute('data-rpxl')) { const [from, to] = range(per); if (globalThis.kDownloadRange) globalThis.kDownloadRange(from, to, false, `kanakku-${per}`); }
-    else if (b.dataset.rpwait || b.dataset.rpses) { if (globalThis.kShowShopSession) { globalThis.kShowShopSession(+(b.dataset.rpwait || b.dataset.rpses)); const r = $('#shopResult'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+    else if (b.dataset.rpwait || b.dataset.rpses) { if (globalThis.kShowShopSession) { globalThis.kShowShopSession(+(b.dataset.rpwait || b.dataset.rpses)); const r = null; if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
   });
   const refresh = () => { if ($('#app').dataset.page === 'shop' && !speaking) render(); };
   document.addEventListener('kanakku:page', (e) => { if (e.detail === 'shop') render(); });
