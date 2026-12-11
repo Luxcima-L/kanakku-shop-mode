@@ -262,3 +262,32 @@ details.shopdet>summary{font-size:14px}
 #shopReports .hchips{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:var(--high);border-radius:10px;padding:3px}
 #shopReports .hchip{border:0;background:transparent;min-height:32px;border-radius:8px;color:var(--mut);padding:4px 6px}
 #shopReports .hchip.on{background:var(--lowest);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+
+/* tap feedback: no blue phone highlight, just a soft grey press */
+*{-webkit-tap-highlight-color:transparent}
+:focus:not(:focus-visible){outline:none}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--indigo);outline-offset:2px}
+:is(button,summary,label.shophead,.tile,.erow,.hday,.rphead,.rpwaitrow,.rv,.srow,.rpli):active{background-color:var(--high)}
+:is(.btn.pri,.mic,.rvyes,.type .btn,.hchip.on,.rvno.arm,.hdelgo):active{filter:brightness(.92)}
+.hchip.on:active{background-color:var(--indigo)}.mic:active{background-color:var(--indigo)}
+.app.is-live .mic:active,.app.is-rec .mic:active{background-color:var(--maroon)}
+
+/* Shop Mode off: one compact row, toggle on the right */
+.shopcard:not(.on){flex-direction:row;align-items:center;gap:14px}
+.shopcard:not(.on) .shophead{order:2;flex:none}
+.shopcard:not(.on) .shoptitle,.shopcard:not(.on) .shoplast{display:none}
+.shopcard:not(.on) #shopBig{order:1;flex:1}
+
+/* live conversation: focus view, only the conversation and its receipts */
+.app.is-live .page[data-page=home]>:not(.livepanel):not(#status):not(#result):not(#saidBox){display:none!important}
+.app.is-live .livepanel{border:0!important;padding:8px 0 64px;gap:16px}
+.app.is-live .lphead{flex-direction:column;gap:12px;text-align:center;padding-top:8px}
+.app.is-live .lphead b{font-size:13px;color:var(--mut)}
+.app.is-live .lphead .dot{width:56px;height:56px;background:transparent!important;border:1.5px solid var(--indigo);box-shadow:0 0 0 8px color-mix(in srgb,var(--indigo) 9%,transparent);animation:kpulse 1.8s ease-in-out infinite}
+.app.is-live .livepanel[data-state="speak"] .dot{border-color:var(--ok);box-shadow:0 0 0 8px color-mix(in srgb,var(--ok) 10%,transparent)}
+.app.is-live .livepanel[data-state="err"] .dot{border-color:var(--bad);animation:none}
+@keyframes kpulse{50%{box-shadow:0 0 0 14px color-mix(in srgb,var(--indigo) 4%,transparent)}}
+.app.is-live #liveEnd{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));z-index:26;min-width:120px;background:var(--lowest);border:1px solid var(--line)}
+.app.is-live .lplog{max-height:none;overflow:visible}
+@media (prefers-reduced-motion:reduce){.app.is-live .lphead .dot{animation:none}}
+#shopWaiting:empty,#shopResult:empty{display:none}
