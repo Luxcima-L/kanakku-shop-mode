@@ -805,9 +805,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.id==='resetBtn'){handsFree=false;startFresh(b)}
   else if(b.dataset.per){lastQ='';showSummary(b.dataset.per,sumFocus,sumLang)}
   else if(b.dataset.lang)globalThis.setKLang(b.dataset.lang);
-  else if(b.dataset.sum){$('#saidBox').hidden=true;lastQ='';showSummary(b.dataset.sum,null,globalThis.KLANG||'ta')}
+  else if(b.dataset.sum){/* Home's Today / Week / Month only switch the profit card (nav.js); no popup, no voice */}
   else if(b.id==='undoBtn')undoLast(globalThis.KLANG||'ta');
-  else if(b.id==='closeBtn'){handsFree=false;document.querySelectorAll('[data-sum]').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-pressed','false')});$('#result').innerHTML='';$('#saidBox').hidden=true;window.scrollTo({top:0,behavior:'smooth'})}
+  else if(b.id==='closeBtn'){handsFree=false;stopVoice();document.querySelectorAll('[data-sum]').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-pressed','false')});$('#result').innerHTML='';$('#saidBox').hidden=true;window.scrollTo({top:0,behavior:'smooth'})}
   else if(b.id==='today'){$('#saidBox').hidden=true;lastQ='';showSummary('today',null,globalThis.KLANG||'ta')}
   else if(b.id==='nextBtn'){$('#result').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});if(!globalThis.kLiveOn&&globalThis.kUseRecord)startRec()}});
 

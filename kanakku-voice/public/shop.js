@@ -147,7 +147,7 @@
       if (big && big.dataset.state === 'on' + (en() ? 'en' : 'ta')) { big.querySelector('.sbt').textContent = t; big.querySelector('.sbfound').textContent = found; }
       else if (big) {
         big.dataset.state = 'on' + (en() ? 'en' : 'ta');
-        big.innerHTML = `<div class="sbstat"><div><small>${esc(en() ? 'Timer' : 'நேரம்')}</small><b class="num sbt">${esc(t)}</b></div><div><small>${esc(en() ? 'Found' : 'கண்டது')}</small><b class="num sbfound">${esc(found)}</b></div></div>
+        big.innerHTML = `<div class="sbstat"><div><small>${esc(en() ? 'Duration' : 'நேரம்')}</small><b class="num sbt">${esc(t)}</b></div><div><small>${esc(en() ? 'Items found' : 'கண்டவை')}</small><b class="num sbfound">${esc(found)}</b></div></div>
         <button class="btn tur sofarbtn" id="shopSoFar" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>${esc(en() ? 'Hear what was heard so far' : 'இதுவரை கேட்டதைக் கேள்')}</span></button>
         <p class="note" style="margin:0">${esc(en() ? 'Shop Mode keeps listening. Nothing is saved yet: turn it off when you are ready to review and save.' : 'Shop Mode தொடர்ந்து கேட்கும். இன்னும் எதுவும் சேமிக்கவில்லை: சரிபார்த்துச் சேமிக்கத் தயாரானதும் ஆஃப் செய்யுங்கள்.')}</p>`;
       }
@@ -332,6 +332,8 @@
     finally { soFarBusy = false; }
   }
 
+  const LNAME = { ta: 'Tamil', hi: 'Hindi', te: 'Telugu', kn: 'Kannada', ml: 'Malayalam', bn: 'Bengali', mr: 'Marathi', gu: 'Gujarati', pa: 'Punjabi', ur: 'Urdu', or: 'Odia' };
+  const LNAME_TA = { ta: 'தமிழ்', hi: 'இந்தி', te: 'தெலுங்கு', kn: 'கன்னடம்', ml: 'மலையாளம்', bn: 'வங்காளம்', mr: 'மராத்தி', gu: 'குஜராத்தி', pa: 'பஞ்சாபி', ur: 'உருது' };
   /* ---------- the summary card ---------- */
   function showWorking() {
     $('#shopResult').innerHTML = `<article class="card"><span class="tag">SHOP MODE</span><div class="box note"><span data-l="ta">Gemini கேட்டதை எல்லாம் சேர்த்து சுருக்கம் எழுதுகிறது…</span><span data-l="en">Gemini is putting together everything it heard…</span></div></article>`;
@@ -343,8 +345,8 @@
     const dur = Math.max(1, Math.round(((s.end || Date.now()) - s.start) / 60000));
     let body;
     if (x.error) body = `<div class="warn" role="note"><div><b data-l="ta">சுருக்கம் கிடைக்கவில்லை</b><b data-l="en">No summary</b><span>${esc(x.error)}</span></div></div><button class="btn" id="shopRetry"><span data-l="ta">மீண்டும் முயற்சி</span><span data-l="en">Try again</span></button>`;
-    else if (x.noBusiness) body = `<div class="box note"><span data-l="ta">Gemini பேச்சைக் கேட்டது, ஆனால் விற்பனை, விலை, செலவு எதுவும் கண்டுபிடிக்கவில்லை. கீழே “Gemini கேட்டது” திறந்து பாருங்கள்.</span><span data-l="en">Gemini heard talk but found no sales, prices or expenses. Open “What Gemini heard” below to see it.</span></div>`;
-    else if (x.empty) body = `<div class="box note"><span data-l="ta">இந்த நேரத்தில் Gemini எந்தப் பேச்சையும் கேட்கவில்லை.</span><span data-l="en">Gemini heard no speech in this session.</span></div>`;
+    else if (x.noBusiness) body = `${x.summary || x.summary_en ? `<div class="box reply rvsum"><div><span class="rt" data-keep>${esc(x.summary || x.summary_en)}</span></div></div>` : ''}${reviewBar(s)}`;
+    else if (x.empty) body = `<div class="box note"><span data-l="ta">இந்த நேரத்தில் Gemini எந்தப் பேச்சையும் கேட்கவில்லை.</span><span data-l="en">Gemini heard no speech in this session.</span></div>${reviewBar(s)}`;
     else {
       const sum = sumEn ? (x.summary_en || x.summary) : (x.summary || (en() ? (x.summary_en || x.summary_ta) : (x.summary_ta || x.summary_en)));
       const canEn = x.summary && x.summary_en && x.spoken_language && x.spoken_language !== 'en';
@@ -352,22 +354,24 @@
         ['விற்பனை மொத்தம்', 'Total sales', t.sales_amount], ['லாபம் (தெரிந்தது)', 'Profit (known cost)', t.profit_known],
         ['செலவு', 'Expenses', t.expenses], ['வாங்கியது', 'Purchases', t.purchases], ['வந்த பணம்', 'Payments received', t.payments_received], ['கடன்', 'Credit owed', t.credit_owed],
       ].filter((r) => r[2]);
-      body = `<div class="box reply"><div><span class="rt" data-keep>${esc(sum)}</span>${canEn ? `<button type="button" class="linkbtn sumlang" id="sumLang">${esc(sumEn ? (en() ? 'Show in the spoken language' : 'பேசிய மொழியில் காட்டு') : 'English')}</button>` : ''}</div></div>
+      body = `<div class="box reply rvsum"><div><span class="rt" data-keep>${esc(sum)}</span>${canEn ? `<button type="button" class="linkbtn sumlang" id="sumLang">${esc(sumEn ? (en() ? `Show in ${LNAME[x.spoken_language] || 'the spoken language'}` : `${LNAME_TA[x.spoken_language] || 'பேசிய மொழி'}-இல் காட்டு`) : (en() ? 'Show in English' : 'ஆங்கிலத்தில் காட்டு'))}</button>` : ''}</div></div>
         <button class="btn tur" id="shopSpeak" type="button" aria-label="Read the summary aloud"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span data-l="ta">சுருக்கத்தைக் கேள்</span><span data-l="en">Listen to the summary</span></button>
         <div class="rows" data-keep>${rowsT.map((r) => `<div class="row"><span><span data-l="ta">${r[0]}</span><span data-l="en">${r[1]}</span></span><b class="num">${rs(r[2])}</b></div>`).join('')}</div>
         ${reviewHtml(s)}${reviewBar(s)}
-        ${(x.talk_groups || []).length ? `<div class="box note" data-keep><p class="shopsec"><span data-l="ta">மற்ற பேச்சு · தலைப்பு வாரியாக</span><span data-l="en">Other talk · by topic</span></p><div class="tgroups">${x.talk_groups.map((g) => `<div class="tgroup"><span><span class="tchip t-${esc(g.topic)}">${esc(lab(g.topic))}</span></span><p>${esc(pickL(g))}</p></div>`).join('')}</div></div>` : ''}
-        ${(x.notes || []).length ? `<div class="box note" data-keep><p class="shopsec"><span data-l="ta">குறிப்புகள்</span><span data-l="en">Notes</span></p><ul style="margin:0;padding-left:18px">${x.notes.map((n) => `<li>${esc(pickL(n))}</li>`).join('')}</ul></div>` : ''}
+        ${(x.talk_groups || []).length || (x.notes || []).length ? `<details class="shopdet" data-keep><summary><span data-l="ta">மற்ற பேச்சு, குறிப்புகள்</span><span data-l="en">Other talk and notes</span></summary>` : ''}
+        ${(x.talk_groups || []).length ? `<div class="note" data-keep><p class="shopsec"><span data-l="ta">மற்ற பேச்சு · தலைப்பு வாரியாக</span><span data-l="en">Other talk · by topic</span></p><div class="tgroups">${x.talk_groups.map((g) => `<div class="tgroup"><span><span class="tchip t-${esc(g.topic)}">${esc(lab(g.topic))}</span></span><p>${esc(pickL(g))}</p></div>`).join('')}</div></div>` : ''}
+        ${(x.notes || []).length ? `<div class="note" data-keep><p class="shopsec"><span data-l="ta">குறிப்புகள்</span><span data-l="en">Notes</span></p><ul style="margin:0;padding-left:18px">${x.notes.map((n) => `<li>${esc(pickL(n))}</li>`).join('')}</ul></div>` : ''}
+        ${(x.talk_groups || []).length || (x.notes || []).length ? '</details>' : ''}
         ${(x.unclear || []).length ? `<div class="warn" role="note" data-keep><div><b data-l="ta">சரிபாருங்கள்</b><b data-l="en">Please check</b><ul style="margin:4px 0 0;padding-left:18px">${x.unclear.map((n) => `<li>${esc(pickL(n))}</li>`).join('')}</ul></div></div>` : ''}`;
     }
     const transcript = mergeNotes(heardPieces.filter((p) => p.note || p.error || p.heard || (p.talk && p.talk.length))).map((p) => `<div class="tline"><span class="tt">${esc(p.note ? noteTime(p) : p.time)}</span><div class="tx">${p.note ? `<div><span class="tchip t-background">${esc(noteLabel(p))}</span></div>` : p.error ? `<div class="neg">${esc(p.error)}</div>` : (p.talk && p.talk.length) ? p.talk.map((t) => `<div><span class="tchip t-${esc(t.topic)}">${esc(lab(t.topic))}</span>${t.who && t.who !== 'Unknown' ? `<span class="who">${esc(t.who)}:</span>` : ''}<span>${esc(t.text)}</span></div>`).join('') : speakerLines(p.heard)}</div></div>`).join('');
-    $('#shopResult').innerHTML = `<article class="card"><span class="tag">SHOP MODE · TEST</span>
-      <p class="note" style="margin:0"><span data-l="ta">${esc(hhmm(s.start))} முதல் ${dur} நிமிடம் · ${heardPieces.filter((p) => !p.note).length} பகுதி கேட்டது</span><span data-l="en">From ${esc(hhmm(s.start))} for ${dur} min · ${heardPieces.filter((p) => !p.note).length} pieces heard</span></p>
+    $('#shopResult').innerHTML = `<article class="card rvcard"><div class="rvhead"><div><b><span data-l="ta">அமர்வைச் சரிபார்</span><span data-l="en">Review session</span></b>
+      <small><span data-l="ta">${esc(hhmm(s.start))} முதல் ${dur} நிமிடம் · ${heardPieces.filter((p) => !p.note).length} பகுதி</span><span data-l="en">${esc(hhmm(s.start))} · ${dur} min · ${heardPieces.filter((p) => !p.note).length} pieces heard</span></small></div>
+      <button class="hib" id="shopClose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       ${body}
-      <details class="box note shopdet" data-keep><summary><span data-l="ta">Gemini கேட்டது முழுதும்</span><span data-l="en">Everything Gemini heard</span></summary><div class="tlist">${transcript || '—'}</div></details>
-      <div class="acts"><button class="btn" id="shopClose"><span data-l="ta">மூடு</span><span data-l="en">Close</span></button></div></article>`;
+      <details class="shopdet" data-keep><summary><span data-l="ta">கேட்டது முழுதும்</span><span data-l="en">What was heard</span></summary><div class="tlist">${transcript || '—'}</div></details></article>`;
     shown = s;
-    requestAnimationFrame(() => { const c = $('#shopResult .card'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+
   }
 
   /* ---------- review: the owner decides what goes into the accounts ---------- */
@@ -400,18 +404,22 @@
         <div class="two2">${i.kind !== 'note' ? `<label>${esc(en() ? 'Qty' : 'எண்ணிக்கை')}<input name="qty" type="number" inputmode="decimal" min="0" step="any" value="${esc(i.qty ?? '')}"></label><label>${esc(en() ? 'Amount (₹)' : 'தொகை (₹)')}<input name="amount" type="number" inputmode="decimal" min="0" step="any" value="${esc(amt ?? '')}"></label>` : ''}</div>
         <div class="rvbar" style="position:static;margin:0"><button type="button" class="btn" data-rvcancel>${esc(en() ? 'Cancel' : 'ரத்து')}</button><button type="submit" class="btn rvyes">${esc(en() ? 'Done' : 'சரி')}</button></div></form>`;
       return `<div class="rvrow"><label class="rv${unsure ? ' unsure' : ''}${done ? ' done' : ''}"><input type="checkbox" data-rv="${n}"${checked ? ' checked' : ''}${done ? ' disabled' : ''}>
-        <span class="rvt"><b>${esc(name)}${i.qty && i.kind !== 'note' ? ' × ' + esc(i.qty) : ''}</b><small>${esc(i.time)} • ${esc(kindL(i.kind))}${i.person && i.product ? ' • ' + esc(i.person) : ''}${i.edited ? ' • ' + esc(en() ? 'edited' : 'திருத்தப்பட்டது') : unsure ? ' • ' + esc(en() ? 'Unsure, please check' : 'உறுதியில்லை, சரிபாருங்கள்') : ''}</small></span>
-        <span class="rva num">${amt != null ? esc(rs(amt)) : ''}</span></label>${done ? '' : `<button type="button" class="hib rvpen" data-rvedit="${n}" aria-label="${esc(en() ? 'Edit' : 'திருத்து')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>`}</div>`;
+        <span class="rvt"><small class="rvk">${esc(kindL(i.kind))}</small><b>${esc(name)}${i.qty && i.kind !== 'note' ? ' × ' + esc(i.qty) : ''}</b><small>${esc(i.time)}${i.person && i.product ? ' • ' + esc(i.person) : ''}${i.edited ? ' • ' + esc(en() ? 'edited' : 'திருத்தப்பட்டது') : unsure ? ' • ' + esc(en() ? 'Unsure, please check' : 'உறுதியில்லை, சரிபாருங்கள்') : ''}</small></span>
+        <span class="rva num ${i.kind === 'sale' || i.kind === 'payment' ? 'pos' : i.kind === 'expense' || i.kind === 'purchase' ? 'neg' : ''}">${amt != null ? esc(rs(amt)) : ''}</span></label>${done ? '' : `<button type="button" class="hib rvpen" data-rvedit="${n}" aria-label="${esc(en() ? 'Edit' : 'திருத்து')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>`}</div>`;
     }).join('');
-    return `<div class="rvlist" data-keep><p class="shopsec">${esc(en() ? `Detected items (${list.length})` : `கண்டவை (${list.length})`)}</p>${rows}</div>`;
+    return `<div class="rvlist" data-keep><p class="shopsec">${esc(en() ? `Found items (${list.length})` : `கண்டவை (${list.length})`)}</p>${rows}</div>`;
   }
   function reviewBar(s) {
-    if (!reviewItems(s).length) return '';
     const r = s.review;
+    if (!reviewItems(s).length) {
+      if (s.summary && s.summary.error) return '';
+      if (r && r.state) return `<div class="box note">${esc(en() ? 'Reviewed. Nothing to save in this session.' : 'சரிபார்க்கப்பட்டது. இந்த அமர்வில் சேமிக்க எதுவும் இல்லை.')}</div>`;
+      return `<div class="rvnone"><b>${esc(en() ? 'No sales found' : 'விற்பனை எதுவும் இல்லை')}</b><small>${esc(en() ? 'Nothing to save from this session.' : 'இந்த அமர்விலிருந்து சேமிக்க எதுவும் இல்லை.')}</small></div><div class="rvbar rvbar1"><button class="btn rvyes" id="rvDone" type="button">${esc(en() ? 'Mark as reviewed' : 'சரிபார்த்ததாகக் குறி')}</button></div>`;
+    }
     if (r && r.state === 'saved') return `<div class="status ok" style="display:flex">${esc(en() ? `Saved ${r.count} item${r.count === 1 ? '' : 's'}. See them in History.` : `${r.count} பதிவு சேமிக்கப்பட்டது. வரலாறில் பார்க்கலாம்.`)}</div>`;
     if (r && r.state === 'discarded') return `<div class="box note">${esc(en() ? 'Not saved. Nothing was added to your accounts.' : 'சேமிக்கவில்லை. உங்கள் கணக்கில் எதுவும் சேர்க்கப்படவில்லை.')}</div>`;
     const n = reviewItems(s).filter((i) => !needsCheck(i)).length;
-    return `<div class="rvbar"><button class="btn rvno" id="rvNo" type="button">✕ ${esc(en() ? "Don't save" : 'சேமிக்காதே')}</button><button class="btn rvyes" id="rvYes" type="button">✓ <span id="rvCount">${esc(en() ? `Save ${n}` : `${n} சேமி`)}</span></button></div>`;
+    return `<div class="rvbar"><button class="btn rvno" id="rvNo" type="button">${esc(en() ? "Don't save" : 'சேமிக்காதே')}</button><button class="btn rvyes" id="rvYes" type="button"><span id="rvCount">${esc(en() ? `Save ${n}` : `${n} சேமி`)}</span></button></div>`;
   }
   function pickedIdx() { return [...document.querySelectorAll('#shopResult [data-rv]')].filter((c) => c.checked).map((c) => +c.dataset.rv); }
   function saveReview() {
@@ -429,16 +437,25 @@
     s.review = { state: 'saved', at: Date.now(), picked, count: picked.length };
     const all = load().map((x) => (x.id === s.id ? { ...x, review: s.review } : x)); store(all);
     if (session && session.id === s.id) session.review = s.review;
-    showSummary(s);
+    showSummary(s); closeSoon(s);
     if (globalThis.kRenderHome) globalThis.kRenderHome();
     document.dispatchEvent(new CustomEvent('kanakku:data'));
   }
+  function markReviewed() {
+    const s = shown; if (!s || (s.review && s.review.state)) return;
+    s.review = { state: 'reviewed', at: Date.now(), picked: [] };
+    const all = load().map((x) => (x.id === s.id ? { ...x, review: s.review } : x)); store(all);
+    if (session && session.id === s.id) session.review = s.review;
+    showSummary(s); closeSoon(s); document.dispatchEvent(new CustomEvent('kanakku:data'));
+  }
+  // after Save / Don't save / Mark as reviewed the sheet closes by itself, once the owner has seen the result
+  function closeSoon(s) { setTimeout(() => { if (shown && shown.id === s.id) { stopSpeaking(); $('#shopResult').innerHTML = ''; shown = null; } }, 1300); }
   function discardReview() {
     const s = shown; if (!s || (s.review && s.review.state)) return;
     s.review = { state: 'discarded', at: Date.now(), picked: [] };
     const all = load().map((x) => (x.id === s.id ? { ...x, review: s.review } : x)); store(all);
     if (session && session.id === s.id) session.review = s.review;
-    showSummary(s);
+    showSummary(s); closeSoon(s); document.dispatchEvent(new CustomEvent('kanakku:data'));
   }
   document.addEventListener('change', (e) => {
     if (!e.target.matches || !e.target.matches('#shopResult [data-rv]')) return;
@@ -465,7 +482,15 @@
     editing = -1; redrawReview();
     const box = $(`#shopResult [data-rv="${n}"]`); if (box) { box.checked = true; box.closest('.rv').classList.add('on'); const c = $('#rvCount'); if (c) { const k = pickedIdx().length; c.textContent = en() ? `Save ${k}` : `${k} சேமி`; } }
   });
-  globalThis.kShowShopSession = (id) => { const s = load().find((x) => x.id === id); if (s) { if (globalThis.kGo) globalThis.kGo('shop'); if (s.summary) showSummary(s); } };
+  // Review opens as a sheet over whatever page the owner is on (History, Shop Mode…): no jumping between pages.
+  (() => {
+    const wrap = $('#rvSheet'), res = $('#shopResult'); if (!wrap || !res) return;
+    const sync = () => { const open = !!res.innerHTML.trim(); wrap.hidden = !open; document.documentElement.classList.toggle('sheet-open', open); if (open) res.parentElement.scrollTop = 0; };
+    new MutationObserver((m) => { if (m.some((r) => r.target === res && r.type === 'childList')) sync(); }).observe(res, { childList: true });
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) { stopSpeaking(); res.innerHTML = ''; shown = null; soFar = null; } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !wrap.hidden) { stopSpeaking(); res.innerHTML = ''; shown = null; soFar = null; } });
+  })();
+  globalThis.kShowShopSession = (id) => { const s = load().find((x) => x.id === id); if (!s) return; if (s.summary) showSummary(s); else { shown = null; showWorking(); summarize(s); } };
 
   /* ---------- read the summary aloud (only when the owner taps the speaker button) ---------- */
   let speaking = null;
@@ -504,6 +529,7 @@
     else if (b.id === 'shopSoFar') summarizeSoFar();
     else if (b.id === 'shopClose') { stopSpeaking(); $('#shopResult').innerHTML = ''; shown = null; soFar = null; }
     else if (b.id === 'rvYes') saveReview();
+    else if (b.id === 'rvDone') markReviewed();
     else if (b.dataset.rvedit != null && shown) { editing = +b.dataset.rvedit; redrawReview(); }
     else if (b.hasAttribute('data-rvcancel') && shown) { editing = -1; redrawReview(); }
     else if (b.id === 'sumLang' && shown) { sumEn = !sumEn; showSummary(shown); }

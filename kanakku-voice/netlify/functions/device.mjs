@@ -98,7 +98,7 @@ const keyOk = (given) => {
   return Boolean(want) && timingSafeEqual(sha(given || ""), sha(want));
 };
 const cleanId = (x) => String(x || "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 24);
-const num = (x, lo, hi, d) => { const v = Number(x); return Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v) : d; };
+const num = (x, lo, hi, d) => { if (x == null || x === "") return d; const v = Number(x); return Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v) : d; };
 
 // ---------- device upload ----------
 async function upload(req) {
