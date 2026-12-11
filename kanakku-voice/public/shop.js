@@ -128,7 +128,7 @@
       try { const r = await nativeL.captions(); capFinal = Array.isArray(r.final) ? r.final.slice(-3) : []; capLive = r.live || ''; capErr = r.supported === false ? 'old' : (r.error || ''); }
       catch (e) { capErr = 'app'; }   // an older Kanakku app without captions
       render();
-    }, 700);
+    }, 350);
   }
   function stopCaptions() { const c = cap; cap = null; capFinal = []; capLive = ''; capErr = ''; clearInterval(capPoll); capPoll = null; try { if (c && c.stop) c.stop(); } catch (e) { /* ignore */ } }
   const capNote = () => capErr === 'language' ? (en() ? 'Captions for this language are not available on this phone. Shop Mode still works.' : 'இந்த மொழிக்கு எழுத்து இந்த ஃபோனில் இல்லை. Shop Mode வேலை செய்யும்.')

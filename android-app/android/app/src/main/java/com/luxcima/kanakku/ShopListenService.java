@@ -45,6 +45,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.util.ArrayList;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -94,6 +96,10 @@ public class ShopListenService extends Service {
     private volatile int peak = 0;
     private SpeechRecognizer recognizer;
     private ParcelFileDescriptor pipeRead;
+    // Sound for the captions goes through a small queue, so a slow recognizer never holds up the recording,
+    // and old sound is thrown away (captions must be about what is said NOW, not 5 seconds ago).
+    private final LinkedBlockingQueue<byte[]> capQ = new LinkedBlockingQueue<>(15);   // at most 1.5 s waiting
+    private Thread pipeThread;
 
     // Every second: is the phone playing a video or music, is a call on, and is anyone speaking?
     private final Runnable mediaCheck = new Runnable() {
@@ -331,10 +337,21 @@ public class ShopListenService extends Service {
                     int p = 0; for (int i = 0; i + 1 < n; i += 2) { int v = Math.abs((short) ((buf[i] & 0xff) | (buf[i + 1] << 8))); if (v > p) p = v; }
                     if (p > peak) peak = p;
                     FileOutputStream w = wavOut; if (w != null) { try { w.write(buf, 0, n); } catch (Exception ignored) { } }
-                    OutputStream o = pipeOut; if (o != null) { try { o.write(buf, 0, n); } catch (Exception e) { pipeOut = null; handler.postDelayed(this::restartRecognizer, 500); } }
+                    if (pipeOut != null) { byte[] c = java.util.Arrays.copyOf(buf, n); if (!capQ.offer(c)) { capQ.poll(); capQ.offer(c); } }
                 }
             }, "kanakku-captions");
             recThread.start();
+            pipeThread = new Thread(() -> {   // hands the queued sound to the recognizer
+                while (running && rec != null) {
+                    try {
+                        byte[] c = capQ.poll(200, TimeUnit.MILLISECONDS);
+                        OutputStream o = pipeOut;
+                        if (c != null && o != null) o.write(c);
+                    } catch (InterruptedException ie) { break; }
+                    catch (Exception e) { pipeOut = null; capQ.clear(); handler.postDelayed(this::restartRecognizer, 200); }
+                }
+            }, "kanakku-captions-pipe");
+            pipeThread.start();
             handler.post(this::startRecognizer);
             return true;
         } catch (Exception e) { capError = "mic"; try { if (rec != null) rec.release(); } catch (Exception ignored) { } rec = null; return false; }
@@ -373,6 +390,8 @@ public class ShopListenService extends Service {
         AudioRecord r = rec; rec = null;
         try { if (r != null) { r.stop(); r.release(); } } catch (Exception ignored) { }
         try { if (recThread != null) recThread.join(500); } catch (Exception ignored) { }
+        try { if (pipeThread != null) pipeThread.interrupt(); } catch (Exception ignored) { }
+        capQ.clear();
         File done = current; FileOutputStream out = wavOut; wavOut = null; closeWav(done, out);
         handler.post(this::stopRecognizer);
     }
@@ -381,6 +400,7 @@ public class ShopListenService extends Service {
         if (Build.VERSION.SDK_INT < 33 || !running || rec == null) return;   // feeding our own sound to the recognizer needs Android 13
         try {
             if (!SpeechRecognizer.isRecognitionAvailable(this)) { capError = "unavailable"; return; }
+            capQ.clear();   // start from what is being said now
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
             pipeRead = pipe[0];
             pipeOut = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]);
@@ -388,11 +408,11 @@ public class ShopListenService extends Service {
             recognizer.setRecognitionListener(new RecognitionListener() {
                 @Override public void onPartialResults(Bundle b) { String t = best(b); if (t != null) capLive = t; }
                 @Override public void onSegmentResults(Bundle b) { addFinal(best(b)); }
-                @Override public void onResults(Bundle b) { addFinal(best(b)); handler.postDelayed(ShopListenService.this::restartRecognizer, 300); }
+                @Override public void onResults(Bundle b) { addFinal(best(b)); handler.postDelayed(ShopListenService.this::restartRecognizer, 50); }
                 @Override public void onEndOfSegmentedSession() { handler.postDelayed(ShopListenService.this::restartRecognizer, 300); }
                 @Override public void onError(int error) {
                     if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) { capError = "language"; return; }
-                    handler.postDelayed(ShopListenService.this::restartRecognizer, 1000);
+                    handler.postDelayed(ShopListenService.this::restartRecognizer, 250);
                 }
                 @Override public void onReadyForSpeech(Bundle b) { capError = ""; }
                 @Override public void onBeginningOfSpeech() { }
@@ -409,7 +429,8 @@ public class ShopListenService extends Service {
             i.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1);
             i.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT);
             i.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16000);
-            i.putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE);
+            i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 800L);
+            i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 800L);
             recognizer.startListening(i);
         } catch (Exception e) { capError = "unavailable"; stopRecognizer(); }
     }
