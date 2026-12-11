@@ -119,13 +119,19 @@ async function upload(req) {
     rssi: num(h.get("x-rssi"), -127, 0, 0), dropped_bytes: num(h.get("x-dropped-bytes"), 0, 1e9, 0),
     last_seq: seq, last_seen: now(),
   };
+  let listen = false;
   try {
     await store.setInfo(id, info);
-    if (pcm.length && (await store.shopOn(id))) {
+    listen = await store.shopOn(id);
+    if (pcm.length && listen) {
       await store.push(id, { t: now() - Math.round((pcm.length / 2 / RATE) * 1000), seq, voiced: voicedSteps(pcm), b64: pcm.toString("base64") });
     }
   } catch { return fail(503, "Storage unavailable"); }
-  return ok({ ok: true, seq });
+  // X-Listen tells the device whether to send audio: 0 = nobody picked it in Shop Mode, so it only checks in
+  // (empty uploads) and saves the server and the Wi-Fi; 1 = stream audio.
+  const res = ok({ ok: true, seq, listen });
+  res.headers.set("X-Listen", listen ? "1" : "0");
+  return res;
 }
 
 // ---------- app side ----------

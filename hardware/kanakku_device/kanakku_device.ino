@@ -18,8 +18,9 @@
 
   LEDs (traffic light):
     Yellow = working on it   slow blink: joining Wi-Fi, steady: reaching the server
-    Green  = listening       dim while recording, bright when it hears a voice
-    Red    = needs you       steady: no Wi-Fi/server for 20 s+, fast blink: mic not found,
+    Green  = listening       dim while recording, bright when it hears a voice,
+                             short blip every 3 s: ready but not picked in Shop Mode (no audio sent)
+    Red    = needs you       steady: no Wi-Fi for 20 s+ / no server for 45 s+, fast blink: mic not found,
                              short blip every 4 s: battery under 15%
     Yellow fast flicker for 2 s = a phone connected over Bluetooth.
 */
@@ -46,7 +47,7 @@ static const int PIN_GREEN = 6, PIN_RED = 7, PIN_YELLOW = 10;  // D4 D5 D10
 static const int PIN_BAT = 2;      // A0 (D0): BAT+ -> 100k -> A0 -> 100k -> GND
 static const int PIN_ONBOARD = -1; // XIAO has no user LED
 static const char *DEFAULT_NAME = "Pendant";
-static const size_t RING_BYTES = 48 * 1024;  // ~1.5 s of audio
+static const size_t RING_BYTES = 24 * 1024;  // ~0.75 s of audio: leaves room for HTTPS (TLS needs ~32 KB in one block)
 #else
 static const char *BOARD = "esp32-devkit";
 static const int PIN_SCK = 14, PIN_WS = 15, PIN_SD = 32;
@@ -54,7 +55,7 @@ static const int PIN_GREEN = 25, PIN_RED = 26, PIN_YELLOW = 27;
 static const int PIN_BAT = -1;     // set to 34 if a 100k/100k divider from the LiPo is fitted
 static const int PIN_ONBOARD = 2;
 static const char *DEFAULT_NAME = "Main";
-static const size_t RING_BYTES = 56 * 1024;  // ~1.75 s of audio
+static const size_t RING_BYTES = 24 * 1024;  // ~0.75 s of audio: leaves room for HTTPS (TLS needs ~32 KB in one block)
 #endif
 
 // ---------------- defaults (changeable from the app) ----------------
@@ -102,6 +103,8 @@ static WiFiMulti *multi = nullptr;
 static volatile uint32_t lastVoice = 0, droppedBytes = 0;
 static volatile bool micOk = true;
 static volatile bool serverOk = false;
+static volatile bool listenOn = false;   // server says Shop Mode picked this device (X-Listen: 1); otherwise only check in
+static const uint32_t IDLE_CHECK_MS = 10000;
 static volatile int lastHttp = 0;
 static volatile uint32_t chunksOk = 0, chunksFail = 0;
 static volatile uint32_t serverFailSince = 0, wifiDownSince = 0;
@@ -440,11 +443,12 @@ static int readResponse(NetworkClient &c) {
   String l;
   if (!readLine(c, l, dl) || l.length() < 12) { c.stop(); return -1; }
   int code = l.substring(9, 12).toInt();
-  int len = -1;
+  int len = -1, listen = -1;
   bool close = false;
   while (readLine(c, l, dl) && l.length()) {
     String lo = l; lo.toLowerCase();
     if (lo.startsWith("content-length:")) len = lo.substring(15).toInt();
+    else if (lo.startsWith("x-listen:")) { lo.trim(); listen = lo.endsWith("1") ? 1 : 0; }
     else if (lo.startsWith("connection:") && lo.indexOf("close") > 0) close = true;
     else if (lo.startsWith("transfer-encoding:")) close = true;  // don't parse chunked bodies; reconnect instead
   }
@@ -455,6 +459,7 @@ static int readResponse(NetworkClient &c) {
     else vTaskDelay(2);
   }
   if (close) c.stop();
+  if (code >= 200 && code < 300) listenOn = listen != 0;   // no header (laptop test server): always stream
   return code;
 }
 
@@ -486,6 +491,10 @@ static void uploadTask(void *) {
     if (!c.connected()) {
       c.stop();
       if (!c.connect(host.c_str(), port)) {
+        char err[96] = "";
+        if (tls) secure.lastError(err, sizeof(err));
+        Serial.printf("{\"t\":\"connect_failed\",\"tls\":%d,\"host\":\"%s\",\"heap\":%u,\"maxblk\":%u,\"err\":\"%s\"}\n",
+                      tls, host.c_str(), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap(), err);
         chunksFail++; serverOk = false;
         if (!serverFailSince) serverFailSince = millis();
         vTaskDelay(pdMS_TO_TICKS(2000));
@@ -493,6 +502,22 @@ static void uploadTask(void *) {
       }
       xStreamBufferReset(ring);  // start fresh audio on a new connection
       droppedBytes = 0;
+    }
+    if (!listenOn) {   // nobody wants this device's audio: empty check-in, drop the audio, wait
+      c.printf("POST %s HTTP/1.1\r\nHost: %s\r\nContent-Length: 0\r\nX-Device-Id: %s\r\nX-Device-Name: %s\r\nX-Device-Key: %s\r\n"
+               "X-Board: %s\r\nX-Fw: %s\r\nX-Chunk-Seq: %u\r\nX-Battery-Pct: %d\r\nX-Battery-Mv: %d\r\nX-Rssi: %d\r\nConnection: keep-alive\r\n\r\n",
+               path.c_str(), host.c_str(), deviceId.c_str(), name.c_str(), key.c_str(), BOARD, FW_VERSION,
+               (unsigned)seq, (int)batPct, (int)batMv, (int)WiFi.RSSI());
+      int code = readResponse(c);
+      lastHttp = code;
+      if (code >= 200 && code < 300) { serverOk = true; serverFailSince = 0; }
+      else { chunksFail++; serverOk = false; c.stop(); if (!serverFailSince) serverFailSince = millis(); }
+      for (uint32_t t0 = millis(); !listenOn && millis() - t0 < (serverOk ? IDLE_CHECK_MS : 2000); ) {
+        xStreamBufferReset(ring); droppedBytes = 0; vTaskDelay(pdMS_TO_TICKS(200));
+        if (!uploadsAllowed() || WiFi.status() != WL_CONNECTED) break;
+      }
+      if (listenOn) { xStreamBufferReset(ring); droppedBytes = 0; }   // start the first piece with fresh audio
+      continue;
     }
     uint32_t dropped = droppedBytes; droppedBytes = 0;
     c.printf("POST %s HTTP/1.1\r\nHost: %s\r\nContent-Type: application/octet-stream\r\nContent-Length: %u\r\n"
@@ -536,7 +561,8 @@ static void ledTask(void *) {
     uint8_t g = 0; bool y = false, r = false;
     if (!micOk) r = fast;
     else if (!wifiUp) { y = slow; r = wifiDownSince && now - wifiDownSince > 20000; }
-    else if (!serverOk) { y = true; r = serverFailSince && now - serverFailSince > 20000; }
+    else if (!serverOk) { y = true; r = serverFailSince && now - serverFailSince > 45000; }   // one retry takes ~20 s (a whole 15 s chunk): stay yellow for it
+    else if (!listenOn) g = now % 3000 < 120 ? GREEN_DIM : 0;   // ready, not picked in Shop Mode: short green blip
     else g = now - lastVoice < 400 ? GREEN_BRIGHT : GREEN_DIM;
     if (batPct >= 0 && batPct < 15 && now % 4000 < 150) r = true;
     if ((int32_t)(bleFlashUntil - now) > 0) y = fast;
