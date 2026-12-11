@@ -10,8 +10,12 @@
   const en = () => (globalThis.KLANG || document.documentElement.lang) === 'en';
   const L = (ta, e) => (en() ? e : ta);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Speaker names stay neutral (Gemini only guesses who is the owner or a customer): Owner, Customer… become Speaker 1, Speaker 2…
+  // Gemini names a role (Owner, Customer, Staff) only when the words make it clear, otherwise Speaker 1, Speaker 2…; anything else becomes Speaker N
+  const speakerNamer = () => { const m = new Map(); return (w) => { w = String(w || '').trim(); const sn = /^speaker\s*(\d+)$/i.exec(w); if (sn) return 'Speaker ' + sn[1]; if (/^(owner|customer|staff)$/i.test(w)) return w[0].toUpperCase() + w.slice(1).toLowerCase(); if (!w || /^unknown$/i.test(w)) return ''; const k = w.toLowerCase(); if (!m.has(k)) m.set(k, 'Speaker ' + (m.size + 1)); return m.get(k); }; };
+  const talkLine = (t, nameOf) => { const n = nameOf(t.who); return `<div class="${t.topic === 'background' ? 'tbg' : ''}">${n ? `<span class="who">${esc(n)}:</span> ` : ''}<span>${esc(t.text)}</span></div>`; };
   // "Speaker 1: … Speaker 2: …" → one line per speaker
-  const speakerLines = (txt, max) => { let t = String(txt || '').trim(); if (max && t.length > max) t = t.slice(0, max) + '…'; return t.split(/(?=Speaker\s*\d+\s*:)/).map((x) => x.trim()).filter(Boolean).map((x) => { const m = x.match(/^(Speaker\s*\d+)\s*:\s*(.*)$/s); return `<div class="spk">${m ? `<span class="who">${esc(m[1])}:</span> ${esc(m[2])}` : esc(x)}</div>`; }).join(''); };
+  const speakerLines = (txt, max) => { let t = String(txt || '').trim(); if (max && t.length > max) t = t.slice(0, max) + '…'; return t.split(/(?=(?:Speaker\s*\d+|Owner|Customer|Staff)\s*:)/).map((x) => x.trim()).filter(Boolean).map((x) => { const m = x.match(/^(Speaker\s*\d+|Owner|Customer|Staff)\s*:\s*(.*)$/s); return `<div class="spk">${m ? `<span class="who">${esc(m[1])}:</span> ${esc(m[2])}` : esc(x)}</div>`; }).join(''); };
   const rs = (n) => '₹' + Math.round(Math.abs(n || 0)).toLocaleString('en-IN');
   const signed = (n) => (n < 0 ? '−' : '+') + rs(n);
   const pad = (n) => String(n).padStart(2, '0');
@@ -35,7 +39,7 @@
     const app = globalThis.kApp;
     const entries = app && app.entries ? app.entries() : [];
     const records = globalThis.kRecords ? globalThis.kRecords.all() : [];
-    const sessions = globalThis.kShopSessions ? globalThis.kShopSessions().filter((s) => s.summary && !s.summary.error) : [];
+    const sessions = globalThis.kShopSessions ? globalThis.kShopSessions().filter((s) => s.end && !(s.summary && s.summary.empty)) : [];   // one rule everywhere: sessions where nothing was heard are left out
     const ok = (src) => filter === 'all' || (filter === 'shop' ? src === 'shop' : src !== 'shop');
     const talks = globalThis.kTalks ? globalThis.kTalks() : [];
     return {
@@ -97,21 +101,24 @@
     const day = byDay(gather()).find((d) => d.key === key);
     if (!day) { openDay = null; renderList(); return; }
     const t = dayTotals(day);
-    const sales = day.entries.filter((e) => e.k === 'sale');
+    const newest = (a, b) => b.ts - a.ts;   // every list in a day shows the latest first
+    const sales = day.entries.filter((e) => e.k === 'sale').sort(newest);
     const exps = day.entries.filter((e) => e.k === 'expense');
-    const credit = day.records.filter((r) => r.kind === 'credit');
+    const credit = day.records.filter((r) => r.kind === 'credit').sort(newest);
     const money = day.records.filter((r) => ['payment', 'purchase', 'return'].includes(r.kind));
-    const notes = day.records.filter((r) => r.kind === 'note');
+    const notes = day.records.filter((r) => r.kind === 'note').sort(newest);
     const salesRows = sales.map((e) => row(e.s, nameOf(e) + (e.q ? ' × ' + e.q : ''), `${esc(hhmm(e.ts))} • ${esc(rs(e.r))}${e.nc ? ' • ' + esc(L('விலை தெரியாது', 'cost unknown')) : ' • ' + esc(L('லாபம்', 'profit')) + ' ' + esc(signed(e.net))}`, rs(e.r), '', acts('e', e.ts)));
     const moneyRows = [
       ...exps.map((e) => ({ ts: e.ts, html: row(e.s, nameOf(e), `${esc(hhmm(e.ts))} • ${esc(L('செலவு', 'Expense'))}`, '−' + rs(e.net), 'neg', acts('e', e.ts)) })),
       ...money.map((r) => ({ ts: r.ts, html: row('shop', r.person || r.product || r.detail || KIND[r.kind][en() ? 1 : 0], `${esc(hhmm(r.ts))} • ${esc(KIND[r.kind][en() ? 1 : 0])}`, r.amount != null ? (r.kind === 'payment' ? '+' : '−') + rs(r.amount) : null, r.kind === 'payment' ? 'pos' : 'neg', acts('r', r.id)) })),
-    ].sort((a, b) => a.ts - b.ts).map((x) => x.html);
+    ].sort((a, b) => b.ts - a.ts).map((x) => x.html);
     const creditRows = credit.map((r) => row('shop', r.person || r.product || L('ஒருவர்', 'Someone'), `${esc(hhmm(r.ts))} • ${esc(r.detail || r.words || '')}`, r.amount != null ? rs(r.amount) : null, 'tur', acts('r', r.id)));
     const noteRows = notes.map((r) => row('shop', r.detail || r.words || '', esc(hhmm(r.ts)), null, '', acts('r', r.id)));
-    const shopBlocks = day.sessions.map((s) => {
+    const lastTalk = (s) => s.end || Math.max(s.start, ...(s.pieces || []).map((p) => p.at || 0));   // when the last words were heard
+    const shopBlocks = day.sessions.slice().sort((a, b) => lastTalk(b) - lastTalk(a)).map((s) => {   // newest first
       const x = s.summary || {}, sum = x.summary || (en() ? (x.summary_en || x.summary_ta) : (x.summary_ta || x.summary_en));
-      const heard = (s.pieces || []).filter((p) => p.heard || (p.talk && p.talk.length)).map((p) => `<div class="tline"><span class="tt">${esc(p.time)}</span><div class="tx">${(p.talk && p.talk.length) ? p.talk.map((t) => `<div><span class="tchip t-${esc(t.topic)}">${esc(TOPIC[t.topic] ? TOPIC[t.topic][en() ? 1 : 0] : t.topic)}</span>${t.who && t.who !== 'Unknown' ? `<span class="who">${esc(t.who)}:</span>` : ''}<span>${esc(t.text)}</span></div>`).join('') : speakerLines(p.heard)}</div></div>`).join('');
+      const nameOf = speakerNamer();
+      const heard = (s.pieces || []).filter((p) => p.heard || (p.talk && p.talk.length)).map((p) => `<div class="tline"><span class="tt">${esc(p.time)}</span><div class="tx">${(p.talk && p.talk.length) ? p.talk.map((t) => talkLine(t, nameOf)).join('') : speakerLines(p.heard)}</div></div>`).join('');
       const talk = (x.talk_groups || []).map((g) => `<div class="tgroup"><span><span class="tchip t-${esc(g.topic)}">${esc(TOPIC[g.topic] ? TOPIC[g.topic][en() ? 1 : 0] : g.topic)}</span></span><p>${esc(pickL(g))}</p></div>`).join('');
       const snotes = (x.notes || []).map((n) => `<li>${esc(pickL(n))}</li>`).join('');
       const state = s.review && s.review.state === 'saved' ? L('சேமிக்கப்பட்டது', 'Saved') : s.review && s.review.state === 'discarded' ? L('சேமிக்கவில்லை', 'Not saved') : L('சரிபார்க்க வேண்டும்', 'Waiting for review');
@@ -119,13 +126,13 @@
       const line = sum || (x.noBusiness ? L('விற்பனை எதுவும் கேட்கவில்லை.', 'No sales heard.') : L('இன்னும் சுருக்கம் இல்லை', 'Not summarised yet'));
       const more = talk || snotes || heard;
       // one quiet row per session; tap it to see the summary, review, what was heard and delete
-      return `<details class="hses" data-keep><summary><span class="hsest"><b>${esc(hhmm(s.start))}–${esc(hhmm(s.end || s.start))}</b><small>${esc(line)}</small></span><span class="hsesst ${saved ? 'pos' : done ? '' : 'tur'}">${esc(saved ? L('சேமிக்கப்பட்டது', 'Saved') : s.review && s.review.state === 'reviewed' ? L('சரிபார்த்தது', 'Reviewed') : done ? L('சேமிக்கவில்லை', 'Not saved') : L('சரிபார்க்க', 'To review'))}</span>${ICON.chev || ''}</summary>
+      return `<details class="hses" data-keep><summary><span class="hsest"><b>${esc(hhmm(s.start))}–${esc(hhmm(s.end || s.start))}</b><small>${esc(line)}</small></span><span class="hsesst ${saved ? 'pos' : done || x.empty ? '' : 'tur'}">${esc(saved ? L('சேமிக்கப்பட்டது', 'Saved') : !done && x.empty ? L('எதுவும் கேட்கவில்லை', 'Nothing heard') : s.review && s.review.state === 'reviewed' ? L('சரிபார்த்தது', 'Reviewed') : done ? L('சேமிக்கவில்லை', 'Not saved') : L('சரிபார்க்க', 'To review'))}</span>${ICON.chev || ''}</summary>
         <div class="hsesb">${sum ? `<p class="hsum">${esc(sum)}</p>` : ''}${s.slim && !heard ? `<p class="note">${esc(L('பழைய அமர்வு: முழு உரை சேமிக்கப்படவில்லை.', 'Older session: the full transcript is no longer kept.'))}</p>` : ''}
         <div class="hseslinks"><button class="linkbtn" type="button" data-sess="${s.id}">${esc(done ? L('முழு சுருக்கம் ›', 'Open summary ›') : L('சரிபார்த்து சேமி ›', 'Review and save ›'))}</button>
         <button type="button" class="hib del" data-del="s:${s.id}" aria-label="${esc(L('நீக்கு', 'Delete'))}">${ICON.del}</button></div>
         ${more ? `<details class="hheard"><summary>${esc(L('கேட்டது ›', 'What was heard ›'))}</summary>${talk ? `<p class="shopsec">${esc(L('மற்ற பேச்சு', 'Other talk'))}</p><div class="tgroups">${talk}</div>` : ''}${snotes ? `<p class="shopsec">${esc(L('குறிப்புகள்', 'Notes'))}</p><ul class="hnotes">${snotes}</ul>` : ''}${heard ? `<div class="tlist">${heard}</div>` : ''}</details>` : ''}</div></details>`;
     }).join('');
-    const talkBlocks = day.talks.slice().sort((a, b) => a.start - b.start).map((t) => {
+    const talkBlocks = day.talks.slice().sort((a, b) => (b.end || b.start) - (a.end || a.start)).map((t) => {   // newest first
       const lines = t.lines.filter((l) => l.text).map((l) => `<p class="lline ${l.who === 'you' ? 'you' : 'kanakku'}"><b>${esc(l.who === 'you' ? L('நீங்கள்', 'You') : 'Kanakku')} · ${esc(hhmm(l.t))}</b><span>${esc(l.text)}</span></p>`).join('');
       const first = (t.lines.find((l) => l.who === 'you') || t.lines[0] || {}).text || '';
       return `<details class="pcard htalk" data-keep><summary><span><b>${esc(hhmm(t.start))}–${esc(hhmm(t.end || t.start))}</b><small>${esc(first.slice(0, 70))}${first.length > 70 ? '…' : ''}</small></span><button type="button" class="hib del" data-del="t:${t.id}" aria-label="${esc(L('நீக்கு', 'Delete'))}">${ICON.del}</button></summary><div class="lplog htlog">${lines}</div></details>`;

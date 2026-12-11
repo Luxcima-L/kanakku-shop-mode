@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
-  const KEY = 'kanakku-shop-v1', PIECE_MS = 30000, FULL_SESSIONS = 3, KEEP_DAYS = 30, REC_KEY = 'kanakku-records-v1';
+  const KEY = 'kanakku-shop-v1', FULL_SESSIONS = 3, KEEP_DAYS = 30, REC_KEY = 'kanakku-records-v1';
   const en = () => (globalThis.KLANG || 'ta') === 'en';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rs = (n) => (n == null ? '—' : '₹' + Math.round(n).toLocaleString('en-IN'));
@@ -34,7 +34,7 @@
   const noteTime = (p) => (p.count > 1 ? `${p.time}–${p.endTime}` : p.time);
   const noteLabel = (p) => noteText(p.note) + (p.count > 1 ? ` · ${p.count} ${en() ? 'pieces' : 'பகுதி'}` : '');
   // "Speaker 1: … Speaker 2: …" → one line per speaker
-  const speakerLines = (txt, max) => { let t = String(txt || '').trim(); if (max && t.length > max) t = t.slice(0, max) + '…'; return t.split(/(?=Speaker\s*\d+\s*:)/).map((x) => x.trim()).filter(Boolean).map((x) => { const m = x.match(/^(Speaker\s*\d+)\s*:\s*(.*)$/s); return `<div class="spk">${m ? `<span class="who">${esc(m[1])}:</span> ${esc(m[2])}` : esc(x)}</div>`; }).join(''); };
+  const speakerLines = (txt, max) => { let t = String(txt || '').trim(); if (max && t.length > max) t = t.slice(0, max) + '…'; return t.split(/(?=(?:Speaker\s*\d+|Owner|Customer|Staff)\s*:)/).map((x) => x.trim()).filter(Boolean).map((x) => { const m = x.match(/^(Speaker\s*\d+|Owner|Customer|Staff)\s*:\s*(.*)$/s); return `<div class="spk">${m ? `<span class="who">${esc(m[1])}:</span> ${esc(m[2])}` : esc(x)}</div>`; }).join(''); };
   // Which language was mostly spoken? Count the words heard by their script (Tamil letters, Hindi letters, English letters…).
   // The app counts, Gemini writes: so the "so far" and final summaries always pick the same language.
   const SCRIPTS = [[/[\u0B80-\u0BFF]/, 'ta'], [/[\u0C00-\u0C7F]/, 'te'], [/[\u0C80-\u0CFF]/, 'kn'], [/[\u0D00-\u0D7F]/, 'ml'], [/[\u0900-\u097F]/, 'hi'], [/[\u0980-\u09FF]/, 'bn'], [/[\u0A80-\u0AFF]/, 'gu'], [/[\u0A00-\u0A7F]/, 'pa'], [/[\u0B00-\u0B7F]/, 'or'], [/[\u0600-\u06FF]/, 'ur'], [/[A-Za-z]/, 'en']];
@@ -47,6 +47,10 @@
     const best = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
     return best && best[1] >= 3 ? best[0] : null;   // too few words to tell: Gemini decides
   }
+  // Speaker names stay neutral (Gemini only guesses who is the owner or a customer): Owner, Customer… become Speaker 1, Speaker 2…
+  // Gemini names a role (Owner, Customer, Staff) only when the words make it clear, otherwise Speaker 1, Speaker 2…; anything else becomes Speaker N
+  const speakerNamer = () => { const m = new Map(); return (w) => { w = String(w || '').trim(); const sn = /^speaker\s*(\d+)$/i.exec(w); if (sn) return 'Speaker ' + sn[1]; if (/^(owner|customer|staff)$/i.test(w)) return w[0].toUpperCase() + w.slice(1).toLowerCase(); if (!w || /^unknown$/i.test(w)) return ''; const k = w.toLowerCase(); if (!m.has(k)) m.set(k, 'Speaker ' + (m.size + 1)); return m.get(k); }; };
+  const talkLine = (t, nameOf) => { const n = nameOf(t.who); return `<div class="${t.topic === 'background' ? 'tbg' : ''}">${n ? `<span class="who">${esc(n)}:</span> ` : ''}<span>${esc(t.text)}</span></div>`; };
   const TOPIC = { business: ['வியாபாரம்', 'Business'], customer: ['வாடிக்கையாளர் பேச்சு', 'Customer talk'], family: ['குடும்பம்', 'Family'], personal: ['தனிப்பட்டது', 'Personal'], phone_call: ['போன் கால்', 'Phone call'], background: ['பின்னணி (TV, சத்தம்)', 'Background (TV, noise)'], other: ['மற்றவை', 'Other'] };
 
   let on = false, stream = null, rec = null, mime = '', pieceTimer = null, clock = null, wake = null;
@@ -132,6 +136,41 @@
   const saveSession = () => { if (!session) return; const all = load().filter((s) => s.id !== session.id); all.push(session); store(all); };
   const products = () => { try { const v = JSON.parse(localStorage.getItem('kanakku-voice-v2')); return (v && Array.isArray(v.products) ? v.products : []).slice(0, 60).map((p) => ({ name: p.name, cost: p.cost || null, price: p.price || null, mrp: p.mrp || null })); } catch (e) { return []; } };
 
+  /* ---------- update speed (Settings): every 30 s (default), every 10 s, or live captions on a laptop ---------- */
+  const speed = () => { try { return localStorage.getItem('kanakku-speed') || '30'; } catch (e) { return '30'; } };
+  const pieceMs = () => (speed() === '10' ? 10000 : 30000);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // Phones give the mic to one listener at a time, so live captions run only on a computer, where they never take sound away from Shop Mode
+  globalThis.kCaptionsOk = () => !!nativeL || (!!SR && !/Android|iPhone|iPad/i.test(navigator.userAgent));
+  const CAPLANG = { ta: 'ta-IN', hi: 'hi-IN', en: 'en-IN', te: 'te-IN', kn: 'kn-IN', ml: 'ml-IN', bn: 'bn-IN', mr: 'mr-IN', gu: 'gu-IN', pa: 'pa-IN', ur: 'ur-IN' };
+  let cap = null, capFinal = [], capLive = '';
+  function startCaptions() {
+    if (speed() !== 'live' || !globalThis.kCaptionsOk()) return;
+    const last = load().filter((x) => x.summary && x.summary.spoken_language).slice(-1)[0];
+    const lang = (last && last.summary.spoken_language) || globalThis.KUI || 'en';
+    try {
+      cap = new SR(); cap.lang = CAPLANG[lang] || 'en-IN'; cap.continuous = true; cap.interimResults = true; capFinal = []; capLive = '';
+      cap.onresult = (e) => { let live = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript.trim(); if (e.results[i].isFinal) { if (t) capFinal.push(t); capFinal = capFinal.slice(-3); } else live += t + ' '; } capLive = live.trim(); render(); };
+      cap.onend = () => { if (on && cap) { try { cap.start(); } catch (x) { /* ignore */ } } };   // the browser stops after a pause: keep it going while Shop Mode is on
+      cap.onerror = () => {};
+      cap.start();
+    } catch (e) { cap = null; }
+  }
+  let capPoll = null, capErr = '';
+  function startNativeCaptions() {   // the Android app: its listener feeds the same sound to the phone's speech recognizer; we just read the words
+    if (speed() !== 'live' || !nativeL) return;
+    cap = { native: true }; capFinal = []; capLive = ''; capErr = '';
+    capPoll = setInterval(async () => {
+      try { const r = await nativeL.captions(); capFinal = Array.isArray(r.final) ? r.final.slice(-3) : []; capLive = r.live || ''; capErr = r.supported === false ? 'old' : (r.error || ''); }
+      catch (e) { capErr = 'app'; }   // an older Kanakku app without captions
+      render();
+    }, 350);
+  }
+  function stopCaptions() { const c = cap; cap = null; capFinal = []; capLive = ''; capErr = ''; clearInterval(capPoll); capPoll = null; try { if (c && c.stop) c.stop(); } catch (e) { /* ignore */ } }
+  const capNote = () => capErr === 'language' ? (en() ? 'Captions for this language are not available on this phone. Shop Mode still works.' : 'இந்த மொழிக்கு எழுத்து இந்த ஃபோனில் இல்லை. Shop Mode வேலை செய்யும்.')
+    : capErr ? (en() ? 'Live captions need the latest Kanakku app on Android 13 or newer. Shop Mode still works.' : 'நேரலை எழுத்துக்கு புதிய Kanakku app (Android 13+) தேவை. Shop Mode வேலை செய்யும்.') : '';
+  const capLangCode = () => { const last = load().filter((x) => x.summary && x.summary.spoken_language).slice(-1)[0]; return CAPLANG[(last && last.summary.spoken_language) || globalThis.KUI || 'en'] || 'en-IN'; };
+
   /* ---------- the card ---------- */
   function setStatus(ta, e) { const el = $('#shopState'); if (el) el.innerHTML = `<span data-l="ta">${esc(ta)}</span><span data-l="en">${esc(e)}</span>`; }
   function render() {
@@ -159,7 +198,7 @@
     }
     const last = $('#shopLast'); if (!last) return;
     const recent = on && session ? mergeNotes(session.pieces).slice(-3).reverse() : [];
-    const wait = on && session ? (() => { const left = 30 - (Math.floor((Date.now() - session.start) / 1000) % 30); return `<div class="shoprow"><b>${esc(hhmm(Date.now()))}</b> <small>${esc(en() ? `Listening… what Kanakku hears shows here about every 30 seconds (next piece in ${left} s).` : `கேட்கிறது… Kanakku கேட்டது சுமார் 30 வினாடிக்கு ஒருமுறை இங்கே வரும் (அடுத்தது ${left} வினாடியில்).`)}</small></div>`; })() : '';
+    const wait = on && session && cap && capErr ? `<div class="shoprow" data-keep><b>${esc(hhmm(Date.now()))}</b> <small>${esc(capNote())}</small></div>` : on && session && cap ? `<div class="shoprow caprow" data-keep><b>${esc(en() ? 'Live' : 'நேரலை')}</b> <div class="capx">${capFinal.map((t) => `<span>${esc(t)}</span>`).join(' ')} <span class="capi">${esc(capLive || (capFinal.length ? '' : (en() ? 'Listening… start talking' : 'கேட்கிறது… பேசுங்கள்')))}</span></div></div>` : on && session ? (() => { const left = (pieceMs() / 1000) - (Math.floor((Date.now() - session.start) / 1000) % (pieceMs() / 1000)); return `<div class="shoprow"><b>${esc(hhmm(Date.now()))}</b> <small>${esc(en() ? `Listening… what Kanakku hears shows here about every ${pieceMs() / 1000} seconds (next piece in ${left} s).` : `கேட்கிறது… Kanakku கேட்டது சுமார் ${pieceMs() / 1000} வினாடிக்கு ஒருமுறை இங்கே வரும் (அடுத்தது ${left} வினாடியில்).`)}</small></div>`; })() : '';
     last.innerHTML = wait + recent.map((p) => `<div class="shoprow"><b>${esc(p.note ? noteTime(p) : p.time)}</b> ${p.note ? `<small>${esc(noteLabel(p))}</small>` : p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
       ? p.items.slice(0, 4).map((i) => `<span class="tchip k-${esc(i.kind)}">${esc(i.kind)}${i.product ? ' · ' + esc(i.product) : ''}${i.qty ? ' ×' + esc(i.qty) : ''}${i.total || i.price_each ? ' · ' + rs(i.total || i.price_each) : ''}</span>`).join(' ')
       : (p.heard ? `<div class="spklist">${speakerLines(p.heard, 220)}</div>` : `<small>${esc(en() ? '(no speech)' : '(பேச்சு இல்லை)')}</small>`)}</div>`).join('');
@@ -177,16 +216,18 @@
     rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     const at = Date.now(), r = rec;
     r.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-    r.onstop = () => { const blob = new Blob(chunks, { type: (r.mimeType || mime || 'audio/webm') }); const spoke = loud; send(blob, at, spoke); };
+    r.onstop = () => { const blob = new Blob(chunks, { type: (r.mimeType || mime || 'audio/webm') }); const spoke = r.kLoud != null ? r.kLoud : loud; send(blob, at, spoke); };   // the count taken when this piece stopped (the next piece has already reset it)
     r.start();
-    pieceTimer = setTimeout(() => { try { if (r.state !== 'inactive') r.stop(); } catch (e) { /* ignore */ } if (on) startPiece(); }, PIECE_MS);
+    pieceTimer = setTimeout(() => { r.kLoud = loud; try { if (r.state !== 'inactive') r.stop(); } catch (e) { /* ignore */ } if (on) startPiece(); }, pieceMs());
   }
   function watchLevel() {
     try {
       const AC = window.AudioContext || window.webkitAudioContext; actx = new AC();
       const src = actx.createMediaStreamSource(stream); analyser = actx.createAnalyser(); analyser.fftSize = 1024; src.connect(analyser);
       const buf = new Uint8Array(analyser.fftSize);
+      try { actx.resume(); } catch (e) { /* ignore */ }   // a browser may start it paused after the mic prompt
       levelTimer = setInterval(() => {
+        if (actx.state !== 'running') { loud++; try { actx.resume(); } catch (e) { /* ignore */ } return; }   // can't measure: never call real talk "quiet"
         analyser.getByteTimeDomainData(buf); let sum = 0;
         for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
         if (Math.sqrt(sum / buf.length) > 0.02) loud++;   // counts moments with voice-level sound
@@ -233,10 +274,10 @@
       stream = null;
       try {
         await nativeL.drain();   // clear anything old
-        await nativeL.start({ origin: location.origin, products: JSON.stringify(products()) });
+        await nativeL.start({ origin: location.origin, products: JSON.stringify(products()), pieceSec: pieceMs() / 1000, captions: speed() === 'live', captionLang: capLangCode() });
         on = true; nativeOn = true; globalThis.kShopOn = true;
         session = { id: Date.now(), start: Date.now(), end: null, pieces: [], summary: null, native: true };
-        saveSession(); poll = setInterval(async () => { const r = await pull(); if (r && !r.running && on) turnOff(true); }, 4000);
+        saveSession(); poll = setInterval(async () => { const r = await pull(); if (r && !r.running && on) turnOff(true); }, 4000); startNativeCaptions();
         clock = setInterval(render, 1000); render();
         if (app) app.status(en() ? 'Shop Mode is on. You can lock the phone or use other apps.' : 'Shop Mode ஆன். போனை லாக் செய்யலாம், வேறு app பயன்படுத்தலாம்.', false, 'ok');
         return;
@@ -244,7 +285,7 @@
     }
     on = true; globalThis.kShopOn = true; mime = pickMime();
     session = { id: Date.now(), start: Date.now(), end: null, pieces: [], summary: null };
-    saveSession(); watchLevel(); startPiece();
+    saveSession(); watchLevel(); startPiece(); startCaptions();
     try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }   // keep the screen on while listening
     clock = setInterval(render, 1000); render();
     if (app) app.status(en() ? 'Shop Mode is on. Keep the app open on the counter.' : 'Shop Mode ஆன். App-ஐ திறந்தபடி கவுண்டரில் வையுங்கள்.', false, 'ok');
@@ -266,7 +307,7 @@
       await summarize(session); return;
     }
     if (nativeOn) {
-      on = false; nativeOn = false; globalThis.kShopOn = false; clearInterval(clock); clearInterval(poll);
+      on = false; nativeOn = false; globalThis.kShopOn = false; clearInterval(clock); clearInterval(poll); stopCaptions(); autoSpeak = true;
       if (!session) { render(); return; }
       setStatus('கடைசி பகுதியை அனுப்புகிறது…', 'Sending the last piece…'); showWorking();
       if (!fromNotification) { try { await nativeL.stop(); } catch (e) { /* ignore */ } }
@@ -277,7 +318,7 @@
       await summarize(session); return;
     }
     on = false; globalThis.kShopOn = false;
-    clearTimeout(pieceTimer); clearInterval(clock); clearInterval(levelTimer);
+    clearTimeout(pieceTimer); clearInterval(clock); clearInterval(levelTimer); stopCaptions(); autoSpeak = true;
     try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { /* ignore */ }   // sends the last piece
     try { if (stream) stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
     try { if (actx) actx.close(); } catch (e) { /* ignore */ }
@@ -291,18 +332,20 @@
     await Promise.allSettled([...pending]);
     await summarize(session);
   }
+  let autoSpeak = false;   // set when the owner turns Shop Mode off: the summary is read out as soon as it is ready
+  function speakIfAsked(s) { if (!autoSpeak) return; autoSpeak = false; const x = s.summary || {}; if (!x.error && (x.summary || x.summary_en) && !document.hidden) { try { speakSummary(s); } catch (e) { /* ignore */ } } }
   async function summarize(s) {
     // A whole day (10-12 hours) fits: only pieces where Gemini found something are sent, with a short part of what was heard.
     // TEST: every piece with any talk is sent (business and all other talk), in compact form so a whole day still fits.
     const pieces = s.pieces.filter((p) => !p.skipped && !p.error && !p.note && (p.heard || (p.items && p.items.length))).map((p) => ({ time: p.time, heard: (p.heard || '').slice(0, 400), items: p.items || [], talk: (p.talk || []).slice(0, 12) }));
-    if (!pieces.length) { s.summary = s.pieces.some((p) => p.heard) ? { noBusiness: true } : { empty: true }; saveSession(); showSummary(s); render(); setStatus('ஆஃப். சுருக்கம் கீழே உள்ளது.', 'Off. The summary is below.'); return; }
+    if (!pieces.length) { autoSpeak = false; s.summary = s.pieces.some((p) => p.heard) ? { noBusiness: true } : { empty: true }; saveSession(); showSummary(s); render(); setStatus('ஆஃப். சுருக்கம் கீழே உள்ளது.', 'Off. The summary is below.'); return; }
     try {
       const r = await fetch('/api/shop-summary', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pieces, products: products(), lang: mainLang(pieces) }) });
       const d = await r.json().catch(() => null);
       if (!r.ok || !d) throw new Error((d && d.error) || 'Gemini error');
       s.summary = d;
     } catch (e) { s.summary = { error: String(e.message || e).slice(0, 120) }; }
-    saveSession(); showSummary(s); render();
+    saveSession(); showSummary(s); render(); speakIfAsked(s);
     setStatus('ஆஃப். சுருக்கம் கீழே உள்ளது.', 'Off. The summary is below.');
   }
 
@@ -364,9 +407,11 @@
         ${(x.talk_groups || []).length || (x.notes || []).length ? '</details>' : ''}
         ${(x.unclear || []).length ? `<div class="warn" role="note" data-keep><div><b data-l="ta">சரிபாருங்கள்</b><b data-l="en">Please check</b><ul style="margin:4px 0 0;padding-left:18px">${x.unclear.map((n) => `<li>${esc(pickL(n))}</li>`).join('')}</ul></div></div>` : ''}`;
     }
-    const transcript = mergeNotes(heardPieces.filter((p) => p.note || p.error || p.heard || (p.talk && p.talk.length))).map((p) => `<div class="tline"><span class="tt">${esc(p.note ? noteTime(p) : p.time)}</span><div class="tx">${p.note ? `<div><span class="tchip t-background">${esc(noteLabel(p))}</span></div>` : p.error ? `<div class="neg">${esc(p.error)}</div>` : (p.talk && p.talk.length) ? p.talk.map((t) => `<div><span class="tchip t-${esc(t.topic)}">${esc(lab(t.topic))}</span>${t.who && t.who !== 'Unknown' ? `<span class="who">${esc(t.who)}:</span>` : ''}<span>${esc(t.text)}</span></div>`).join('') : speakerLines(p.heard)}</div></div>`).join('');
+    const nameOf = speakerNamer();
+    const transcript = mergeNotes(heardPieces.filter((p) => p.note || p.error || p.heard || (p.talk && p.talk.length))).map((p) => `<div class="tline"><span class="tt">${esc(p.note ? noteTime(p) : p.time)}</span><div class="tx">${p.note ? `<div class="tbg">${esc(noteLabel(p))}</div>` : p.error ? `<div class="neg">${esc(p.error)}</div>` : (p.talk && p.talk.length) ? p.talk.map((t) => talkLine(t, nameOf)).join('') : speakerLines(p.heard)}</div></div>`).join('');
     $('#shopResult').innerHTML = `<article class="card rvcard"><div class="rvhead"><div><b><span data-l="ta">அமர்வைச் சரிபார்</span><span data-l="en">Review session</span></b>
       <small><span data-l="ta">${esc(hhmm(s.start))} முதல் ${dur} நிமிடம் · ${heardPieces.filter((p) => !p.note).length} பகுதி</span><span data-l="en">${esc(hhmm(s.start))} · ${dur} min · ${heardPieces.filter((p) => !p.note).length} pieces heard</span></small></div>
+      ${on && session && session.id === s.id ? '' : `<button class="hib del rvdel" id="rvDel" type="button" aria-label="${esc(en() ? 'Delete this session' : 'இந்த அமர்வை நீக்கு')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></button>`}
       <button class="hib" id="shopClose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       ${body}
       <details class="shopdet" data-keep><summary><span data-l="ta">கேட்டது முழுதும்</span><span data-l="en">What was heard</span></summary><div class="tlist">${transcript || '—'}</div></details></article>`;
@@ -381,7 +426,10 @@
   const amountOf = (i) => (i.total != null ? i.total : i.price_each != null ? i.price_each * (i.qty || 1) : null);
   function atTime(s, hm, n) {   // "HH:MM" said during the session -> a time on that day
     const m = /^(\d{1,2}):(\d{2})$/.exec(hm || ''); if (!m) return s.start + n;
-    const d = new Date(s.start); d.setHours(+m[1], +m[2], 0, 0); let t = d.getTime(); if (t < s.start - 36e5) t += 864e5; return t + n;
+    const d = new Date(s.start); d.setHours(+m[1], +m[2], 0, 0); let t = d.getTime(); if (t < s.start - 36e5) t += 864e5;
+    const end = (s.end || Date.now()) + 6e5;
+    if (t < s.start - 6e5 || t > end || t > Date.now() + 6e5) t = s.start;   // a time outside the session (or in the future) is not trusted: keep the sale on the session's day
+    return t + n;
   }
   function reviewItems(s) {
     const out = [], merged = s.summary && Array.isArray(s.summary.items) && s.summary.items.length ? s.summary.items : null;
@@ -490,7 +538,7 @@
     wrap.addEventListener('click', (e) => { if (e.target === wrap) { stopSpeaking(); res.innerHTML = ''; shown = null; soFar = null; } });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !wrap.hidden) { stopSpeaking(); res.innerHTML = ''; shown = null; soFar = null; } });
   })();
-  globalThis.kShowShopSession = (id) => { const s = load().find((x) => x.id === id); if (!s) return; if (s.summary) showSummary(s); else { shown = null; showWorking(); summarize(s); } };
+  globalThis.kShowShopSession = (id) => { const s = load().find((x) => x.id === id); if (!s) return; if (s.summary && !s.summary.error) showSummary(s); else { shown = null; showWorking(); summarize(s); } };   // a failed summary is tried again
 
   /* ---------- read the summary aloud (only when the owner taps the speaker button) ---------- */
   let speaking = null;
@@ -530,6 +578,10 @@
     else if (b.id === 'shopClose') { stopSpeaking(); $('#shopResult').innerHTML = ''; shown = null; soFar = null; }
     else if (b.id === 'rvYes') saveReview();
     else if (b.id === 'rvDone') markReviewed();
+    else if (b.id === 'rvDel' && shown) {   // two taps: the first asks, the second deletes the session (saved sales stay in the accounts)
+      if (!b.classList.contains('arm')) { b.classList.add('arm'); b.textContent = en() ? 'Tap again to delete' : 'நீக்க மீண்டும் தட்டுங்கள்'; setTimeout(() => { if (b.isConnected && b.classList.contains('arm')) showSummary(shown); }, 4000); }
+      else { const id = shown.id; stopSpeaking(); globalThis.kShopDelete(id); document.dispatchEvent(new CustomEvent('kanakku:data')); }
+    }
     else if (b.dataset.rvedit != null && shown) { editing = +b.dataset.rvedit; redrawReview(); }
     else if (b.hasAttribute('data-rvcancel') && shown) { editing = -1; redrawReview(); }
     else if (b.id === 'sumLang' && shown) { sumEn = !sumEn; showSummary(shown); }

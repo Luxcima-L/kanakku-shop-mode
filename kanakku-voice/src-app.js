@@ -819,7 +819,7 @@ globalThis.kShowLogin=showLogin;
 $('#lgShow').addEventListener('click',()=>{const p=$('#lgPass'),b=$('#lgShow'),on=p.type==='password';p.type=on?'text':'password';b.setAttribute('aria-pressed',on?'true':'false');b.setAttribute('aria-label',on?'Hide password':'Show password');p.focus();});
 $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();const err=$('#lgErr'),go=$('#lgGo');err.textContent='';go.disabled=true;
   try{const d=await post('/api/login',{username:$('#lgUser').value.trim(),password:$('#lgPass').value});$('#lgPass').value='';$('#lgPass').type='password';$('#lgShow').setAttribute('aria-pressed','false');showUser(d&&d.user)}
-  catch(x){err.textContent=x.status===401?(globalThis.KLANG==='en'?'Wrong username or password.':'பயனர் பெயர் அல்லது கடவுச்சொல் தவறு.'):x.status===429?(globalThis.KLANG==='en'?'Too many tries. Please wait 15 minutes.':'அதிக முயற்சி. 15 நிமிடம் கழித்து முயலுங்கள்.'):x.message}
+  catch(x){err.textContent=x.status===401?($('#loginForm')&&$('#loginForm').dataset.mode==='phone'?(globalThis.KLANG==='en'?'Wrong mobile number or PIN.':'மொபைல் எண் அல்லது PIN தவறு.'):(globalThis.KLANG==='en'?'Wrong username or password.':'பயனர் பெயர் அல்லது கடவுச்சொல் தவறு.')):x.status===429?(globalThis.KLANG==='en'?'Too many tries. Please wait 15 minutes.':'அதிக முயற்சி. 15 நிமிடம் கழித்து முயலுங்கள்.'):x.message}
   finally{go.disabled=false}});
 $('#logoutBtn').addEventListener('click',async()=>{try{await post('/api/logout',{})}catch(e){}showLogin()});
 

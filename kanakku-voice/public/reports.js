@@ -31,8 +31,8 @@
   };
   const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]}</svg>`;
 
-  let per = 'week';
-  try { per = localStorage.getItem('kanakku-report-per') || 'week'; } catch (e) { /* ignore */ }
+  let per = 'today';
+  try { per = localStorage.getItem('kanakku-report-per') || 'today'; } catch (e) { /* ignore */ }
   function range(p) {
     const d = new Date(); d.setHours(0, 0, 0, 0);
     if (p === 'week') d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
@@ -41,14 +41,21 @@
   }
 
   /* ---------- numbers ---------- */
-  function data(p = per) {
-    const [from, to] = range(p);
+  function data(p = per) { const [from, to] = range(p); return dataRange(from, to); }
+  function prevRange(p = per) {   // the same stretch of time one period earlier (yesterday so far, last week so far, last month so far)
+    const [from, to] = range(p), d = new Date(from);
+    if (p === 'today') return [from - 864e5, to - 864e5];
+    if (p === 'week') return [from - 7 * 864e5, to - 7 * 864e5];
+    d.setMonth(d.getMonth() - 1); return [d.getTime(), d.getTime() + (to - from)];
+  }
+  function dataRange(from, to) {
     const entries = (globalThis.kApp && globalThis.kApp.entries ? globalThis.kApp.entries() : []);   // every sale: spoken to Kanakku or saved from Shop Mode
     const records = (globalThis.kRecords ? globalThis.kRecords.all() : []);
     const sessions = (globalThis.kShopSessions ? globalThis.kShopSessions() : []);
     const inR = (t) => t >= from && t < to;
     const sales = entries.filter((e) => e.k === 'sale' && inR(e.ts));
     const exps = entries.filter((e) => e.k === 'expense' && inR(e.ts));
+    const spentAmt = exps.reduce((a, e) => a + Math.abs(e.net || e.amount || 0), 0);
     const recs = records.filter((r) => inR(r.ts));
     const salesAmt = sales.reduce((a, e) => a + (e.r || 0), 0);
     const known = sales.filter((e) => !e.nc), profit = known.reduce((a, e) => a + (e.net || 0), 0) - exps.reduce((a, e) => a + Math.abs(e.net || 0), 0);
@@ -65,8 +72,8 @@
     for (const p of records.filter((x) => x.kind === 'payment' && x.person)) { const o = owe.get(p.person.trim()); if (o && p.ts > o.since) o.amt = Math.max(0, o.amt - (p.amount || 0)); }
     const owed = [...owe.values()].filter((o) => o.amt > 0).sort((a, b) => b.amt - a.amt);
     const ses = sessions.filter((s) => inR(s.start));
-    const waiting = sessions.filter((s) => s.summary && !s.summary.error && !s.summary.empty && !(s.review && s.review.state));
-    return { from, to, sales, salesAmt, shopAmt, profit, knownRev, unknown: sales.length - known.length, top, pays, payAmt: pays.reduce((a, r) => a + (r.amount || 0), 0), stock, stockAmt: stock.reduce((a, r) => a + (r.amount || 0), 0), owed, owedAmt: owed.reduce((a, o) => a + o.amt, 0), ses, listened: ses.reduce((a, s) => a + Math.max(0, (s.end || s.start) - s.start), 0), waiting };
+    const waiting = sessions.filter((s) => s.end && !(s.summary && s.summary.empty) && !(s.review && s.review.state));   // the same rule as the 'To review' label below (no summary yet counts: opening it writes one)
+    return { from, to, sales, salesAmt, shopAmt, spentAmt, profit, knownRev, unknown: sales.length - known.length, top, pays, payAmt: pays.reduce((a, r) => a + (r.amount || 0), 0), stock, stockAmt: stock.reduce((a, r) => a + (r.amount || 0), 0), owed, owedAmt: owed.reduce((a, o) => a + o.amt, 0), ses, listened: ses.reduce((a, s) => a + Math.max(0, (s.end || s.start) - s.start), 0), waiting };
   }
   const dur = (ms) => { const m = Math.round(ms / 60000), h = Math.floor(m / 60); return h ? `${h} h ${m % 60} m` : `${m} min`; };
 
@@ -136,46 +143,95 @@
     return t;
   };
 
-  /* ---------- draw ---------- */
+  /* ---------- draw: the Reports tab ---------- */
   let open = '';
-  function row(key, icon, cls, title, sub, amt, amtCls, body) {
-    const isOpen = open === key;
-    return `<div class="rprow${isOpen ? ' open' : ''}"><button type="button" class="rphead" data-rp="${key}" aria-expanded="${isOpen}"><span class="rpi ${cls}">${svg(icon)}</span><span class="rpt"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="rpa num ${amtCls || ''}">${esc(amt)}</span>${svg('chev')}</button>${isOpen ? `<div class="rpbody" data-keep>${body || `<p class="note">${esc(L('இந்த நேரத்தில் எதுவும் இல்லை.', 'Nothing in this period.', 'इस समय में कुछ नहीं।'))}</p>`}</div>` : ''}</div>`;
-  }
   const li = (a, b, c) => `<div class="rpli"><span>${a}</span><b class="num ${c || ''}">${b}</b></div>`;
+  const ent = () => (globalThis.kApp && globalThis.kApp.entries ? globalThis.kApp.entries() : []);
+  // sales per day for the chart: the last 7 days (Today, Week) or every day of this month so far
+  function days() {
+    const out = [], d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    const n = per === 'month' ? new Date().getDate() : 7, E = ent().filter((e) => e.k === 'sale');
+    for (let i = n - 1; i >= 0; i--) {
+      const a = new Date(d0); a.setDate(a.getDate() - i); const from = a.getTime(), to = from + 864e5;
+      out.push({ t: from, v: E.filter((e) => e.ts >= from && e.ts < to).reduce((s2, e) => s2 + (e.r || 0), 0) });
+    }
+    return out;
+  }
+  function chart(list) {
+    const W = 360, H = 96, max = Math.max(1, ...list.map((x) => x.v)), n = list.length;
+    const pts = list.map((x, i) => [n === 1 ? W : (i * W) / (n - 1), H - 10 - (x.v / max) * (H - 26)]);
+    let d = `M${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], cx = (x0 + x1) / 2; d += ` C${cx} ${y0} ${cx} ${y1} ${x1} ${y1}`; }
+    const last = pts[pts.length - 1];
+    const lab = (t) => new Date(t).toLocaleDateString(ui() === 'hi' ? 'hi-IN' : en() ? 'en-IN' : 'ta-IN', per === 'month' ? { day: 'numeric' } : { weekday: 'short' });
+    const ticks = per === 'month' ? list.filter((x, i) => i === 0 || i === n - 1 || (i % 7 === 0 && n - 1 - i > 2)) : list;
+    return `<svg class="rpchart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d} L${W} ${H} L0 ${H}Z" class="rpfill"/><path d="${d}" class="rpline"/><circle cx="${Math.min(last[0], W - 5)}" cy="${last[1]}" r="4.5" class="rpdot"/></svg>
+      <div class="rpx">${ticks.map((x, i) => `<span${i === ticks.length - 1 ? ' class="now"' : ''}>${esc(i === ticks.length - 1 ? L('இன்று', 'Today', 'आज') : lab(x.t))}</span>`).join('')}</div>`;
+  }
+  const initials = (n) => { const w = String(n).trim().split(/\s+/); return ((w[0] || '?')[0] + (w[1] ? w[1][0] : '')).toUpperCase(); };
   function render() {
-    const d = data();
+    renderShop();
+    const d = data(), [pf, pt] = prevRange(), p = dataRange(pf, pt);
     const st = story(d), langName = LANGS[st.lang] || st.lang.toUpperCase();
-    const secs = Math.max(4, Math.round(st.text.length / 14));
-    drawWaiting(d);
-    const quiet = !d.sales.length && !d.owed.length && !d.pays.length && !d.stock.length;   // nothing yet: one calm line, no empty ₹0 rows
-    const margin = d.knownRev ? Math.round((d.profit / d.knownRev) * 100) : null;
-    root.innerHTML = `
-      <div class="rphdr"><h3>${esc(L('அறிக்கைகள்', 'Reports', 'रिपोर्ट'))}</h3><button type="button" class="btn rpsm" data-rplisten>${svg('vol')}<span>${esc(L('கேள்', 'Listen', 'सुनें'))}</span></button><button type="button" class="btn rpsm" data-rpxl>${svg('dl')}<span>Excel</span></button></div>
-      <div class="hchips" role="group" aria-label="Period">${[['today', L('இன்று', 'Today', 'आज')], ['week', L('இந்த வாரம்', 'This week', 'इस हफ़्ते')], ['month', L('இந்த மாதம்', 'This month', 'इस महीने')]].map(([k, t]) => `<button type="button" class="hchip${per === k ? ' on' : ''}" data-rper="${k}" aria-pressed="${per === k}">${esc(t)}</button>`).join('')}</div>
-      <div class="rpstory"><p data-keep${st.ready ? '' : ' class="rpwaitlang"'}>${storyHtml(d, st)}</p>${st.ready ? '' : `<p class="note" style="margin:0">${esc(L(`${langName}-இல் எழுதுகிறது…`, `Writing it in ${langName}…`, `${langName} में लिख रहा है…`))}</p>`}
-        ${quiet ? '' : `<button type="button" class="rpplay" data-rplisten><span class="rpbtn">${svg(speaking ? 'stop' : 'play')}</span><span class="rplbl">${esc(speaking ? L('நிறுத்து', 'Stop', 'रोकें') : L(`${langName}-இல் கேளுங்கள்`, `Hear this in ${langName}`, `${langName} में सुनें`))} · 0:${String(secs).padStart(2, '0')}</span><span class="rpwave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>`}${(() => { const w = wider(d); return w ? `<button type="button" class="linkbtn" data-rper="${w.p}">${esc(L('பார்: ', 'See ', 'देखें: ') + (PER[w.p][en() ? 'en' : ui() === 'hi' ? 'hi' : 'ta']).toLowerCase())} ›</button>` : ''; })()}</div>
-      <div class="rplist${quiet ? ' rpquiet' : ''}">
-        ${quiet ? '' : row('sales', 'sales', 'b', L('விற்பனை', 'Sales', 'बिक्री'), `${d.sales.length} ${L('பதிவுகள்', d.sales.length === 1 ? 'entry' : 'entries', 'एंट्री')}`, rs(d.salesAmt), '', d.top.length ? `${li(esc(L('பேசிச் சேர்த்தது', 'Added by voice', 'बोलकर जोड़ा')), esc(rs(d.salesAmt - d.shopAmt)))}${li(esc(L('Shop Mode', 'Shop Mode', 'शॉप मोड')), esc(rs(d.shopAmt)))}` + `<p class="shopsec">${esc(L('அதிகம் விற்றவை', 'Top selling', 'सबसे ज़्यादा बिका'))}</p>${d.top.slice(0, 5).map((t) => li(`${esc(t.name)} <span class="note">× ${t.q}</span>`, esc(rs(t.r)))).join('')}` : '')}
-        ${quiet ? '' : row('profit', 'profit', 'g', L('லாபம்', 'Profit', 'मुनाफ़ा'), margin != null ? `${L('லாப சதவீதம்', 'Net margin', 'मार्जिन')} ${margin}%` : L('விலை தெரிந்த விற்பனை இல்லை', 'No sales with a known cost', 'लागत पता वाली बिक्री नहीं'), d.knownRev ? signed(d.profit) : '—', d.profit < 0 ? 'neg' : 'pos', `${li(esc(L('விலை தெரிந்த விற்பனை', 'Sales with known cost', 'पता लागत वाली बिक्री')), esc(rs(d.knownRev)))}${d.unknown ? `<p class="note">${esc(L(`${d.unknown} விற்பனைக்கு வாங்கிய விலை தெரியாது. விலைப் பட்டியலில் சேர்த்தால் லாபம் கணக்கிடப்படும்.`, `${d.unknown} sale${d.unknown > 1 ? 's have' : ' has'} no buying cost. Add it in the Price list to count the profit.`, `${d.unknown} बिक्री की लागत पता नहीं। दाम सूची में जोड़ें तो मुनाफ़ा गिना जाएगा।`))}</p>` : ''}`)}
-        ${!d.owed.length ? '' : row('credit', 'credit', 'a', L('கடன் பாக்கி', 'Credit owed', 'बाकी उधार'), `${d.owed.length} ${L('பேர்', d.owed.length === 1 ? 'person' : 'people', 'लोग')} · ${L('இப்போது', 'right now', 'अभी')}`, rs(d.owedAmt), 'tur', d.owed.map((o) => li(`${esc(o.name)} <span class="note">· ${esc(L('முதல்', 'since', 'से'))} ${esc(dshort(o.since))}</span>`, esc(rs(o.amt)), 'tur')).join(''))}
-        ${!d.pays.length ? '' : row('pay', 'pay', 'b', L('வந்த பணம்', 'Payments in', 'मिला पैसा'), `${d.pays.length} ${L('முறை', d.pays.length === 1 ? 'payment' : 'payments', 'भुगतान')}`, rs(d.payAmt), '', d.pays.slice().reverse().map((r) => li(`${esc(r.person || '—')} <span class="note">· ${esc(dshort(r.ts))} ${esc(hhmm(r.ts))}</span>`, esc(rs(r.amount)))).join(''))}
-        ${!d.stock.length ? '' : row('stock', 'stock', 'r', L('சரக்கு வாங்கியது', 'Stock bought', 'माल ख़रीदा'), `${d.stock.length} ${L('பில்', d.stock.length === 1 ? 'bill' : 'bills', 'बिल')}`, d.stockAmt ? '−' + rs(d.stockAmt) : rs(0), 'neg', d.stock.slice().reverse().map((r) => li(`${esc(r.product || r.detail || '—')} <span class="note">· ${esc(dshort(r.ts))}</span>`, esc('−' + rs(r.amount)), 'neg')).join(''))}
-        ${quiet && !d.ses.length ? '' : row('ses', 'mic', 'm', L('அமர்வுகள்', 'Sessions', 'सत्र'), `${d.ses.length} · ${dur(d.listened)}`, String(d.ses.length), '', d.ses.slice().reverse().map((s) => `<button type="button" class="rpli rpses" data-rpses="${s.id}"><span>${esc(dshort(s.start))} · ${esc(hhmm(s.start))}–${esc(hhmm(s.end || s.start))}</span><b>${esc(s.review && s.review.state === 'saved' ? L('சேமித்தது', 'Saved', 'सेव') : s.review && s.review.state ? L('சேமிக்கவில்லை', 'Not saved', 'सेव नहीं') : L('சரிபார்க்க', 'Review', 'जाँचें'))} ›</b></button>`).join(''))}
-      </div>`;
+    const useProfit = d.knownRev > 0, big = useProfit ? d.profit : d.salesAmt, prevBig = useProfit ? p.profit : p.salesAmt;
+    const PL = { today: [L('இன்றைய லாபம்', "Today's profit", 'आज का मुनाफ़ा'), L('இன்றைய விற்பனை', "Today's sales", 'आज की बिक्री'), L('நேற்றை விட', 'vs yesterday', 'कल से')],
+      week: [L('இந்த வார லாபம்', "This week's profit", 'इस हफ़्ते का मुनाफ़ा'), L('இந்த வார விற்பனை', "This week's sales", 'इस हफ़्ते की बिक्री'), L('கடந்த வாரத்தை விட', 'vs last week', 'पिछले हफ़्ते से')],
+      month: [L('இந்த மாத லாபம்', "This month's profit", 'इस महीने का मुनाफ़ा'), L('இந்த மாத விற்பனை', "This month's sales", 'इस महीने की बिक्री'), L('கடந்த மாதத்தை விட', 'vs last month', 'पिछले महीने से')] }[per];
+    const diff = big - prevBig, showCmp = p.sales.length > 0;
+    const margin = useProfit ? Math.max(0, Math.min(100, Math.round((d.profit / d.knownRev) * 100))) : null;
+    const C = 2 * Math.PI * 24;
+    const w = wider(d);
+    const segs = `<div class="segs rpsegs" role="group" aria-label="Period">${[['today', L('இன்று', 'Today', 'आज')], ['week', L('வாரம்', 'Week', 'हफ़्ता')], ['month', L('மாதம்', 'Month', 'महीना')]].map(([k, t]) => `<button type="button" class="seg${per === k ? ' on' : ''}" data-rper="${k}" aria-pressed="${per === k}">${esc(t)}</button>`).join('')}</div>`;
+    const head = `<div class="rphdr"><h2 class="ptitle">${esc(L('அறிக்கைகள்', 'Reports', 'रिपोर्ट'))}</h2><button type="button" class="rppill" data-rplisten>${svg(speaking ? 'stop' : 'play')}<span>${esc(speaking ? L('நிறுத்து', 'Stop', 'रोकें') : L('கேள்', 'Listen', 'सुनें'))}</span></button><button type="button" class="hib" data-rpxl aria-label="${esc(L('Excel பதிவிறக்கு', 'Download Excel', 'Excel डाउनलोड'))}">${svg('dl')}</button></div>`;
+    const owedBlock = d.owed.length ? `<div class="rpsec"><span>${esc(L('உங்களுக்கு வர வேண்டியது', 'Owed to you', 'आपको मिलना है'))} · ${esc(rs(d.owedAmt))}</span>${d.owed.length > 4 || open === 'credit' ? `<button type="button" class="linkbtn" data-rp="credit">${esc(open === 'credit' ? L('மூடு', 'Hide', 'छुपाएँ') : L('எல்லாம்', 'All', 'सभी'))} ›</button>` : ''}</div>
+      <div class="rpppl">${d.owed.slice(0, 4).map((o) => `<button type="button" data-rp="credit" data-keep><b>${esc(initials(o.name))}</b><span data-keep>${esc(o.name)}</span><em class="num">${esc(rs(o.amt))}</em></button>`).join('')}${d.owed.length > 4 ? `<button type="button" data-rp="credit"><b>+${d.owed.length - 4}</b><span>&nbsp;</span></button>` : ''}</div>
+      ${open === 'credit' ? `<div class="rpbody" data-keep>${d.owed.map((o) => li(`${esc(o.name)} <span class="note">· ${esc(L('முதல்', 'since', 'से'))} ${esc(dshort(o.since))}</span>`, esc(rs(o.amt)), 'tur')).join('')}</div>` : ''}` : '';
+    const line = (key, title, amt, cls, body) => `<button type="button" class="rpline1" data-rp="${key}"><span>${esc(title)}</span><b class="num ${cls || ''}">${esc(amt)}</b>${svg('chev')}</button>${open === key ? `<div class="rpbody" data-keep>${body}</div>` : ''}`;
+    const extra = `${d.pays.length ? line('pay', L('வந்த பணம்', 'Payments in', 'मिला पैसा'), rs(d.payAmt), '', d.pays.slice().reverse().map((r) => li(`${esc(r.person || '—')} <span class="note">· ${esc(dshort(r.ts))}</span>`, esc(rs(r.amount)))).join('')) : ''}
+      ${d.stock.length ? line('stock', L('சரக்கு வாங்கியது', 'Stock bought', 'माल ख़रीदा'), '−' + rs(d.stockAmt), 'neg', d.stock.slice().reverse().map((r) => li(`${esc(r.product || r.detail || '—')} <span class="note">· ${esc(dshort(r.ts))}</span>`, esc('−' + rs(r.amount)), 'neg')).join('')) : ''}
+      <button type="button" class="rpline1 rpses" data-go="shop"><span>Shop Mode · ${d.ses.length} ${esc(L('அமர்வு', d.ses.length === 1 ? 'session' : 'sessions', 'सत्र'))}${d.ses.length ? ' · ' + esc(dur(d.listened)) : ''}</span>${svg('chev')}</button>`;
+    if (!d.sales.length) {   // nothing sold in this period: one calm block
+      root.innerHTML = `${head}${segs}
+        <div class="rpempty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+          <b>${esc({ today: L('இன்று இன்னும் விற்பனை இல்லை', 'No sales today yet', 'आज अभी कोई बिक्री नहीं'), week: L('இந்த வாரம் இன்னும் விற்பனை இல்லை', 'No sales this week yet', 'इस हफ़्ते अभी कोई बिक्री नहीं'), month: L('இந்த மாதம் இன்னும் விற்பனை இல்லை', 'No sales this month yet', 'इस महीने अभी कोई बिक्री नहीं') }[per])}</b>
+          ${w ? `<span>${esc((PER[w.p][en() ? 'en' : ui() === 'hi' ? 'hi' : 'ta']))}: ${esc(rs(w.d.salesAmt))} ${esc(L('விற்பனை', 'sales', 'बिक्री'))}</span><button type="button" class="linkbtn" data-rper="${w.p}">${esc(L('பார்க்க', 'See it', 'देखें'))} ›</button>` : `<span>${esc(L('பேசிச் சேர்க்கலாம், அல்லது Shop Mode-ஐ ஆன் செய்யலாம்.', 'Tap to talk to add a sale, or turn on Shop Mode.', 'बोलकर बिक्री जोड़ें या शॉप मोड चालू करें।'))}</span>`}</div>
+        ${owedBlock}<div class="rplines">${extra}</div>`;
+      return;
+    }
+    root.innerHTML = `${head}${segs}
+      <div class="rphero"><span class="rplab">${esc(useProfit ? PL[0] : PL[1])}</span>
+        <div class="rpbig num ${big < 0 ? 'neg' : ''}">${esc(big < 0 ? '−' + rs(big) : rs(big))}${showCmp ? `<span class="rpcmp ${diff < 0 ? 'down' : 'up'}">${diff < 0 ? '▼' : '▲'} ${esc(rs(diff))} ${esc(PL[2])}</span>` : ''}</div>
+        ${chart(days())}</div>
+      ${margin != null ? `<div class="rpring"><svg width="58" height="58" viewBox="0 0 58 58" aria-hidden="true"><circle cx="29" cy="29" r="24" class="rg0"/><circle cx="29" cy="29" r="24" class="rg1" stroke-dasharray="${(C * margin) / 100} ${C}" transform="rotate(-90 29 29)"/><text x="29" y="33" text-anchor="middle">${margin}%</text></svg>
+        <div><b>${esc(L(`${margin}% லாபமாக மிஞ்சியது`, `${margin}% kept as profit`, `${margin}% मुनाफ़े में बचा`))}</b><small>${esc(L('விற்பனை', 'Sales', 'बिक्री'))} ${esc(rs(d.salesAmt))}${d.spentAmt ? ` · ${esc(L('செலவு', 'Spent', 'ख़र्च'))} ${esc(rs(d.spentAmt))}` : ''}</small></div></div>`
+        : `<p class="rpnote">${esc(L(`${d.unknown} விற்பனைக்கு வாங்கிய விலை தெரியாது. விலைப் பட்டியலில் சேர்த்தால் லாபம் தெரியும்.`, `Profit shows once buying costs are known. Add them in the Price list.`, `लागत पता होने पर मुनाफ़ा दिखेगा। दाम सूची में जोड़ें।`))}</p>`}
+      <p class="rpstoryline" data-keep>${storyHtml(d, st)}${st.ready ? '' : ` <span class="note">${esc(L(`(${langName}-இல் எழுதுகிறது…)`, `(writing it in ${langName}…)`, `(${langName} में…)`))}</span>`}</p>
+      <div class="rpsec"><span>${esc(L('அதிகம் விற்றவை', 'Top selling', 'सबसे ज़्यादा बिका'))}</span></div>
+      <div class="rpbars">${d.top.slice(0, 3).map((t, i) => `<span class="rpbn" data-keep>${i === 0 ? '★ ' : ''}${esc(t.name)}</span><i style="width:${Math.max(6, Math.round((t.r / d.top[0].r) * 100))}%"></i><em class="num">${esc(rs(t.r))}</em>`).join('')}</div>
+      ${owedBlock}
+      <div class="rplines">${extra}</div>`;
   }
 
-  /* ---------- sessions waiting for review: shown right under the Shop Mode card ---------- */
-  function drawWaiting(d) {
-    const box = $('#shopWaiting'); if (!box) return;
-    const list = d.waiting.slice().reverse();
-    const label = esc(L(`${list.length} அமர்வு சரிபார்க்கக் காத்திருக்கிறது`, `${list.length} session${list.length > 1 ? 's' : ''} to review`, `${list.length} सत्र जाँच के लिए बाकी`));
-    const rows = list.slice(0, 4).map((x) => `<button type="button" class="rpwaitrow" data-rpwait="${x.id}"><span>${esc(dshort(x.start))} · ${esc(hhmm(x.start))}–${esc(hhmm(x.end || x.start))}</span><b>${esc(L('சரிபார்', 'Review', 'जाँचें'))}</b>${svg('chev')}</button>`).join('')
-      + (list.length > 4 ? `<p class="note" style="margin:4px 0 0">${esc(L(`மேலும் ${list.length - 4} அமர்வுகள் வரலாறில் உள்ளன`, `${list.length - 4} more in History`, `${list.length - 4} और इतिहास में`))}</p>` : '');
-    // one quiet row: a single session opens straight away; several open a short list
-    box.innerHTML = !list.length ? '' : list.length === 1
-      ? `<button type="button" class="rpwaitone" data-rpwait="${list[0].id}"><span>${label}</span><small>${esc(dshort(list[0].start))} · ${esc(hhmm(list[0].start))}</small>${svg('chev')}</button>`
-      : `<details class="rpwaitbox"><summary class="rpwaitone"><span>${label}</span>${svg('chev')}</summary>${rows}</details>`;
+  /* ---------- the Shop tab: one row (review waiting, or the last summary) and today's sessions ---------- */
+  function renderShop() {
+    const d = data('today'), box = $('#shopWaiting'), today = $('#shopToday'); if (!box) return;
+    const all = (globalThis.kShopSessions ? globalThis.kShopSessions() : []);
+    const t00 = new Date(); t00.setHours(0, 0, 0, 0);
+    const list = d.waiting.filter((x) => x.start >= t00.getTime()).sort((a, b) => b.end - a.end);   // today only, newest first: the same sessions as the list below
+    const last = all.filter((x) => x.summary && !x.summary.error && x.end).slice(-1)[0];
+    const bell = '<svg class="rwi tur" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/></svg>';
+    const clock = '<svg class="rwi pri" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg>';
+    const found = (x) => { const n = ((x.summary && x.summary.items) || []).length; return n ? `${n} ${L('கண்டவை', n === 1 ? 'item found' : 'items found', 'मिले')}` : L('விற்பனை இல்லை', 'no sales', 'कोई बिक्री नहीं'); };
+    box.innerHTML = list.length
+      ? `<button type="button" class="rwone" data-keep data-rpwait="${list[0].id}">${bell}<span><b>${esc(L(`${list.length} அமர்வு சரிபார்க்க`, `${list.length} session${list.length > 1 ? 's' : ''} to review`, `${list.length} सत्र जाँच के लिए`))}</b><small>${esc(dshort(list[0].start))} · ${esc(hhmm(list[0].start))}–${esc(hhmm(list[0].end || list[0].start))} · ${esc(!list[0].summary || list[0].summary.error ? L('சுருக்கம் இன்னும் இல்லை', 'no summary yet', 'सारांश अभी नहीं') : found(list[0]))}</small></span>${svg('chev')}</button>`
+      : last ? `<button type="button" class="rwone" data-keep data-rpses="${last.id}">${clock}<span><b>${esc(L('கடைசி சுருக்கம்', 'Open last summary', 'पिछला सारांश'))}</b><small>${esc(dshort(last.start))} · ${esc(hhmm(last.start))}–${esc(hhmm(last.end))}</small></span>${svg('chev')}</button>` : '';
+    if (!today) return;
+    const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    const todays = all.filter((x) => x.start >= t0.getTime() && x.end && !(x.summary && x.summary.empty)).sort((a, b) => b.end - a.end);   // newest first
+    const stat = (x) => x.summary && x.summary.empty && !(x.review && x.review.state) ? ['', L('எதுவும் கேட்கவில்லை', 'Nothing heard', 'कुछ नहीं सुना')]   // nothing to review: not counted above either
+      : x.review && x.review.state === 'saved' ? ['pos', L('சேமித்தது', 'Saved', 'सेव')] : x.review && x.review.state ? ['', x.review.state === 'reviewed' ? L('சரிபார்த்தது', 'Reviewed', 'देखा') : L('சேமிக்கவில்லை', 'Not saved', 'सेव नहीं')] : ['tur', L('சரிபார்க்க', 'To review', 'जाँचें')];
+    const line1 = (x) => { const sm = x.summary || {}; const t = (sm.summary || sm.summary_en || '').split(/(?<=[.!?।])\s/)[0]; return t || (!x.summary || sm.error ? L('சுருக்கம் இன்னும் இல்லை, தொட்டுப் பாருங்கள்', 'No summary yet, tap to open', 'सारांश अभी नहीं, खोलें') : sm.noBusiness ? L('விற்பனை இல்லை, பேச்சு மட்டும்', 'No sales, only talk', 'कोई बिक्री नहीं') : found(x)); };
+    today.innerHTML = todays.length ? `<div class="rpsec"><span>${esc(L('இன்றைய அமர்வுகள்', "Today's sessions", 'आज के सत्र'))}</span></div>${todays.slice(0, 8).map((x) => { const [c, l] = stat(x); return `<button type="button" class="rwrow" data-keep data-rpses="${x.id}"><span><b>${esc(hhmm(x.start))} – ${esc(hhmm(x.end))}</b><small data-keep>${esc(line1(x))}</small></span><em class="${c}">${esc(l)}</em></button>`; }).join('')}` : '';
   }
 
   /* ---------- Listen ---------- */
@@ -200,18 +256,20 @@
 
   /* ---------- events ---------- */
   document.addEventListener('click', (e) => {
-    const b = e.target.closest && e.target.closest('#shopReports button, #shopWaiting button'); if (!b) return;
+    const b = e.target.closest && e.target.closest('#shopReports button, #shopWaiting button, #shopToday button'); if (!b || b.dataset.go) return;
     if (b.dataset.rper) { per = b.dataset.rper; try { localStorage.setItem('kanakku-report-per', per); } catch (x) { /* ignore */ } open = ''; render(); }
     else if (b.dataset.rp) { open = open === b.dataset.rp ? '' : b.dataset.rp; render(); }
     else if (b.hasAttribute('data-rplisten')) listen();
     else if (b.hasAttribute('data-rpxl')) { const [from, to] = range(per); if (globalThis.kDownloadRange) globalThis.kDownloadRange(from, to, false, `kanakku-${per}`); }
     else if (b.dataset.rpwait || b.dataset.rpses) { if (globalThis.kShowShopSession) { globalThis.kShowShopSession(+(b.dataset.rpwait || b.dataset.rpses)); const r = null; if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
   });
-  const refresh = () => { if ($('#app').dataset.page === 'shop' && !speaking) render(); };
-  document.addEventListener('kanakku:page', (e) => { if (e.detail === 'shop') render(); });
+  const refresh = () => { const pg = $('#app').dataset.page; if ((pg === 'shop' || pg === 'reports') && !speaking) render(); if (globalThis.kRenderHome && pg === 'home') globalThis.kRenderHome(); };
+  document.addEventListener('kanakku:page', (e) => { if (e.detail === 'shop' || e.detail === 'reports') render(); });
+  globalThis.kOwedNow = () => data('today').owedAmt;   // Home shows it under today's profit
   document.addEventListener('kanakku:synced', refresh);
   document.addEventListener('kanakku:data', refresh);
   new MutationObserver(refresh).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   setInterval(refresh, 20000);
   render();
+  if (globalThis.kRenderHome) globalThis.kRenderHome();   // Home's "Owed to you" needs the numbers worked out here
 })();
