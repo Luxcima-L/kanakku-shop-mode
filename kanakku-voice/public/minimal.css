@@ -328,3 +328,39 @@ details.rpwaitbox[open] .rpwaitone svg{transform:rotate(90deg)}
 details.rpwaitbox .rpwaitrow{padding-left:12px}
 .syncbox.srow>span:first-child{color:var(--ink);flex:1}.syncbox.srow>span:first-child small{color:var(--mut)}
 .syncbox.srow .linkbtn,.syncbox.srow .linkbtn span{color:var(--pri);flex:none}
+
+/* delete confirm: red button with white text (was hidden by the plain button style) */
+.btn.hdelgo{background:var(--bad)!important;border-color:var(--bad)!important;color:#fff!important}
+.btn.hdelgo svg{color:#fff}
+.hdel h3{font-size:17px}.hdel p{font-size:13.5px;color:var(--mut)}
+.hdicon{background:transparent;border:1px solid var(--line)}
+
+/* settings rows: no focus box around the dropdown when tapped */
+.sval select:focus,.sval select:focus-visible,#langSel:focus,#langSel:focus-visible{outline:none!important;box-shadow:none!important}
+.srow:focus-within{background:transparent}
+
+/* reports with nothing yet: just the sentence */
+.rpquiet:empty{display:none}
+.rpstory p.rpwaitlang{opacity:.7}
+
+/* Shop Mode review: clean, like a receipt */
+.rvcard{border:0;padding:0;gap:14px;background:transparent;border-radius:0;border-top:1px solid var(--line);padding-top:14px}
+.rvhead{display:flex;align-items:flex-start;gap:10px}.rvhead>div{flex:1;display:flex;flex-direction:column}
+.rvhead b{font-size:17px}.rvhead small{font-size:12px;color:var(--mut)}
+.rvsum{border:0;padding:0;background:transparent}.rvsum svg{display:none}
+.rvsum .rt{font-size:14px;line-height:1.6;color:var(--mut)}
+.rvcard .rows{display:none}
+.rvcard #shopSpeak{margin-top:-8px}
+.rvk{display:block;font-size:10.5px!important;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.rvt b{display:block}
+.rvrow{gap:2px}.rvpen{color:var(--outline)}
+.rvlist>.shopsec{margin:0 0 6px}
+.rvcard details.shopdet{border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;padding:0;background:transparent}
+.rvcard details.shopdet+details.shopdet{border-top:0}
+.rvcard details.shopdet>summary{min-height:46px;font-size:14px;color:var(--ink);opacity:1}
+.rvcard details.shopdet[open]{padding-bottom:12px}
+.rvcard details.shopdet .note{font-size:13px}
+.rvcard .rvbar{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom));grid-template-columns:auto 1fr;gap:12px;align-items:center}
+.rvcard .rvno{padding:0 8px;min-height:44px}
+.rv.unsure small.rvk{color:var(--mut)}
+.hshop .pchead{text-transform:none;letter-spacing:0;font-size:13px}.hshop .pchead b{font-size:14px}
