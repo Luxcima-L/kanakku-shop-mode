@@ -227,7 +227,8 @@
     if (!today) return;
     const t0 = new Date(); t0.setHours(0, 0, 0, 0);
     const todays = all.filter((x) => x.start >= t0.getTime() && x.end).sort((a, b) => b.end - a.end);   // newest first
-    const stat = (x) => x.review && x.review.state === 'saved' ? ['pos', L('சேமித்தது', 'Saved', 'सेव')] : x.review && x.review.state ? ['', x.review.state === 'reviewed' ? L('சரிபார்த்தது', 'Reviewed', 'देखा') : L('சேமிக்கவில்லை', 'Not saved', 'सेव नहीं')] : ['tur', L('சரிபார்க்க', 'To review', 'जाँचें')];
+    const stat = (x) => x.summary && x.summary.empty && !(x.review && x.review.state) ? ['', L('எதுவும் கேட்கவில்லை', 'Nothing heard', 'कुछ नहीं सुना')]   // nothing to review: not counted above either
+      : x.review && x.review.state === 'saved' ? ['pos', L('சேமித்தது', 'Saved', 'सेव')] : x.review && x.review.state ? ['', x.review.state === 'reviewed' ? L('சரிபார்த்தது', 'Reviewed', 'देखा') : L('சேமிக்கவில்லை', 'Not saved', 'सेव नहीं')] : ['tur', L('சரிபார்க்க', 'To review', 'जाँचें')];
     const line1 = (x) => { const sm = x.summary || {}; const t = (sm.summary || sm.summary_en || '').split(/(?<=[.!?।])\s/)[0]; return t || (sm.noBusiness ? L('விற்பனை இல்லை, பேச்சு மட்டும்', 'No sales, only talk', 'कोई बिक्री नहीं') : found(x)); };
     today.innerHTML = todays.length ? `<div class="rpsec"><span>${esc(L('இன்றைய அமர்வுகள்', "Today's sessions", 'आज के सत्र'))}</span></div>${todays.slice(0, 8).map((x) => { const [c, l] = stat(x); return `<button type="button" class="rwrow" data-keep data-rpses="${x.id}"><span><b>${esc(hhmm(x.start))} – ${esc(hhmm(x.end))}</b><small data-keep>${esc(line1(x))}</small></span><em class="${c}">${esc(l)}</em></button>`; }).join('')}` : '';
   }
