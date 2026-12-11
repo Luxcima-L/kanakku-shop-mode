@@ -323,6 +323,7 @@
     const transcript = mergeNotes(heardPieces.filter((p) => p.note || p.error || p.heard || (p.talk && p.talk.length))).map((p) => `<div class="tline"><span class="tt">${esc(p.note ? noteTime(p) : p.time)}</span><div class="tx">${p.note ? `<div class="tbg">${esc(noteLabel(p))}</div>` : p.error ? `<div class="neg">${esc(p.error)}</div>` : (p.talk && p.talk.length) ? p.talk.map((t) => talkLine(t, nameOf)).join('') : speakerLines(p.heard)}</div></div>`).join('');
     $('#shopResult').innerHTML = `<article class="card rvcard"><div class="rvhead"><div><b><span data-l="ta">அமர்வைச் சரிபார்</span><span data-l="en">Review session</span></b>
       <small><span data-l="ta">${esc(hhmm(s.start))} முதல் ${dur} நிமிடம் · ${heardPieces.filter((p) => !p.note).length} பகுதி</span><span data-l="en">${esc(hhmm(s.start))} · ${dur} min · ${heardPieces.filter((p) => !p.note).length} pieces heard</span></small></div>
+      ${on && session && session.id === s.id ? '' : `<button class="hib del rvdel" id="rvDel" type="button" aria-label="${esc(en() ? 'Delete this session' : 'இந்த அமர்வை நீக்கு')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg></button>`}
       <button class="hib" id="shopClose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       ${body}
       <details class="shopdet" data-keep><summary><span data-l="ta">கேட்டது முழுதும்</span><span data-l="en">What was heard</span></summary><div class="tlist">${transcript || '—'}</div></details></article>`;
@@ -489,6 +490,10 @@
     else if (b.id === 'shopClose') { stopSpeaking(); $('#shopResult').innerHTML = ''; shown = null; soFar = null; }
     else if (b.id === 'rvYes') saveReview();
     else if (b.id === 'rvDone') markReviewed();
+    else if (b.id === 'rvDel' && shown) {   // two taps: the first asks, the second deletes the session (saved sales stay in the accounts)
+      if (!b.classList.contains('arm')) { b.classList.add('arm'); b.textContent = en() ? 'Tap again to delete' : 'நீக்க மீண்டும் தட்டுங்கள்'; setTimeout(() => { if (b.isConnected && b.classList.contains('arm')) showSummary(shown); }, 4000); }
+      else { const id = shown.id; stopSpeaking(); globalThis.kShopDelete(id); document.dispatchEvent(new CustomEvent('kanakku:data')); }
+    }
     else if (b.dataset.rvedit != null && shown) { editing = +b.dataset.rvedit; redrawReview(); }
     else if (b.hasAttribute('data-rvcancel') && shown) { editing = -1; redrawReview(); }
     else if (b.id === 'sumLang' && shown) { sumEn = !sumEn; showSummary(shown); }
