@@ -168,9 +168,13 @@
   function drawWaiting(d) {
     const box = $('#shopWaiting'); if (!box) return;
     const list = d.waiting.slice().reverse();
-    box.innerHTML = list.length ? `<div class="rpwaitbox"><p class="rpwaith">${svg('bell')}<span>${esc(L(`${list.length} அமர்வு சேமிக்கக் காத்திருக்கிறது`, `${list.length} session${list.length > 1 ? 's' : ''} waiting for review`, `${list.length} सत्र जाँच के लिए बाकी`))}</span></p>
-      ${list.slice(0, 4).map((x) => `<button type="button" class="rpwaitrow" data-rpwait="${x.id}"><span>${esc(dshort(x.start))} · ${esc(hhmm(x.start))}–${esc(hhmm(x.end || x.start))}</span><b>${esc(L('சரிபார்த்து சேமி', 'Review and save', 'जाँचें और सेव करें'))}</b>${svg('chev')}</button>`).join('')}
-      ${list.length > 4 ? `<p class="note" style="margin:4px 0 0">${esc(L(`மேலும் ${list.length - 4} அமர்வுகள் வரலாறில் உள்ளன`, `${list.length - 4} more in History`, `${list.length - 4} और इतिहास में`))}</p>` : ''}</div>` : '';
+    const label = esc(L(`${list.length} அமர்வு சரிபார்க்கக் காத்திருக்கிறது`, `${list.length} session${list.length > 1 ? 's' : ''} to review`, `${list.length} सत्र जाँच के लिए बाकी`));
+    const rows = list.slice(0, 4).map((x) => `<button type="button" class="rpwaitrow" data-rpwait="${x.id}"><span>${esc(dshort(x.start))} · ${esc(hhmm(x.start))}–${esc(hhmm(x.end || x.start))}</span><b>${esc(L('சரிபார்', 'Review', 'जाँचें'))}</b>${svg('chev')}</button>`).join('')
+      + (list.length > 4 ? `<p class="note" style="margin:4px 0 0">${esc(L(`மேலும் ${list.length - 4} அமர்வுகள் வரலாறில் உள்ளன`, `${list.length - 4} more in History`, `${list.length - 4} और इतिहास में`))}</p>` : '');
+    // one quiet row: a single session opens straight away; several open a short list
+    box.innerHTML = !list.length ? '' : list.length === 1
+      ? `<button type="button" class="rpwaitone" data-rpwait="${list[0].id}"><span>${label}</span><small>${esc(dshort(list[0].start))} · ${esc(hhmm(list[0].start))}</small>${svg('chev')}</button>`
+      : `<details class="rpwaitbox"><summary class="rpwaitone"><span>${label}</span>${svg('chev')}</summary>${rows}</details>`;
   }
 
   /* ---------- Listen ---------- */

@@ -111,7 +111,7 @@
       if (big && big.dataset.state === 'on' + (en() ? 'en' : 'ta')) { big.querySelector('.sbt').textContent = t; big.querySelector('.sbfound').textContent = found; }
       else if (big) {
         big.dataset.state = 'on' + (en() ? 'en' : 'ta');
-        big.innerHTML = `<div class="sbstat"><div><small>${esc(en() ? 'Timer' : 'நேரம்')}</small><b class="num sbt">${esc(t)}</b></div><div><small>${esc(en() ? 'Found' : 'கண்டது')}</small><b class="num sbfound">${esc(found)}</b></div></div>
+        big.innerHTML = `<div class="sbstat"><div><small>${esc(en() ? 'Duration' : 'நேரம்')}</small><b class="num sbt">${esc(t)}</b></div><div><small>${esc(en() ? 'Items found' : 'கண்டவை')}</small><b class="num sbfound">${esc(found)}</b></div></div>
         <button class="btn tur sofarbtn" id="shopSoFar" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>${esc(en() ? 'Hear what was heard so far' : 'இதுவரை கேட்டதைக் கேள்')}</span></button>
         <p class="note" style="margin:0">${esc(en() ? 'Shop Mode keeps listening. Nothing is saved yet: turn it off when you are ready to review and save.' : 'Shop Mode தொடர்ந்து கேட்கும். இன்னும் எதுவும் சேமிக்கவில்லை: சரிபார்த்துச் சேமிக்கத் தயாரானதும் ஆஃப் செய்யுங்கள்.')}</p>`;
       }

@@ -472,7 +472,7 @@ html[data-theme=dark] .rpbtn{background:#1D4ED8}@media (prefers-color-scheme:dar
 .rpli:last-child{border-bottom:0}.rpli b.tur{color:var(--tur)}.rpses b{color:var(--pri);font-weight:600}
 .soonbox{padding:28px 16px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:var(--r-lg)}
 </style>
-<link rel="stylesheet" href="minimal.css?v=202612111310">
+<link rel="stylesheet" href="minimal.css?v=202612111345">
 </head>
 <body>
 <div class="app booting" id="app" data-page="home">
@@ -606,54 +606,40 @@ html[data-theme=dark] .rpbtn{background:#1D4ED8}@media (prefers-color-scheme:dar
 <section class="page" data-page="settings" aria-label="Settings">
   <h2 class="ptitle"><span data-l="ta">அமைப்புகள்</span><span data-l="en">Settings</span></h2>
   <div class="sgroup">
-    <h3><span data-l="ta">ஆப் மொழி</span><span data-l="en">App language</span></h3>
-    <p><span data-l="ta">பட்டன்கள், மெனுக்களை மட்டும் மாற்றும். எந்த மொழியிலும் பேசலாம்.</span><span data-l="en">Changes buttons and menus only. You can still speak in any language.</span></p>
-    <div class="selwrap"><select id="langSel" aria-label="App language">
-      <option value="en">English</option>
-      <option value="ta">தமிழ் (Tamil)</option>
-      <option value="hi">हिन्दी (Hindi)</option>
-    </select></div>
-  </div>
-  <div class="sgroup">
-    <h3><span data-l="ta">தோற்றம்</span><span data-l="en">Theme</span></h3>
-    <div class="segs" id="themeSw" role="group" aria-label="Theme">
+    <h3><span data-l="ta">விருப்பங்கள்</span><span data-l="en">Preferences</span></h3>
+    <div class="slist">
+      <label class="srow" for="langSel"><span><span data-l="ta">ஆப் மொழி</span><span data-l="en">App language</span><small><span data-l="ta">பட்டன்கள் மட்டும். எந்த மொழியிலும் பேசலாம்.</span><span data-l="en">Buttons only. Speak in any language.</span></small></span>
+        <span class="sval" data-keep><select id="langSel" aria-label="App language"><option value="en">English</option><option value="ta">தமிழ் (Tamil)</option><option value="hi">हिन्दी (Hindi)</option></select><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></label>
+      <label class="srow" for="themeSel"><span><span data-l="ta">தோற்றம்</span><span data-l="en">Theme</span></span>
+        <span class="sval" data-keep><select id="themeSel" aria-label="Theme"><option value="system">Phone</option><option value="light">Light</option><option value="dark">Dark</option></select><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></label>
+      <label class="srow" for="modeSel"><span><span data-l="ta">எப்படிப் பேசுவது</span><span data-l="en">How to talk</span></span>
+        <span class="sval" data-keep><select id="modeSel" aria-label="How to talk"><option value="live">Live conversation</option><option value="rec">Record and send</option></select><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></label>
+    </div>
+    <div class="shide" aria-hidden="true"><div class="segs" id="themeSw" role="group" aria-label="Theme">
       <button class="seg" type="button" data-theme-set="system"><span data-l="ta">தானாக</span><span data-l="en">Phone</span></button>
       <button class="seg" type="button" data-theme-set="light"><span data-l="ta">வெளிச்சம்</span><span data-l="en">Light</span></button>
       <button class="seg" type="button" data-theme-set="dark"><span data-l="ta">இருட்டு</span><span data-l="en">Dark</span></button>
-    </div>
-  </div>
-  <div class="sgroup">
-    <h3><span data-l="ta">எப்படிப் பேசுவது</span><span data-l="en">How to talk</span></h3>
-    <div class="segs modesw" id="modeSw" role="group" aria-label="How to talk">
+    </div><div class="segs modesw" id="modeSw" role="group" aria-label="How to talk">
       <button class="seg on" type="button" data-mode="live" aria-pressed="true"><span data-l="ta">நேரடி உரையாடல்</span><span data-l="en">Live conversation</span><small><span data-l="ta">போன் பேசுவது போல்</span><span data-l="en">Like a phone call</span></small></button>
       <button class="seg" type="button" data-mode="rec" aria-pressed="false"><span data-l="ta">பதிவு செய்து அனுப்ப</span><span data-l="en">Record and send</span><small><span data-l="ta">வாய்ஸ் மெசேஜ் போல்</span><span data-l="en">Like a voice note</span></small></button>
-    </div>
+    </div></div>
   </div>
   <div class="sgroup">
-    <h3><span data-l="ta">கணக்கு</span><span data-l="en">Account</span></h3>
-    <div class="who" id="who" hidden><span id="whoName"></span><button type="button" id="logoutBtn"><span data-l="ta">வெளியேறு</span><span data-l="en">Log out</span></button></div>
-  </div>
-  <div class="sgroup">
-    <h3><span data-l="ta">கிளவுட் ஒத்திசைவு</span><span data-l="en">Cloud sync</span></h3>
-    <p><span data-l="ta">உங்கள் கணக்கில் உள்நுழையும் எந்த போனிலும் அதே விற்பனை, வரலாறு, Shop Mode தெரியும். தரவு இந்தியாவில் (மும்பை) பாதுகாப்பாக இருக்கும்.</span><span data-l="en">Log in on any phone and see the same sales, History and Shop Mode. Data is kept safely in India (Mumbai).</span></p>
-    <div class="syncbox"><span id="syncState" data-keep></span><button class="btn" id="syncNow" type="button"><span data-l="ta">இப்போது ஒத்திசை</span><span data-l="en">Sync now</span></button></div>
-  </div>
-  <div class="sgroup">
-    <h3><span data-l="ta">தரவு</span><span data-l="en">Data</span></h3>
-  <button class="btn" type="button" data-dl="all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span data-l="ta">என் தரவைப் பதிவிறக்கு (Excel)</span><span data-l="en">Download my data (Excel)</span></button>
-  <button class="btn reset" id="resetBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>புதுசா தொடங்கு · Start fresh</button>
-  </div>
-  <div class="sgroup">
-    <h3><span data-l="ta">பற்றி</span><span data-l="en">About</span></h3>
+    <h3><span data-l="ta">கணக்கு & தரவு</span><span data-l="en">Account &amp; data</span></h3>
+    <div class="slist">
+      <div class="who srow" id="who" hidden><span><span data-l="ta">கணக்கு</span><span data-l="en">Account</span><small id="whoName"></small></span><button type="button" id="logoutBtn"><span data-l="ta">வெளியேறு</span><span data-l="en">Log out</span></button></div>
+      <div class="syncbox srow"><span><span data-l="ta">கிளவுட் ஒத்திசைவு</span><span data-l="en">Cloud sync</span><small id="syncState" data-keep></small></span><button class="linkbtn" id="syncNow" type="button"><span data-l="ta">இப்போது ஒத்திசை</span><span data-l="en">Sync now</span></button></div>
+      <button class="srow" type="button" data-dl="all"><span><span data-l="ta">தரவைப் பதிவிறக்கு (Excel)</span><span data-l="en">Download data (Excel)</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <details class="srow sabout"><summary><span><span data-l="ta">பற்றி</span><span data-l="en">About</span></span><span class="sval" data-keep><small>Kanakku</small><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></summary>
 <footer>
   <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> உங்கள் கணக்கு இந்த phone-ல மட்டும் · Your sales stay on this device</div>
   <div data-l="ta">குரல் Google Gemini மூலம் பாதுகாப்பா புரிஞ்சுக்கப்படுது; Kanakku அதை சேமிக்காது.</div><div data-l="en">Voice is processed securely by Google Gemini and not stored by Kanakku.</div>
   <div>© 2026 Luxcima L, Kanakku (கணக்கு)</div>
 </footer>
-  <details>
-    <summary>Developer details</summary>
-    <pre id="debug">No test yet.</pre>
-  </details>
+        <details class="sdev"><summary>Developer details</summary><pre id="debug">No test yet.</pre></details>
+      </details>
+    </div>
+    <button class="btn reset" id="resetBtn" type="button">புதுசா தொடங்கு · Start fresh</button>
   </div>
 </section>
 </main>
@@ -680,10 +666,11 @@ html[data-theme=dark] .rpbtn{background:#1D4ED8}@media (prefers-color-scheme:dar
 <script src="app.js?v=202612090832"></script>
 <script src="nav.js?v=202612090832" defer></script>
 <script src="live.js?v=202612090832" defer></script>
-<script src="shop.js?v=202612102140" defer></script>
+<script src="shop.js?v=202612111330" defer></script>
 <script src="history.js?v=202612102115" defer></script>
-<script src="reports.js?v=202612102130" defer></script>
+<script src="reports.js?v=202612111330" defer></script>
 <script src="sync.js?v=202612090832" defer></script>
+<script src="settings.js?v=202612111330" defer></script>
 <script src="hindi.js?v=202612090832" defer></script>
 </body>
 </html>
