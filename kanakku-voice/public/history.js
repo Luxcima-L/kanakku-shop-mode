@@ -115,12 +115,15 @@
       const talk = (x.talk_groups || []).map((g) => `<div class="tgroup"><span><span class="tchip t-${esc(g.topic)}">${esc(TOPIC[g.topic] ? TOPIC[g.topic][en() ? 1 : 0] : g.topic)}</span></span><p>${esc(pickL(g))}</p></div>`).join('');
       const snotes = (x.notes || []).map((n) => `<li>${esc(pickL(n))}</li>`).join('');
       const state = s.review && s.review.state === 'saved' ? L('சேமிக்கப்பட்டது', 'Saved') : s.review && s.review.state === 'discarded' ? L('சேமிக்கவில்லை', 'Not saved') : L('சரிபார்க்க வேண்டும்', 'Waiting for review');
-      return `<div class="pcard hshop"><div class="pchead"><b>Shop Mode · ${esc(hhmm(s.start))}–${esc(hhmm(s.end || s.start))}</b><span class="hacts"><span class="pill ${s.review && s.review.state === 'saved' ? 'up' : 'down'}">${esc(state)}</span><button type="button" class="hib del" data-del="s:${s.id}" aria-label="${esc(L('நீக்கு', 'Delete'))}">${ICON.del}</button></span></div>
-        ${sum ? `<p class="hsum" data-keep>${esc(sum)}</p>` : x.noBusiness ? `<p class="note">${esc(L('விற்பனை எதுவும் கேட்கவில்லை.', 'No sales heard.'))}</p>` : ''}
-        ${talk ? `<p class="shopsec">${esc(L('மற்ற பேச்சு · தலைப்பு வாரியாக', 'Other talk · by topic'))}</p><div class="tgroups" data-keep>${talk}</div>` : ''}
-        ${snotes ? `<p class="shopsec">${esc(L('Gemini குறிப்புகள்', 'Gemini notes'))}</p><ul class="hnotes" data-keep>${snotes}</ul>` : ''}
-        ${heard ? `<details class="box note shopdet" data-keep><summary>${esc(L('கேட்டது எல்லாம்', 'Everything heard'))}</summary><div class="tlist">${heard}</div></details>` : s.slim ? `<p class="note">${esc(L('பழைய அமர்வு: முழு உரை சேமிக்கப்படவில்லை.', 'Older session: the full transcript is no longer kept.'))}</p>` : ''}
-        <button class="btn" type="button" data-sess="${s.id}">${esc(s.review && s.review.state ? L('முழு சுருக்கம், கேட்டது எல்லாம்', 'Full summary and everything heard') : L('சரிபார்த்து சேமி', 'Review and save'))}</button></div>`;
+      const saved = s.review && s.review.state === 'saved', done = s.review && s.review.state;
+      const line = sum || (x.noBusiness ? L('விற்பனை எதுவும் கேட்கவில்லை.', 'No sales heard.') : L('இன்னும் சுருக்கம் இல்லை', 'Not summarised yet'));
+      const more = talk || snotes || heard;
+      // one quiet row per session; tap it to see the summary, review, what was heard and delete
+      return `<details class="hses" data-keep><summary><span class="hsest"><b>${esc(hhmm(s.start))}–${esc(hhmm(s.end || s.start))}</b><small>${esc(line)}</small></span><span class="hsesst ${saved ? 'pos' : done ? '' : 'tur'}">${esc(saved ? L('சேமிக்கப்பட்டது', 'Saved') : done ? L('சேமிக்கவில்லை', 'Not saved') : L('சரிபார்க்க', 'To review'))}</span>${ICON.chev || ''}</summary>
+        <div class="hsesb">${sum ? `<p class="hsum">${esc(sum)}</p>` : ''}${s.slim && !heard ? `<p class="note">${esc(L('பழைய அமர்வு: முழு உரை சேமிக்கப்படவில்லை.', 'Older session: the full transcript is no longer kept.'))}</p>` : ''}
+        <div class="hseslinks"><button class="linkbtn" type="button" data-sess="${s.id}">${esc(done ? L('முழு சுருக்கம் ›', 'Open summary ›') : L('சரிபார்த்து சேமி ›', 'Review and save ›'))}</button>
+        <button type="button" class="hib del" data-del="s:${s.id}" aria-label="${esc(L('நீக்கு', 'Delete'))}">${ICON.del}</button></div>
+        ${more ? `<details class="hheard"><summary>${esc(L('கேட்டது ›', 'What was heard ›'))}</summary>${talk ? `<p class="shopsec">${esc(L('மற்ற பேச்சு', 'Other talk'))}</p><div class="tgroups">${talk}</div>` : ''}${snotes ? `<p class="shopsec">${esc(L('குறிப்புகள்', 'Notes'))}</p><ul class="hnotes">${snotes}</ul>` : ''}${heard ? `<div class="tlist">${heard}</div>` : ''}</details>` : ''}</div></details>`;
     }).join('');
     const talkBlocks = day.talks.slice().sort((a, b) => a.start - b.start).map((t) => {
       const lines = t.lines.filter((l) => l.text).map((l) => `<p class="lline ${l.who === 'you' ? 'you' : 'kanakku'}"><b>${esc(l.who === 'you' ? L('நீங்கள்', 'You') : 'Kanakku')} · ${esc(hhmm(l.t))}</b><span>${esc(l.text)}</span></p>`).join('');
@@ -129,15 +132,15 @@
     }).join('');
     root.innerHTML = `<div class="hdhead"><button class="iconbtn" type="button" data-hback aria-label="${esc(L('பின்', 'Back'))}">${ICON.back}</button>
         <div><b>${esc(dayTitle(key))}</b><small class="${t.profit < 0 ? 'neg' : 'pos'}">${esc(t.profit < 0 ? L('நஷ்டம்', 'Loss') : L('லாபம்', 'Profit'))} ${esc(signed(t.profit))}</small></div>
-        <button class="btn hdlday" type="button" data-dl="${key}">${ICON.dl}<span>${esc(L('பதிவிறக்கு', 'Download'))}</span></button></div>
+        <button class="iconbtn hdlday" type="button" data-dl="${key}" aria-label="${esc(L('பதிவிறக்கு', 'Download'))}">${ICON.dl}</button></div>
       ${chips()}
       ${section(L('விற்பனை', 'Sales'), rs(t.sales), salesRows)}
       ${section(L('கடன் (யார் தர வேண்டும்)', 'Credit (who owes)'), credit.length ? rs(credit.reduce((a, r) => a + (r.amount || 0), 0)) : null, creditRows)}
       ${section(L('பணம் வந்தது, போனது', 'Money in and out'), null, moneyRows)}
       ${section(L('குறிப்புகள்', 'Notes'), null, noteRows)}
-      ${shopBlocks ? `<div class="hsec"><div class="sechead"><h3>Shop Mode</h3></div>${shopBlocks}</div>` : ''}
+      ${shopBlocks ? `<div class="hsec"><div class="sechead"><h3>Shop Mode · ${day.sessions.length} ${esc(day.sessions.length === 1 ? L('அமர்வு', 'session') : L('அமர்வுகள்', 'sessions'))}</h3></div><div class="hseslist">${shopBlocks}</div></div>` : ''}
       ${talkBlocks ? `<div class="hsec"><div class="sechead"><h3>${esc(L('உரையாடல்கள்', 'Conversations'))}</h3></div>${talkBlocks}</div>` : ''}
-      ${salesRows.length || creditRows.length || moneyRows.length || noteRows.length || shopBlocks || talkBlocks ? `<button type="button" class="btn hdelday" data-del="d:${key}">${ICON.del}${esc(L('இந்த நாளின் எல்லாவற்றையும் நீக்கு', 'Delete everything on this day'))}</button>` : ''}
+      ${salesRows.length || creditRows.length || moneyRows.length || noteRows.length || shopBlocks || talkBlocks ? `<button type="button" class="btn hdelday" data-del="d:${key}">${ICON.del}${esc(L('இந்த நாளை நீக்கு', 'Delete this day'))}</button>` : ''}
       ${!salesRows.length && !creditRows.length && !moneyRows.length && !noteRows.length && !shopBlocks && !talkBlocks ? `<div class="empty">${esc(L('இந்த வடிகட்டியில் எதுவும் இல்லை.', 'Nothing here for this filter.'))}</div>` : ''}`;
   }
   function render() { if (openDay) renderDay(openDay); else renderList(); }

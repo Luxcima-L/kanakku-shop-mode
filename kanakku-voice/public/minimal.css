@@ -364,3 +364,26 @@ details.rpwaitbox .rpwaitrow{padding-left:12px}
 .rvcard .rvno{padding:0 8px;min-height:44px}
 .rv.unsure small.rvk{color:var(--mut)}
 .hshop .pchead{text-transform:none;letter-spacing:0;font-size:13px}.hshop .pchead b{font-size:14px}
+
+/* History day: one quiet row per Shop Mode session, tap to open */
+.hdhead .hdlday{width:36px;height:36px;border:0;background:transparent;color:var(--mut)}
+.hseslist{border-top:1px solid var(--line)}
+.hses{border-bottom:1px solid var(--line)}
+.hses>summary{display:flex;align-items:center;gap:10px;padding:12px 0;list-style:none;cursor:pointer;color:var(--ink);opacity:1;font-size:14px}
+.hses>summary::-webkit-details-marker{display:none}
+.hsest{flex:1;min-width:0;display:flex;flex-direction:column}.hsest b{font-size:14.5px}
+.hsest small{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hses[open] .hsest small{display:none}
+.hsesst{font-size:11.5px;color:var(--mut);flex:none}.hsesst.tur{color:var(--tur)}.hsesst.pos{color:var(--ok)}
+.hses>summary>svg{width:16px;height:16px;color:var(--outline);flex:none;transition:transform .15s}
+.hses[open]>summary>svg{transform:rotate(90deg)}
+.hsesb{padding:0 0 12px;display:flex;flex-direction:column;gap:6px}
+.hsesb .hsum{font-size:13.5px;line-height:1.6;color:var(--mut);margin:0}
+.hseslinks{display:flex;align-items:center;gap:8px}.hseslinks .linkbtn{font-size:13.5px}.hseslinks .hib{margin-left:auto}
+.hheard>summary{font-size:13.5px;color:var(--mut);opacity:1;list-style:none;cursor:pointer;padding:4px 0}
+.hheard>summary::-webkit-details-marker{display:none}
+.hheard[open]>summary{color:var(--ink)}
+.hheard .tgroups,.hheard .tlist{margin-top:6px}
+.htalk{border-top:0}
+.hsec .sechead{margin-bottom:-4px}
+.hdelday{font-size:13.5px}
