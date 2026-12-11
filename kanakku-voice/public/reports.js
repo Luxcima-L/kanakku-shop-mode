@@ -216,13 +216,14 @@
   function renderShop() {
     const d = data('today'), box = $('#shopWaiting'), today = $('#shopToday'); if (!box) return;
     const all = (globalThis.kShopSessions ? globalThis.kShopSessions() : []);
-    const list = d.waiting.slice().reverse();
+    const t00 = new Date(); t00.setHours(0, 0, 0, 0);
+    const list = d.waiting.filter((x) => x.start >= t00.getTime()).sort((a, b) => b.end - a.end);   // today only, newest first: the same sessions as the list below
     const last = all.filter((x) => x.summary && !x.summary.error && x.end).slice(-1)[0];
     const bell = '<svg class="rwi tur" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/></svg>';
     const clock = '<svg class="rwi pri" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg>';
     const found = (x) => { const n = ((x.summary && x.summary.items) || []).length; return n ? `${n} ${L('கண்டவை', n === 1 ? 'item found' : 'items found', 'मिले')}` : L('விற்பனை இல்லை', 'no sales', 'कोई बिक्री नहीं'); };
     box.innerHTML = list.length
-      ? `<button type="button" class="rwone" data-keep data-rpwait="${list[0].id}">${bell}<span><b>${esc(L(`${list.length} அமர்வு சரிபார்க்க`, `${list.length} session${list.length > 1 ? 's' : ''} to review`, `${list.length} सत्र जाँच के लिए`))}</b><small>${esc(dshort(list[0].start))} · ${esc(hhmm(list[0].start))}–${esc(hhmm(list[0].end || list[0].start))} · ${esc(found(list[0]))}</small></span>${svg('chev')}</button>`
+      ? `<button type="button" class="rwone" data-keep data-rpwait="${list[0].id}">${bell}<span><b>${esc(L(`${list.length} அமர்வு சரிபார்க்க`, `${list.length} session${list.length > 1 ? 's' : ''} to review`, `${list.length} सत्र जाँच के लिए`))}</b><small>${esc(dshort(list[0].start))} · ${esc(hhmm(list[0].start))}–${esc(hhmm(list[0].end || list[0].start))} · ${esc(!list[0].summary || list[0].summary.error ? L('சுருக்கம் இன்னும் இல்லை', 'no summary yet', 'सारांश अभी नहीं') : found(list[0]))}</small></span>${svg('chev')}</button>`
       : last ? `<button type="button" class="rwone" data-keep data-rpses="${last.id}">${clock}<span><b>${esc(L('கடைசி சுருக்கம்', 'Open last summary', 'पिछला सारांश'))}</b><small>${esc(dshort(last.start))} · ${esc(hhmm(last.start))}–${esc(hhmm(last.end))}</small></span>${svg('chev')}</button>` : '';
     if (!today) return;
     const t0 = new Date(); t0.setHours(0, 0, 0, 0);
