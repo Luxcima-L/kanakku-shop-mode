@@ -51,6 +51,8 @@ public class ShopListenerPlugin extends Plugin {
         i.putExtra("origin", origin);
         i.putExtra("products", call.getString("products", "[]"));
         Integer sec = call.getInt("pieceSec", 30); i.putExtra("pieceSec", sec == null ? 30 : sec);
+        Boolean cap = call.getBoolean("captions", false); i.putExtra("captions", cap != null && cap);
+        i.putExtra("captionLang", call.getString("captionLang", "en-IN"));
         ContextCompat.startForegroundService(getContext(), i);
         JSObject r = new JSObject(); r.put("started", true); call.resolve(r);
     }
@@ -69,6 +71,19 @@ public class ShopListenerPlugin extends Plugin {
         r.put("running", ShopListenService.running);
         r.put("startedAt", ShopListenService.startedAt);
         r.put("finished", p.getBoolean("finished", false));
+        call.resolve(r);
+    }
+
+    // Live captions: the words the phone's speech recognizer heard so far (shown while Shop Mode listens).
+    @PluginMethod
+    public void captions(PluginCall call) {
+        JSObject r = new JSObject();
+        JSArray f = new JSArray();
+        synchronized (ShopListenService.capFinal) { for (String t : ShopListenService.capFinal) f.put(t); }
+        r.put("final", f);
+        r.put("live", ShopListenService.capLive);
+        r.put("error", ShopListenService.capError);
+        r.put("supported", Build.VERSION.SDK_INT >= 33);
         call.resolve(r);
     }
 

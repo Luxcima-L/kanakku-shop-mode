@@ -45,6 +45,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Microphone: for talking to Kanakku (asked only when the owner taps the mic) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Shop Mode: keep listening with the phone locked, with a visible notification -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

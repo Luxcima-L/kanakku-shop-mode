@@ -25,7 +25,7 @@
   const showNote = () => {
     if (!note || !speedSel) return; const v = speedSel.value, i = ix();
     const ok = globalThis.kCaptionsOk ? globalThis.kCaptionsOk() : false;
-    note.textContent = v === 'live' ? (ok ? ['Words show while you speak. Sales are still checked every 30 seconds.', 'பேசும்போதே எழுத்து வரும். விற்பனை 30 வினாடிக்கு ஒருமுறை சரிபார்க்கப்படும்.', 'बोलते समय शब्द दिखेंगे। बिक्री हर 30 सेकंड जाँची जाएगी।'][i] : ['Live captions work in Chrome on a computer. On this phone Shop Mode updates every 30 seconds.', 'நேரலை எழுத்து கணினியில் Chrome-இல் மட்டும். இந்த ஃபோனில் 30 வினாடிக்கு ஒருமுறை.', 'लाइव कैप्शन कंप्यूटर के Chrome में चलते हैं। इस फ़ोन पर हर 30 सेकंड।'][i])
+    note.textContent = v === 'live' ? (ok ? ['Words show while you speak. Sales are still checked every 30 seconds.', 'பேசும்போதே எழுத்து வரும். விற்பனை 30 வினாடிக்கு ஒருமுறை சரிபார்க்கப்படும்.', 'बोलते समय शब्द दिखेंगे। बिक्री हर 30 सेकंड जाँची जाएगी।'][i] : ['Live captions work in the Kanakku app (Android 13 or newer) or Chrome on a computer. Here Shop Mode updates every 30 seconds.', 'நேரலை எழுத்து Kanakku app-இல் (Android 13+) அல்லது கணினி Chrome-இல் வேலை செய்யும். இங்கே 30 வினாடிக்கு ஒருமுறை.', 'लाइव कैप्शन Kanakku ऐप (Android 13+) या कंप्यूटर के Chrome में चलते हैं। यहाँ हर 30 सेकंड।'][i])
       : v === '10' ? ['Faster text. Changes start the next time you turn on Shop Mode.', 'வேகமான எழுத்து. அடுத்த முறை Shop Mode ஆன் செய்யும்போது மாறும்.', 'तेज़ टेक्स्ट। अगली बार शॉप मोड चालू करने पर लागू।'][i] : '';
   };
   if (speedSel) {

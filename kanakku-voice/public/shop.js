@@ -105,7 +105,7 @@
   const pieceMs = () => (speed() === '10' ? 10000 : 30000);
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   // Phones give the mic to one listener at a time, so live captions run only on a computer, where they never take sound away from Shop Mode
-  globalThis.kCaptionsOk = () => !!SR && !/Android|iPhone|iPad/i.test(navigator.userAgent) && !nativeL;
+  globalThis.kCaptionsOk = () => !!nativeL || (!!SR && !/Android|iPhone|iPad/i.test(navigator.userAgent));
   const CAPLANG = { ta: 'ta-IN', hi: 'hi-IN', en: 'en-IN', te: 'te-IN', kn: 'kn-IN', ml: 'ml-IN', bn: 'bn-IN', mr: 'mr-IN', gu: 'gu-IN', pa: 'pa-IN', ur: 'ur-IN' };
   let cap = null, capFinal = [], capLive = '';
   function startCaptions() {
@@ -120,7 +120,20 @@
       cap.start();
     } catch (e) { cap = null; }
   }
-  function stopCaptions() { const c = cap; cap = null; capFinal = []; capLive = ''; try { if (c) c.stop(); } catch (e) { /* ignore */ } }
+  let capPoll = null, capErr = '';
+  function startNativeCaptions() {   // the Android app: its listener feeds the same sound to the phone's speech recognizer; we just read the words
+    if (speed() !== 'live' || !nativeL) return;
+    cap = { native: true }; capFinal = []; capLive = ''; capErr = '';
+    capPoll = setInterval(async () => {
+      try { const r = await nativeL.captions(); capFinal = Array.isArray(r.final) ? r.final.slice(-3) : []; capLive = r.live || ''; capErr = r.supported === false ? 'old' : (r.error || ''); }
+      catch (e) { capErr = 'app'; }   // an older Kanakku app without captions
+      render();
+    }, 700);
+  }
+  function stopCaptions() { const c = cap; cap = null; capFinal = []; capLive = ''; capErr = ''; clearInterval(capPoll); capPoll = null; try { if (c && c.stop) c.stop(); } catch (e) { /* ignore */ } }
+  const capNote = () => capErr === 'language' ? (en() ? 'Captions for this language are not available on this phone. Shop Mode still works.' : 'இந்த மொழிக்கு எழுத்து இந்த ஃபோனில் இல்லை. Shop Mode வேலை செய்யும்.')
+    : capErr ? (en() ? 'Live captions need the latest Kanakku app on Android 13 or newer. Shop Mode still works.' : 'நேரலை எழுத்துக்கு புதிய Kanakku app (Android 13+) தேவை. Shop Mode வேலை செய்யும்.') : '';
+  const capLangCode = () => { const last = load().filter((x) => x.summary && x.summary.spoken_language).slice(-1)[0]; return CAPLANG[(last && last.summary.spoken_language) || globalThis.KUI || 'en'] || 'en-IN'; };
 
   /* ---------- the card ---------- */
   function setStatus(ta, e) { const el = $('#shopState'); if (el) el.innerHTML = `<span data-l="ta">${esc(ta)}</span><span data-l="en">${esc(e)}</span>`; }
@@ -149,7 +162,7 @@
     }
     const last = $('#shopLast'); if (!last) return;
     const recent = on && session ? mergeNotes(session.pieces).slice(-3).reverse() : [];
-    const wait = on && session && cap ? `<div class="shoprow caprow" data-keep><b>${esc(en() ? 'Live' : 'நேரலை')}</b> <div class="capx">${capFinal.map((t) => `<span>${esc(t)}</span>`).join(' ')} <span class="capi">${esc(capLive || (capFinal.length ? '' : (en() ? 'Listening… start talking' : 'கேட்கிறது… பேசுங்கள்')))}</span></div></div>` : on && session ? (() => { const left = (pieceMs() / 1000) - (Math.floor((Date.now() - session.start) / 1000) % (pieceMs() / 1000)); return `<div class="shoprow"><b>${esc(hhmm(Date.now()))}</b> <small>${esc(en() ? `Listening… what Kanakku hears shows here about every ${pieceMs() / 1000} seconds (next piece in ${left} s).` : `கேட்கிறது… Kanakku கேட்டது சுமார் ${pieceMs() / 1000} வினாடிக்கு ஒருமுறை இங்கே வரும் (அடுத்தது ${left} வினாடியில்).`)}</small></div>`; })() : '';
+    const wait = on && session && cap && capErr ? `<div class="shoprow" data-keep><b>${esc(hhmm(Date.now()))}</b> <small>${esc(capNote())}</small></div>` : on && session && cap ? `<div class="shoprow caprow" data-keep><b>${esc(en() ? 'Live' : 'நேரலை')}</b> <div class="capx">${capFinal.map((t) => `<span>${esc(t)}</span>`).join(' ')} <span class="capi">${esc(capLive || (capFinal.length ? '' : (en() ? 'Listening… start talking' : 'கேட்கிறது… பேசுங்கள்')))}</span></div></div>` : on && session ? (() => { const left = (pieceMs() / 1000) - (Math.floor((Date.now() - session.start) / 1000) % (pieceMs() / 1000)); return `<div class="shoprow"><b>${esc(hhmm(Date.now()))}</b> <small>${esc(en() ? `Listening… what Kanakku hears shows here about every ${pieceMs() / 1000} seconds (next piece in ${left} s).` : `கேட்கிறது… Kanakku கேட்டது சுமார் ${pieceMs() / 1000} வினாடிக்கு ஒருமுறை இங்கே வரும் (அடுத்தது ${left} வினாடியில்).`)}</small></div>`; })() : '';
     last.innerHTML = wait + recent.map((p) => `<div class="shoprow"><b>${esc(p.note ? noteTime(p) : p.time)}</b> ${p.note ? `<small>${esc(noteLabel(p))}</small>` : p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
       ? p.items.slice(0, 4).map((i) => `<span class="tchip k-${esc(i.kind)}">${esc(i.kind)}${i.product ? ' · ' + esc(i.product) : ''}${i.qty ? ' ×' + esc(i.qty) : ''}${i.total || i.price_each ? ' · ' + rs(i.total || i.price_each) : ''}</span>`).join(' ')
       : (p.heard ? `<div class="spklist">${speakerLines(p.heard, 220)}</div>` : `<small>${esc(en() ? '(no speech)' : '(பேச்சு இல்லை)')}</small>`)}</div>`).join('');
@@ -223,10 +236,10 @@
       stream = null;
       try {
         await nativeL.drain();   // clear anything old
-        await nativeL.start({ origin: location.origin, products: JSON.stringify(products()), pieceSec: pieceMs() / 1000 });
+        await nativeL.start({ origin: location.origin, products: JSON.stringify(products()), pieceSec: pieceMs() / 1000, captions: speed() === 'live', captionLang: capLangCode() });
         on = true; nativeOn = true; globalThis.kShopOn = true;
         session = { id: Date.now(), start: Date.now(), end: null, pieces: [], summary: null, native: true };
-        saveSession(); poll = setInterval(async () => { const r = await pull(); if (r && !r.running && on) turnOff(true); }, 4000);
+        saveSession(); poll = setInterval(async () => { const r = await pull(); if (r && !r.running && on) turnOff(true); }, 4000); startNativeCaptions();
         clock = setInterval(render, 1000); render();
         if (app) app.status(en() ? 'Shop Mode is on. You can lock the phone or use other apps.' : 'Shop Mode ஆன். போனை லாக் செய்யலாம், வேறு app பயன்படுத்தலாம்.', false, 'ok');
         return;
@@ -244,7 +257,7 @@
   async function turnOff(fromNotification) {
     clearOnBanner();
     if (nativeOn) {
-      on = false; nativeOn = false; globalThis.kShopOn = false; clearInterval(clock); clearInterval(poll);
+      on = false; nativeOn = false; globalThis.kShopOn = false; clearInterval(clock); clearInterval(poll); stopCaptions(); autoSpeak = true;
       if (!session) { render(); return; }
       setStatus('கடைசி பகுதியை அனுப்புகிறது…', 'Sending the last piece…'); showWorking();
       if (!fromNotification) { try { await nativeL.stop(); } catch (e) { /* ignore */ } }
@@ -255,7 +268,7 @@
       await summarize(session); return;
     }
     on = false; globalThis.kShopOn = false;
-    clearTimeout(pieceTimer); clearInterval(clock); clearInterval(levelTimer); stopCaptions();
+    clearTimeout(pieceTimer); clearInterval(clock); clearInterval(levelTimer); stopCaptions(); autoSpeak = true;
     try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { /* ignore */ }   // sends the last piece
     try { if (stream) stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
     try { if (actx) actx.close(); } catch (e) { /* ignore */ }
@@ -269,18 +282,20 @@
     await Promise.allSettled([...pending]);
     await summarize(session);
   }
+  let autoSpeak = false;   // set when the owner turns Shop Mode off: the summary is read out as soon as it is ready
+  function speakIfAsked(s) { if (!autoSpeak) return; autoSpeak = false; const x = s.summary || {}; if (!x.error && (x.summary || x.summary_en) && !document.hidden) { try { speakSummary(s); } catch (e) { /* ignore */ } } }
   async function summarize(s) {
     // A whole day (10-12 hours) fits: only pieces where Gemini found something are sent, with a short part of what was heard.
     // TEST: every piece with any talk is sent (business and all other talk), in compact form so a whole day still fits.
     const pieces = s.pieces.filter((p) => !p.skipped && !p.error && !p.note && (p.heard || (p.items && p.items.length))).map((p) => ({ time: p.time, heard: (p.heard || '').slice(0, 400), items: p.items || [], talk: (p.talk || []).slice(0, 12) }));
-    if (!pieces.length) { s.summary = s.pieces.some((p) => p.heard) ? { noBusiness: true } : { empty: true }; saveSession(); showSummary(s); render(); setStatus('ஆஃப். சுருக்கம் கீழே உள்ளது.', 'Off. The summary is below.'); return; }
+    if (!pieces.length) { autoSpeak = false; s.summary = s.pieces.some((p) => p.heard) ? { noBusiness: true } : { empty: true }; saveSession(); showSummary(s); render(); setStatus('ஆஃப். சுருக்கம் கீழே உள்ளது.', 'Off. The summary is below.'); return; }
     try {
       const r = await fetch('/api/shop-summary', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pieces, products: products(), lang: mainLang(pieces) }) });
       const d = await r.json().catch(() => null);
       if (!r.ok || !d) throw new Error((d && d.error) || 'Gemini error');
       s.summary = d;
     } catch (e) { s.summary = { error: String(e.message || e).slice(0, 120) }; }
-    saveSession(); showSummary(s); render();
+    saveSession(); showSummary(s); render(); speakIfAsked(s);
     setStatus('ஆஃப். சுருக்கம் கீழே உள்ளது.', 'Off. The summary is below.');
   }
 

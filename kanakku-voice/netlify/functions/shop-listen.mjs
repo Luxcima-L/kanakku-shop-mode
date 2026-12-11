@@ -112,7 +112,7 @@ export default async (req) => {
   if (file.size > MAX_BYTES) return fail(413, "Piece too long.");
   if (file.type && !/^audio\/|^video\/webm|^video\/mp4/.test(file.type)) return fail(415, "Unsupported audio");
   const base = (file.type || "audio/webm").split(";")[0].trim().toLowerCase();
-  const mime = base.includes("mp4") || base.includes("m4a") ? "audio/m4a" : base.includes("ogg") ? "audio/ogg" : "audio/webm";
+  const mime = base.includes("mp4") || base.includes("m4a") ? "audio/m4a" : base.includes("ogg") ? "audio/ogg" : base.includes("wav") ? "audio/wav" : "audio/webm";   // wav: phone pieces recorded with live captions on
   const bytes = Buffer.from(await file.arrayBuffer());
 
   const known = products.length
