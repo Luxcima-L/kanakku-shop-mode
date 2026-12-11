@@ -98,8 +98,9 @@ public class ShopListenService extends Service {
     private ParcelFileDescriptor pipeRead;
     // Sound for the captions goes through a small queue, so a slow recognizer never holds up the recording,
     // and old sound is thrown away (captions must be about what is said NOW, not 5 seconds ago).
-    private final LinkedBlockingQueue<byte[]> capQ = new LinkedBlockingQueue<>(15);   // at most 1.5 s waiting
+    private final LinkedBlockingQueue<byte[]> capQ = new LinkedBlockingQueue<>(5);   // at most 0.5 s waiting
     private Thread pipeThread;
+    private boolean onDevice = true;   // the phone's own recognizer first (fast, no internet wait); the cloud one if it lacks the language
 
     // Every second: is the phone playing a video or music, is a call on, and is anyone speaking?
     private final Runnable mediaCheck = new Runnable() {
@@ -389,6 +390,7 @@ public class ShopListenService extends Service {
     private void stopCaptionAudio() {
         AudioRecord r = rec; rec = null;
         try { if (r != null) { r.stop(); r.release(); } } catch (Exception ignored) { }
+        onDevice = true;
         try { if (recThread != null) recThread.join(500); } catch (Exception ignored) { }
         try { if (pipeThread != null) pipeThread.interrupt(); } catch (Exception ignored) { }
         capQ.clear();
@@ -404,14 +406,19 @@ public class ShopListenService extends Service {
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
             pipeRead = pipe[0];
             pipeOut = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]);
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            boolean dev = onDevice && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this);
+            recognizer = dev ? SpeechRecognizer.createOnDeviceSpeechRecognizer(this) : SpeechRecognizer.createSpeechRecognizer(this);
+            final boolean usingDevice = dev;
             recognizer.setRecognitionListener(new RecognitionListener() {
                 @Override public void onPartialResults(Bundle b) { String t = best(b); if (t != null) capLive = t; }
                 @Override public void onSegmentResults(Bundle b) { addFinal(best(b)); }
                 @Override public void onResults(Bundle b) { addFinal(best(b)); handler.postDelayed(ShopListenService.this::restartRecognizer, 50); }
                 @Override public void onEndOfSegmentedSession() { handler.postDelayed(ShopListenService.this::restartRecognizer, 300); }
                 @Override public void onError(int error) {
-                    if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) { capError = "language"; return; }
+                    if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE || (usingDevice && error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED)) {
+                        if (usingDevice) { onDevice = false; handler.postDelayed(ShopListenService.this::restartRecognizer, 100); return; }   // try the cloud recognizer
+                        capError = "language"; return;
+                    }
                     handler.postDelayed(ShopListenService.this::restartRecognizer, 250);
                 }
                 @Override public void onReadyForSpeech(Bundle b) { capError = ""; }

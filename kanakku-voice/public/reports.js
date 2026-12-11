@@ -226,7 +226,7 @@
       : last ? `<button type="button" class="rwone" data-keep data-rpses="${last.id}">${clock}<span><b>${esc(L('கடைசி சுருக்கம்', 'Open last summary', 'पिछला सारांश'))}</b><small>${esc(dshort(last.start))} · ${esc(hhmm(last.start))}–${esc(hhmm(last.end))}</small></span>${svg('chev')}</button>` : '';
     if (!today) return;
     const t0 = new Date(); t0.setHours(0, 0, 0, 0);
-    const todays = all.filter((x) => x.start >= t0.getTime() && x.end).sort((a, b) => b.end - a.end);   // newest first
+    const todays = all.filter((x) => x.start >= t0.getTime() && x.end && !(x.summary && x.summary.empty)).sort((a, b) => b.end - a.end);   // newest first
     const stat = (x) => x.summary && x.summary.empty && !(x.review && x.review.state) ? ['', L('எதுவும் கேட்கவில்லை', 'Nothing heard', 'कुछ नहीं सुना')]   // nothing to review: not counted above either
       : x.review && x.review.state === 'saved' ? ['pos', L('சேமித்தது', 'Saved', 'सेव')] : x.review && x.review.state ? ['', x.review.state === 'reviewed' ? L('சரிபார்த்தது', 'Reviewed', 'देखा') : L('சேமிக்கவில்லை', 'Not saved', 'सेव नहीं')] : ['tur', L('சரிபார்க்க', 'To review', 'जाँचें')];
     const line1 = (x) => { const sm = x.summary || {}; const t = (sm.summary || sm.summary_en || '').split(/(?<=[.!?।])\s/)[0]; return t || (sm.noBusiness ? L('விற்பனை இல்லை, பேச்சு மட்டும்', 'No sales, only talk', 'कोई बिक्री नहीं') : found(x)); };
