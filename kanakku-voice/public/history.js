@@ -113,7 +113,8 @@
     ].sort((a, b) => a.ts - b.ts).map((x) => x.html);
     const creditRows = credit.map((r) => row('shop', r.person || r.product || L('ஒருவர்', 'Someone'), `${esc(hhmm(r.ts))} • ${esc(r.detail || r.words || '')}`, r.amount != null ? rs(r.amount) : null, 'tur', acts('r', r.id)));
     const noteRows = notes.map((r) => row('shop', r.detail || r.words || '', esc(hhmm(r.ts)), null, '', acts('r', r.id)));
-    const shopBlocks = day.sessions.map((s) => {
+    const lastTalk = (s) => s.end || Math.max(s.start, ...(s.pieces || []).map((p) => p.at || 0));   // when the last words were heard
+    const shopBlocks = day.sessions.slice().sort((a, b) => lastTalk(b) - lastTalk(a)).map((s) => {   // newest first
       const x = s.summary || {}, sum = x.summary || (en() ? (x.summary_en || x.summary_ta) : (x.summary_ta || x.summary_en));
       const nameOf = speakerNamer();
       const heard = (s.pieces || []).filter((p) => p.heard || (p.talk && p.talk.length)).map((p) => `<div class="tline"><span class="tt">${esc(p.time)}</span><div class="tx">${(p.talk && p.talk.length) ? p.talk.map((t) => talkLine(t, nameOf)).join('') : speakerLines(p.heard)}</div></div>`).join('');
