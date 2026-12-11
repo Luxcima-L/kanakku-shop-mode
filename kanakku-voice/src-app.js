@@ -135,7 +135,11 @@ function parse(text,products){
     d.label=found.p.name+' stock';d.amount=each!=null?each*(q?q.v:1):tag?tag.v*(q&&tag.v<q.v?q.v:1):null;
     if(d.amount==null)d.need='amount';return d;
   }
-  let price=eaI>=0?near(eaI,5,2):null;   // "150 each", "each 150" or "150 rupees each"
+  // "800 each" or "800 rupees each": the number right before 'each' is the price. Only look after it ("each 800") when there is none,
+  // or "800 each, bought at 550" would take 550 as the selling price.
+  const eachBefore=eaI>=0?nums.find(n=>free(n)&&(n.j===eaI-1||(n.j===eaI-2&&has(toks[eaI-1]||'',KW.rupee)))):null;
+  if(eachBefore)used.add(eachBefore);
+  let price=eachBefore?eachBefore.v:eaI>=0?near(eaI,5,2):null;   // "150 each", "each 150" or "150 rupees each"
   // 'bought for X' inside a sale sentence -> update cost price
   if(si>=0&&ci>=0&&d.newCost==null){const rt=nums.find(n=>free(n)&&rupeeTagged(n)&&n.i>ci&&n.i<=ci+7);if(rt){used.add(rt);d.newCost=rt.v}else{const cv=near(ci,6,1);if(cv!=null)d.newCost=cv}}
   if(si>=0&&ei>=0&&d.newCost==null){const cv=near(ei,3,4);if(cv!=null)d.newCost=cv}
