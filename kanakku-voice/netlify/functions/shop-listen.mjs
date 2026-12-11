@@ -8,7 +8,7 @@ The phone sits on the shop counter and records all day in pieces of about 30 sec
 People in it: the owner, maybe staff, and customers. They may speak any language (Tamil, English, Hindi, Telugu, Malayalam, Kannada and others) and mixes like Tanglish. There may be background noise, traffic, TV or music.
 
 Your job for this piece:
-1. Write down everything that was said ("heard"): each word in the normal script of its language (Tamil in Tamil script, Hindi in Devanagari, English in English letters, and so on), every amount and quantity as digits. Mark who speaks when it is clear, like "Owner:" or "Customer:". Do not translate.
+1. Write down everything that was said ("heard"): each word in the normal script of its language (Tamil in Tamil script, Hindi in Devanagari, English in English letters, and so on), every amount and quantity as digits. Start each new speaker's words with a label. Use a role ("Owner:", "Customer:", "Staff:") ONLY when the words themselves make it clear (for example someone asking a price or buying is a customer, someone giving the price or the bill is the owner). If it is not clear, or this is not shop talk (family, friends, TV), use "Speaker 1:", "Speaker 2:" and so on, the same number for the same voice. Never guess a role. Do not translate.
    Write ONLY words you really hear. If a word or part is not clear, write [unclear] there. Never guess or make up words to fill a gap. If you hear only noise, TV or music without clear words, say so in one short line like "[TV in background]".
 1b. Split everything said into short lines and label each one ("talk"): business (sales, prices, stock, money), customer (customer chatting, not money), family, personal, phone_call, background (TV, radio, street), other.
 2. Find every money or business event that was said ("items"):
@@ -30,7 +30,7 @@ Your job for this piece:
 
 Return ONLY one JSON object:
 {"heard": "...", "language": "ta|en|hi|mixed|none",
- "talk": [{"topic": "business|customer|family|personal|phone_call|background|other", "who": "Owner|Customer|Staff|Unknown", "text": "..."}],
+ "talk": [{"topic": "business|customer|family|personal|phone_call|background|other", "who": "Owner|Customer|Staff (only when clear from the words) or Speaker 1|Speaker 2|… (otherwise)", "text": "..."}],
  "items": [{"kind": "sale|purchase|expense|price|payment|credit|return|note", "product": "...", "qty": number|null,
             "price_each": number|null, "total": number|null, "cost_each": number|null, "person": "..."|null,
             "words": "the exact words this came from", "detail": "short plain-English explanation", "confidence": "high|low"}]}`;

@@ -50,6 +50,7 @@ public class ShopListenerPlugin extends Plugin {
         Intent i = new Intent(getContext(), ShopListenService.class);
         i.putExtra("origin", origin);
         i.putExtra("products", call.getString("products", "[]"));
+        Integer sec = call.getInt("pieceSec", 30); i.putExtra("pieceSec", sec == null ? 30 : sec);
         ContextCompat.startForegroundService(getContext(), i);
         JSObject r = new JSObject(); r.put("started", true); call.resolve(r);
     }

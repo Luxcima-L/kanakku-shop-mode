@@ -7,7 +7,7 @@
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
-  const KEY = 'kanakku-shop-v1', PIECE_MS = 30000, FULL_SESSIONS = 3, KEEP_DAYS = 30, REC_KEY = 'kanakku-records-v1';
+  const KEY = 'kanakku-shop-v1', FULL_SESSIONS = 3, KEEP_DAYS = 30, REC_KEY = 'kanakku-records-v1';
   const en = () => (globalThis.KLANG || 'ta') === 'en';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rs = (n) => (n == null ? '—' : '₹' + Math.round(n).toLocaleString('en-IN'));
@@ -34,7 +34,7 @@
   const noteTime = (p) => (p.count > 1 ? `${p.time}–${p.endTime}` : p.time);
   const noteLabel = (p) => noteText(p.note) + (p.count > 1 ? ` · ${p.count} ${en() ? 'pieces' : 'பகுதி'}` : '');
   // "Speaker 1: … Speaker 2: …" → one line per speaker
-  const speakerLines = (txt, max) => { let t = String(txt || '').trim(); if (max && t.length > max) t = t.slice(0, max) + '…'; return t.split(/(?=Speaker\s*\d+\s*:)/).map((x) => x.trim()).filter(Boolean).map((x) => { const m = x.match(/^(Speaker\s*\d+)\s*:\s*(.*)$/s); return `<div class="spk">${m ? `<span class="who">${esc(m[1])}:</span> ${esc(m[2])}` : esc(x)}</div>`; }).join(''); };
+  const speakerLines = (txt, max) => { let t = String(txt || '').trim(); if (max && t.length > max) t = t.slice(0, max) + '…'; return t.split(/(?=(?:Speaker\s*\d+|Owner|Customer|Staff)\s*:)/).map((x) => x.trim()).filter(Boolean).map((x) => { const m = x.match(/^(Speaker\s*\d+|Owner|Customer|Staff)\s*:\s*(.*)$/s); return `<div class="spk">${m ? `<span class="who">${esc(m[1])}:</span> ${esc(m[2])}` : esc(x)}</div>`; }).join(''); };
   // Which language was mostly spoken? Count the words heard by their script (Tamil letters, Hindi letters, English letters…).
   // The app counts, Gemini writes: so the "so far" and final summaries always pick the same language.
   const SCRIPTS = [[/[\u0B80-\u0BFF]/, 'ta'], [/[\u0C00-\u0C7F]/, 'te'], [/[\u0C80-\u0CFF]/, 'kn'], [/[\u0D00-\u0D7F]/, 'ml'], [/[\u0900-\u097F]/, 'hi'], [/[\u0980-\u09FF]/, 'bn'], [/[\u0A80-\u0AFF]/, 'gu'], [/[\u0A00-\u0A7F]/, 'pa'], [/[\u0B00-\u0B7F]/, 'or'], [/[\u0600-\u06FF]/, 'ur'], [/[A-Za-z]/, 'en']];
@@ -48,7 +48,8 @@
     return best && best[1] >= 3 ? best[0] : null;   // too few words to tell: Gemini decides
   }
   // Speaker names stay neutral (Gemini only guesses who is the owner or a customer): Owner, Customer… become Speaker 1, Speaker 2…
-  const speakerNamer = () => { const m = new Map(); return (w) => { w = String(w || '').trim(); const sn = /^speaker\s*(\d+)$/i.exec(w); if (sn) return 'Speaker ' + sn[1]; if (!w || /^unknown$/i.test(w)) return ''; const k = w.toLowerCase(); if (!m.has(k)) m.set(k, 'Speaker ' + (m.size + 1)); return m.get(k); }; };
+  // Gemini names a role (Owner, Customer, Staff) only when the words make it clear, otherwise Speaker 1, Speaker 2…; anything else becomes Speaker N
+  const speakerNamer = () => { const m = new Map(); return (w) => { w = String(w || '').trim(); const sn = /^speaker\s*(\d+)$/i.exec(w); if (sn) return 'Speaker ' + sn[1]; if (/^(owner|customer|staff)$/i.test(w)) return w[0].toUpperCase() + w.slice(1).toLowerCase(); if (!w || /^unknown$/i.test(w)) return ''; const k = w.toLowerCase(); if (!m.has(k)) m.set(k, 'Speaker ' + (m.size + 1)); return m.get(k); }; };
   const talkLine = (t, nameOf) => { const n = nameOf(t.who); return `<div class="${t.topic === 'background' ? 'tbg' : ''}">${n ? `<span class="who">${esc(n)}:</span> ` : ''}<span>${esc(t.text)}</span></div>`; };
   const TOPIC = { business: ['வியாபாரம்', 'Business'], customer: ['வாடிக்கையாளர் பேச்சு', 'Customer talk'], family: ['குடும்பம்', 'Family'], personal: ['தனிப்பட்டது', 'Personal'], phone_call: ['போன் கால்', 'Phone call'], background: ['பின்னணி (TV, சத்தம்)', 'Background (TV, noise)'], other: ['மற்றவை', 'Other'] };
 
@@ -99,6 +100,28 @@
   const saveSession = () => { if (!session) return; const all = load().filter((s) => s.id !== session.id); all.push(session); store(all); };
   const products = () => { try { const v = JSON.parse(localStorage.getItem('kanakku-voice-v2')); return (v && Array.isArray(v.products) ? v.products : []).slice(0, 60).map((p) => ({ name: p.name, cost: p.cost || null, price: p.price || null, mrp: p.mrp || null })); } catch (e) { return []; } };
 
+  /* ---------- update speed (Settings): every 30 s (default), every 10 s, or live captions on a laptop ---------- */
+  const speed = () => { try { return localStorage.getItem('kanakku-speed') || '30'; } catch (e) { return '30'; } };
+  const pieceMs = () => (speed() === '10' ? 10000 : 30000);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // Phones give the mic to one listener at a time, so live captions run only on a computer, where they never take sound away from Shop Mode
+  globalThis.kCaptionsOk = () => !!SR && !/Android|iPhone|iPad/i.test(navigator.userAgent) && !nativeL;
+  const CAPLANG = { ta: 'ta-IN', hi: 'hi-IN', en: 'en-IN', te: 'te-IN', kn: 'kn-IN', ml: 'ml-IN', bn: 'bn-IN', mr: 'mr-IN', gu: 'gu-IN', pa: 'pa-IN', ur: 'ur-IN' };
+  let cap = null, capFinal = [], capLive = '';
+  function startCaptions() {
+    if (speed() !== 'live' || !globalThis.kCaptionsOk()) return;
+    const last = load().filter((x) => x.summary && x.summary.spoken_language).slice(-1)[0];
+    const lang = (last && last.summary.spoken_language) || globalThis.KUI || 'en';
+    try {
+      cap = new SR(); cap.lang = CAPLANG[lang] || 'en-IN'; cap.continuous = true; cap.interimResults = true; capFinal = []; capLive = '';
+      cap.onresult = (e) => { let live = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript.trim(); if (e.results[i].isFinal) { if (t) capFinal.push(t); capFinal = capFinal.slice(-3); } else live += t + ' '; } capLive = live.trim(); render(); };
+      cap.onend = () => { if (on && cap) { try { cap.start(); } catch (x) { /* ignore */ } } };   // the browser stops after a pause: keep it going while Shop Mode is on
+      cap.onerror = () => {};
+      cap.start();
+    } catch (e) { cap = null; }
+  }
+  function stopCaptions() { const c = cap; cap = null; capFinal = []; capLive = ''; try { if (c) c.stop(); } catch (e) { /* ignore */ } }
+
   /* ---------- the card ---------- */
   function setStatus(ta, e) { const el = $('#shopState'); if (el) el.innerHTML = `<span data-l="ta">${esc(ta)}</span><span data-l="en">${esc(e)}</span>`; }
   function render() {
@@ -126,7 +149,7 @@
     }
     const last = $('#shopLast'); if (!last) return;
     const recent = on && session ? mergeNotes(session.pieces).slice(-3).reverse() : [];
-    const wait = on && session ? (() => { const left = 30 - (Math.floor((Date.now() - session.start) / 1000) % 30); return `<div class="shoprow"><b>${esc(hhmm(Date.now()))}</b> <small>${esc(en() ? `Listening… what Kanakku hears shows here about every 30 seconds (next piece in ${left} s).` : `கேட்கிறது… Kanakku கேட்டது சுமார் 30 வினாடிக்கு ஒருமுறை இங்கே வரும் (அடுத்தது ${left} வினாடியில்).`)}</small></div>`; })() : '';
+    const wait = on && session && cap ? `<div class="shoprow caprow" data-keep><b>${esc(en() ? 'Live' : 'நேரலை')}</b> <div class="capx">${capFinal.map((t) => `<span>${esc(t)}</span>`).join(' ')} <span class="capi">${esc(capLive || (capFinal.length ? '' : (en() ? 'Listening… start talking' : 'கேட்கிறது… பேசுங்கள்')))}</span></div></div>` : on && session ? (() => { const left = (pieceMs() / 1000) - (Math.floor((Date.now() - session.start) / 1000) % (pieceMs() / 1000)); return `<div class="shoprow"><b>${esc(hhmm(Date.now()))}</b> <small>${esc(en() ? `Listening… what Kanakku hears shows here about every ${pieceMs() / 1000} seconds (next piece in ${left} s).` : `கேட்கிறது… Kanakku கேட்டது சுமார் ${pieceMs() / 1000} வினாடிக்கு ஒருமுறை இங்கே வரும் (அடுத்தது ${left} வினாடியில்).`)}</small></div>`; })() : '';
     last.innerHTML = wait + recent.map((p) => `<div class="shoprow"><b>${esc(p.note ? noteTime(p) : p.time)}</b> ${p.note ? `<small>${esc(noteLabel(p))}</small>` : p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
       ? p.items.slice(0, 4).map((i) => `<span class="tchip k-${esc(i.kind)}">${esc(i.kind)}${i.product ? ' · ' + esc(i.product) : ''}${i.qty ? ' ×' + esc(i.qty) : ''}${i.total || i.price_each ? ' · ' + rs(i.total || i.price_each) : ''}</span>`).join(' ')
       : (p.heard ? `<div class="spklist">${speakerLines(p.heard, 220)}</div>` : `<small>${esc(en() ? '(no speech)' : '(பேச்சு இல்லை)')}</small>`)}</div>`).join('');
@@ -146,7 +169,7 @@
     r.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     r.onstop = () => { const blob = new Blob(chunks, { type: (r.mimeType || mime || 'audio/webm') }); const spoke = r.kLoud != null ? r.kLoud : loud; send(blob, at, spoke); };   // the count taken when this piece stopped (the next piece has already reset it)
     r.start();
-    pieceTimer = setTimeout(() => { r.kLoud = loud; try { if (r.state !== 'inactive') r.stop(); } catch (e) { /* ignore */ } if (on) startPiece(); }, PIECE_MS);
+    pieceTimer = setTimeout(() => { r.kLoud = loud; try { if (r.state !== 'inactive') r.stop(); } catch (e) { /* ignore */ } if (on) startPiece(); }, pieceMs());
   }
   function watchLevel() {
     try {
@@ -200,7 +223,7 @@
       stream = null;
       try {
         await nativeL.drain();   // clear anything old
-        await nativeL.start({ origin: location.origin, products: JSON.stringify(products()) });
+        await nativeL.start({ origin: location.origin, products: JSON.stringify(products()), pieceSec: pieceMs() / 1000 });
         on = true; nativeOn = true; globalThis.kShopOn = true;
         session = { id: Date.now(), start: Date.now(), end: null, pieces: [], summary: null, native: true };
         saveSession(); poll = setInterval(async () => { const r = await pull(); if (r && !r.running && on) turnOff(true); }, 4000);
@@ -211,7 +234,7 @@
     }
     on = true; globalThis.kShopOn = true; mime = pickMime();
     session = { id: Date.now(), start: Date.now(), end: null, pieces: [], summary: null };
-    saveSession(); watchLevel(); startPiece();
+    saveSession(); watchLevel(); startPiece(); startCaptions();
     try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }   // keep the screen on while listening
     clock = setInterval(render, 1000); render();
     if (app) app.status(en() ? 'Shop Mode is on. Keep the app open on the counter.' : 'Shop Mode ஆன். App-ஐ திறந்தபடி கவுண்டரில் வையுங்கள்.', false, 'ok');
@@ -232,7 +255,7 @@
       await summarize(session); return;
     }
     on = false; globalThis.kShopOn = false;
-    clearTimeout(pieceTimer); clearInterval(clock); clearInterval(levelTimer);
+    clearTimeout(pieceTimer); clearInterval(clock); clearInterval(levelTimer); stopCaptions();
     try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { /* ignore */ }   // sends the last piece
     try { if (stream) stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
     try { if (actx) actx.close(); } catch (e) { /* ignore */ }

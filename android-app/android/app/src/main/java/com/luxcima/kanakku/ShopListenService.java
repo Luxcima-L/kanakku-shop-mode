@@ -48,6 +48,7 @@ public class ShopListenService extends Service {
     static final String ACTION_STOP = "com.luxcima.kanakku.SHOP_STOP";
     static final int NOTE_ID = 4207;
     static final long PIECE_MS = 30_000;
+    private long pieceMs = PIECE_MS;   // 30 s by default; 10 s when the owner picks faster updates in Settings
 
     static volatile boolean running = false;
     static volatile long startedAt = 0;
@@ -88,7 +89,7 @@ public class ShopListenService extends Service {
     // so Gemini is never asked to "hear" silence (that is when it makes things up).
     private void finishPiece(File done, long at, int media, int call, int loud) {
         if (done == null) return;
-        String skip = call >= 3 ? "call" : media >= 8 ? "video" : loud < 2 ? "quiet" : null;
+        long secs = pieceMs / 1000; String skip = call >= 3 ? "call" : media >= Math.min(8, secs - 2) ? "video" : loud < 2 ? "quiet" : null;
         if (skip == null) { upload(done, at); return; }
         done.delete();
         previousHeard = "";   // old words must not leak into the next piece
@@ -103,7 +104,7 @@ public class ShopListenService extends Service {
             startRecorder();
             finishPiece(done, doneAt, media, call, loud);
             try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NOTE_ID, notification()); } catch (Exception ignored) { }
-            handler.postDelayed(this, PIECE_MS);
+            handler.postDelayed(this, pieceMs);
         }
     };
 
@@ -116,6 +117,7 @@ public class ShopListenService extends Service {
         if (intent != null) {
             origin = intent.getStringExtra("origin") != null ? intent.getStringExtra("origin") : "";
             products = intent.getStringExtra("products") != null ? intent.getStringExtra("products") : "[]";
+            int sec = intent.getIntExtra("pieceSec", 30); pieceMs = (sec >= 10 && sec <= 30 ? sec : 30) * 1000L;
         }
         Notification n = notification();
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
@@ -127,7 +129,7 @@ public class ShopListenService extends Service {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("finished", false).apply();
         running = true; startedAt = System.currentTimeMillis(); piecesSent = 0; previousHeard = "";
         startRecorder(); mediaSecs = callSecs = loudSecs = 0;
-        handler.postDelayed(rotate, PIECE_MS);
+        handler.postDelayed(rotate, pieceMs);
         handler.postDelayed(mediaCheck, 1000);
         return START_NOT_STICKY;
     }
