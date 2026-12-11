@@ -101,16 +101,17 @@
     const day = byDay(gather()).find((d) => d.key === key);
     if (!day) { openDay = null; renderList(); return; }
     const t = dayTotals(day);
-    const sales = day.entries.filter((e) => e.k === 'sale');
+    const newest = (a, b) => b.ts - a.ts;   // every list in a day shows the latest first
+    const sales = day.entries.filter((e) => e.k === 'sale').sort(newest);
     const exps = day.entries.filter((e) => e.k === 'expense');
-    const credit = day.records.filter((r) => r.kind === 'credit');
+    const credit = day.records.filter((r) => r.kind === 'credit').sort(newest);
     const money = day.records.filter((r) => ['payment', 'purchase', 'return'].includes(r.kind));
-    const notes = day.records.filter((r) => r.kind === 'note');
+    const notes = day.records.filter((r) => r.kind === 'note').sort(newest);
     const salesRows = sales.map((e) => row(e.s, nameOf(e) + (e.q ? ' × ' + e.q : ''), `${esc(hhmm(e.ts))} • ${esc(rs(e.r))}${e.nc ? ' • ' + esc(L('விலை தெரியாது', 'cost unknown')) : ' • ' + esc(L('லாபம்', 'profit')) + ' ' + esc(signed(e.net))}`, rs(e.r), '', acts('e', e.ts)));
     const moneyRows = [
       ...exps.map((e) => ({ ts: e.ts, html: row(e.s, nameOf(e), `${esc(hhmm(e.ts))} • ${esc(L('செலவு', 'Expense'))}`, '−' + rs(e.net), 'neg', acts('e', e.ts)) })),
       ...money.map((r) => ({ ts: r.ts, html: row('shop', r.person || r.product || r.detail || KIND[r.kind][en() ? 1 : 0], `${esc(hhmm(r.ts))} • ${esc(KIND[r.kind][en() ? 1 : 0])}`, r.amount != null ? (r.kind === 'payment' ? '+' : '−') + rs(r.amount) : null, r.kind === 'payment' ? 'pos' : 'neg', acts('r', r.id)) })),
-    ].sort((a, b) => a.ts - b.ts).map((x) => x.html);
+    ].sort((a, b) => b.ts - a.ts).map((x) => x.html);
     const creditRows = credit.map((r) => row('shop', r.person || r.product || L('ஒருவர்', 'Someone'), `${esc(hhmm(r.ts))} • ${esc(r.detail || r.words || '')}`, r.amount != null ? rs(r.amount) : null, 'tur', acts('r', r.id)));
     const noteRows = notes.map((r) => row('shop', r.detail || r.words || '', esc(hhmm(r.ts)), null, '', acts('r', r.id)));
     const lastTalk = (s) => s.end || Math.max(s.start, ...(s.pieces || []).map((p) => p.at || 0));   // when the last words were heard
@@ -131,7 +132,7 @@
         <button type="button" class="hib del" data-del="s:${s.id}" aria-label="${esc(L('நீக்கு', 'Delete'))}">${ICON.del}</button></div>
         ${more ? `<details class="hheard"><summary>${esc(L('கேட்டது ›', 'What was heard ›'))}</summary>${talk ? `<p class="shopsec">${esc(L('மற்ற பேச்சு', 'Other talk'))}</p><div class="tgroups">${talk}</div>` : ''}${snotes ? `<p class="shopsec">${esc(L('குறிப்புகள்', 'Notes'))}</p><ul class="hnotes">${snotes}</ul>` : ''}${heard ? `<div class="tlist">${heard}</div>` : ''}</details>` : ''}</div></details>`;
     }).join('');
-    const talkBlocks = day.talks.slice().sort((a, b) => a.start - b.start).map((t) => {
+    const talkBlocks = day.talks.slice().sort((a, b) => (b.end || b.start) - (a.end || a.start)).map((t) => {   // newest first
       const lines = t.lines.filter((l) => l.text).map((l) => `<p class="lline ${l.who === 'you' ? 'you' : 'kanakku'}"><b>${esc(l.who === 'you' ? L('நீங்கள்', 'You') : 'Kanakku')} · ${esc(hhmm(l.t))}</b><span>${esc(l.text)}</span></p>`).join('');
       const first = (t.lines.find((l) => l.who === 'you') || t.lines[0] || {}).text || '';
       return `<details class="pcard htalk" data-keep><summary><span><b>${esc(hhmm(t.start))}–${esc(hhmm(t.end || t.start))}</b><small>${esc(first.slice(0, 70))}${first.length > 70 ? '…' : ''}</small></span><button type="button" class="hib del" data-del="t:${t.id}" aria-label="${esc(L('நீக்கு', 'Delete'))}">${ICON.del}</button></summary><div class="lplog htlog">${lines}</div></details>`;
