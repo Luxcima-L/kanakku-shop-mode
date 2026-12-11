@@ -63,6 +63,7 @@
   const hhmm = (ts) => new Date(ts).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
   let lastSig = '';
   function renderHome(force) {
+    document.querySelectorAll('.page[data-page=home] [data-sum]').forEach((b) => { const on = b.dataset.sum === per; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });   // the chosen period stays highlighted
     const S = load();
     const sig = S.entries.length + ':' + (S.entries.length ? S.entries[S.entries.length - 1].ts : 0) + ':' + S.products.length + ':' + per + ':' + (globalThis.KLANG || '') + ':' + new Date().getDate();
     if (!force && sig === lastSig) return;
