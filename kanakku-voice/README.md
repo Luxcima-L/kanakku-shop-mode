@@ -61,7 +61,7 @@ Tap the big mic once and talk; tap again to end. Kanakku replies instantly and t
 3. The AI may only call five actions: `record_entry`, `confirm_save`, `discard_pending`, `undo_last_saved`, `get_profit`. It passes **only the numbers the owner said**.
 4. **Kanakku's own code calculates the profit**: selling price × qty − buying cost × qty − courier − packing − commission (returns subtract the lost profit and return courier). The AI never does the maths.
 5. A sale is **saved only after the owner confirms** (சரி / yes / हाँ).
-6. Languages: **Tamil (main), English and Hindi**. Unclear speech is treated as Tamil; other languages get a friendly "more languages coming soon".
+6. Languages: tested in **Tamil (main), English and Hindi**. Unclear speech is treated as Tamil. Other languages are passed to Gemini, which handles them, but they are not tested yet.
 
 ### Backup flow: record and send
 If the live connection is unavailable (blocked network, daily limit, Google busy), the app says so and switches to **Record and send** by itself (or the owner picks it with the switch under the mic):

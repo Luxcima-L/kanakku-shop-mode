@@ -364,7 +364,7 @@
       const d = await r.json().catch(() => null);
       if (!r.ok || !d) throw new Error((d && d.error) || 'Gemini error');
       soFar = { summary: d };
-      const t = d.totals || {}, sum = d.summary || d.summary_en || '';
+      const t = totalsOf(reviewItems({ summary: d, pieces: [], start: session ? session.start : Date.now(), end: Date.now() }), appProducts()), sum = d.summary || d.summary_en || '';
       const rowsT = [['விற்பனை', 'Sales', t.sales_amount], ['லாபம் (தெரிந்தது)', 'Profit (known cost)', t.profit_known], ['வந்த பணம்', 'Payments received', t.payments_received], ['கடன்', 'Credit owed', t.credit_owed], ['செலவு', 'Expenses', t.expenses]].filter((x) => x[2]);
       card(`<div class="box reply"><div><span class="rt" data-keep>${esc(sum)}</span></div></div>
         <button class="btn tur" id="shopSpeak" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span data-l="ta">சுருக்கத்தைக் கேள்</span><span data-l="en">Listen to the summary</span></button>
@@ -383,7 +383,7 @@
   }
   function showSummary(s) {
     stopSpeaking(); soFar = null; if (!shown || shown.id !== s.id) { editing = -1; sumEn = false; }
-    const x = s.summary || {}, t = x.totals || {};
+    const x = s.summary || {}, t = totalsOf(reviewItems(s), appProducts());
     const heardPieces = s.pieces.filter((p) => !p.skipped);
     const dur = Math.max(1, Math.round(((s.end || Date.now()) - s.start) / 60000));
     let body;
@@ -394,7 +394,7 @@
       const sum = sumEn ? (x.summary_en || x.summary) : (x.summary || (en() ? (x.summary_en || x.summary_ta) : (x.summary_ta || x.summary_en)));
       const canEn = x.summary && x.summary_en && x.spoken_language && x.spoken_language !== 'en';
       const rowsT = [
-        ['விற்பனை மொத்தம்', 'Total sales', t.sales_amount], ['லாபம் (தெரிந்தது)', 'Profit (known cost)', t.profit_known],
+        ['விற்பனை மொத்தம்', 'Total sales', t.sales_amount], ['லாபம் (தெரிந்தது)', 'Profit (known cost)', t.profit_known], ['விலை தெரியாத விற்பனை', 'Sales without cost', t.sales_without_cost],
         ['செலவு', 'Expenses', t.expenses], ['வாங்கியது', 'Purchases', t.purchases], ['வந்த பணம்', 'Payments received', t.payments_received], ['கடன்', 'Credit owed', t.credit_owed],
       ].filter((r) => r[2]);
       body = `<div class="box reply rvsum"><div><span class="rt" data-keep>${esc(sum)}</span>${canEn ? `<button type="button" class="linkbtn sumlang" id="sumLang">${esc(sumEn ? (en() ? `Show in ${LNAME[x.spoken_language] || 'the spoken language'}` : `${LNAME_TA[x.spoken_language] || 'பேசிய மொழி'}-இல் காட்டு`) : (en() ? 'Show in English' : 'ஆங்கிலத்தில் காட்டு'))}</button>` : ''}</div></div>
@@ -424,6 +424,27 @@
   const KIND = { sale: ['விற்பனை', 'Sale'], expense: ['செலவு', 'Expense'], purchase: ['சரக்கு வாங்கியது', 'Stock bought'], payment: ['பணம் வந்தது', 'Payment received'], credit: ['கடன்', 'Credit'], return: ['திருப்பியது', 'Return'], note: ['குறிப்பு', 'Note'] };
   const kindL = (k) => (KIND[k] ? KIND[k][en() ? 1 : 0] : k);
   const amountOf = (i) => (i.total != null ? i.total : i.price_each != null ? i.price_each * (i.qty || 1) : null);
+  // Totals for the summary card, worked out here from the owner's review list (never Gemini's own totals).
+  // Profit follows src-app.js shapeEntry: known product cost (same name match as findProd), net = price - cost x qty, rounded per sale.
+  // A sale whose cost is not known adds nothing to profit and goes into "sales without cost".
+  function totalsOf(list, prods) {
+    const t = { sales_amount: 0, profit_known: 0, sales_without_cost: 0, expenses: 0, purchases: 0, payments_received: 0, credit_owed: 0 };
+    const costOf = (name) => { const n = String(name || '').toLowerCase(); const p = (prods || []).find((x) => { const pn = String(x.name || '').toLowerCase(); return pn === n || (n && (n.startsWith(pn) || pn.startsWith(n))); }); return p && p.cost > 0 ? +p.cost : 0; };
+    for (const i of list) {
+      const amt = amountOf(i), k = i.kind;
+      if (amt == null || !Number.isFinite(+amt)) continue;
+      if (k === 'sale') {
+        t.sales_amount += +amt;
+        const c = costOf(i.product || i.detail || 'Sale');
+        if (c > 0) t.profit_known += Math.round(+amt - c * (i.qty || 1)); else t.sales_without_cost += +amt;
+      } else if (k === 'expense') t.expenses += Math.abs(+amt);
+      else if (k === 'purchase') t.purchases += +amt;
+      else if (k === 'payment') t.payments_received += +amt;
+      else if (k === 'credit') t.credit_owed += +amt;
+    }
+    return t;
+  }
+  const appProducts = () => (globalThis.kApp && globalThis.kApp.products ? globalThis.kApp.products() : products());
   function atTime(s, hm, n) {   // "HH:MM" said during the session -> a time on that day
     const m = /^(\d{1,2}):(\d{2})$/.exec(hm || ''); if (!m) return s.start + n;
     const d = new Date(s.start); d.setHours(+m[1], +m[2], 0, 0); let t = d.getTime(); if (t < s.start - 36e5) t += 864e5;
