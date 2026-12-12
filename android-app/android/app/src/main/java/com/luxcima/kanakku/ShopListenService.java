@@ -66,6 +66,8 @@ public class ShopListenService extends Service {
     static volatile boolean running = false;
     static volatile long startedAt = 0;
     static volatile int piecesSent = 0;
+    static final java.util.concurrent.atomic.AtomicInteger inFlight = new java.util.concurrent.atomic.AtomicInteger(0);   // pieces Gemini is still working on
+    static final String ACTION_FLUSH = "com.luxcima.kanakku.SHOP_FLUSH";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ExecutorService uploads = Executors.newSingleThreadExecutor();
@@ -147,6 +149,10 @@ public class ShopListenService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) { stopListening(); return START_NOT_STICKY; }
+        if (intent != null && ACTION_FLUSH.equals(intent.getAction())) {   // "Process now": send the piece so far without waiting for the timer
+            if (running && System.currentTimeMillis() - currentStart > 1500) { handler.removeCallbacks(rotate); handler.post(rotate); }
+            return START_NOT_STICKY;
+        }
         if (running) return START_NOT_STICKY;
         if (intent != null) {
             origin = intent.getStringExtra("origin") != null ? intent.getStringExtra("origin") : "";
@@ -229,7 +235,8 @@ public class ShopListenService extends Service {
     }
 
     private void upload(final File f, final long at) {
-        uploads.execute(() -> {
+        inFlight.incrementAndGet();
+        uploads.execute(() -> { try {
             try {
                 if (f == null || !f.exists() || f.length() < 1500) return;
                 String boundary = "----kanakku" + UUID.randomUUID();
@@ -265,7 +272,7 @@ public class ShopListenService extends Service {
                 if (f != null) f.delete();   // audio is never kept
                 piecesSent++;
             }
-        });
+        } finally { inFlight.decrementAndGet(); } });
     }
 
     private static void field(DataOutputStream out, String boundary, String name, String value) throws Exception {

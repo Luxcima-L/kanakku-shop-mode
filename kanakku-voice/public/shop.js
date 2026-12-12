@@ -55,7 +55,9 @@
 
   let on = false, stream = null, rec = null, mime = '', pieceTimer = null, clock = null, wake = null;
   let actx = null, analyser = null, levelTimer = null, loud = 0;
-  let session = null, pending = new Set();
+  let session = null, pending = new Set(), pieceAt = 0, nativeUp = 0, flushAt = 0, nowMsg = '';
+  // Is Gemini working on a piece right now? (shown in the live feed so the owner knows something is happening)
+  const working = () => pending.size > 0 || devBusy || nativeUp > 0 || (flushAt && Date.now() - flushAt < 45000);
 
   // Inside the Android app, a native listener keeps going with the phone locked (phase 2).
   // On the website, Shop Mode listens only while the page is on screen (phase 1).
@@ -108,7 +110,7 @@
   }
   async function pull() {
     if (!nativeL || !session) return null;
-    try { const r = await nativeL.drain(); addNativePieces(r.pieces); return r; } catch (e) { return null; }
+    try { const r = await nativeL.drain(); addNativePieces(r.pieces); nativeUp = Number(r.uploading) || 0; if (r.pieces && r.pieces.length) flushAt = 0; return r; } catch (e) { return null; }
   }
 
   const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
@@ -187,6 +189,7 @@
       else if (big) {
         big.dataset.state = 'on' + (en() ? 'en' : 'ta');
         big.innerHTML = `<div class="sbstat"><div><small>${esc(en() ? 'Duration' : 'நேரம்')}</small><b class="num sbt">${esc(t)}</b></div><div><small>${esc(en() ? 'Items found' : 'கண்டவை')}</small><b class="num sbfound">${esc(found)}</b></div></div>
+        <button class="btn sofarbtn nowbtn" id="shopNow" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span>${esc(en() ? 'Process now' : 'இப்போதே அனுப்பு')}</span></button>
         <button class="btn tur sofarbtn" id="shopSoFar" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>${esc(en() ? 'Hear what was heard so far' : 'இதுவரை கேட்டதைக் கேள்')}</span></button>
         <p class="note" style="margin:0">${esc(en() ? 'Shop Mode keeps listening. Nothing is saved yet: turn it off when you are ready to review and save.' : 'Shop Mode தொடர்ந்து கேட்கும். இன்னும் எதுவும் சேமிக்கவில்லை: சரிபார்த்துச் சேமிக்கத் தயாரானதும் ஆஃப் செய்யுங்கள்.')}</p>`;
       }
@@ -199,7 +202,9 @@
     const last = $('#shopLast'); if (!last) return;
     const recent = on && session ? mergeNotes(session.pieces).slice(-3).reverse() : [];
     const wait = on && session && cap && capErr ? `<div class="shoprow" data-keep><b>${esc(hhmm(Date.now()))}</b> <small>${esc(capNote())}</small></div>` : on && session && cap ? `<div class="shoprow caprow" data-keep><b>${esc(en() ? 'Live' : 'நேரலை')}</b> <div class="capx">${capFinal.map((t) => `<span>${esc(t)}</span>`).join(' ')} <span class="capi">${esc(capLive || (capFinal.length ? '' : (en() ? 'Listening… start talking' : 'கேட்கிறது… பேசுங்கள்')))}</span></div></div>` : on && session ? (() => { const left = (pieceMs() / 1000) - (Math.floor((Date.now() - session.start) / 1000) % (pieceMs() / 1000)); return `<div class="shoprow"><b>${esc(hhmm(Date.now()))}</b> <small>${esc(en() ? `Listening… what Kanakku hears shows here about every ${pieceMs() / 1000} seconds (next piece in ${left} s).` : `கேட்கிறது… Kanakku கேட்டது சுமார் ${pieceMs() / 1000} வினாடிக்கு ஒருமுறை இங்கே வரும் (அடுத்தது ${left} வினாடியில்).`)}</small></div>`; })() : '';
-    last.innerHTML = wait + recent.map((p) => `<div class="shoprow"><b>${esc(p.note ? noteTime(p) : p.time)}</b> ${p.note ? `<small>${esc(noteLabel(p))}</small>` : p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
+    const busyRow = on && session && working() ? `<div class="shoprow workrow" data-keep role="status"><span class="spin" aria-hidden="true"></span><small>${esc(en() ? 'Gemini is listening to the last piece…' : 'Gemini கடைசி பகுதியைக் கேட்கிறது…')}</small></div>` : '';
+    const nowRow = on && nowMsg ? `<div class="shoprow" data-keep><small class="neg">${esc(nowMsg)}</small></div>` : '';
+    last.innerHTML = busyRow + nowRow + wait + recent.map((p) => `<div class="shoprow"><b>${esc(p.note ? noteTime(p) : p.time)}</b> ${p.note ? `<small>${esc(noteLabel(p))}</small>` : p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
       ? p.items.slice(0, 4).map((i) => `<span class="tchip k-${esc(i.kind)}">${esc(i.kind)}${i.product ? ' · ' + esc(i.product) : ''}${i.qty ? ' ×' + esc(i.qty) : ''}${i.total || i.price_each ? ' · ' + rs(i.total || i.price_each) : ''}</span>`).join(' ')
       : (p.heard ? `<div class="spklist">${speakerLines(p.heard, 220)}</div>` : `<small>${esc(en() ? '(no speech)' : '(பேச்சு இல்லை)')}</small>`)}</div>`).join('');
     $('#shopLastBtn').hidden = on || !load().some((s) => s.summary || (s.pieces && s.pieces.length));
@@ -214,7 +219,7 @@
     if (!on || !stream) return;
     const chunks = []; loud = 0;
     rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-    const at = Date.now(), r = rec;
+    const at = Date.now(), r = rec; pieceAt = at;
     r.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     r.onstop = () => { const blob = new Blob(chunks, { type: (r.mimeType || mime || 'audio/webm') }); const spoke = r.kLoud != null ? r.kLoud : loud; send(blob, at, spoke); };   // the count taken when this piece stopped (the next piece has already reset it)
     r.start();
@@ -256,6 +261,23 @@
       session.pieces.push(piece); session.pieces.sort((a, b) => a.t - b.t); saveSession(); render();
     })();
     pending.add(job); job.finally(() => pending.delete(job));
+  }
+
+  // "Process now": send what was heard so far to Gemini at once, without waiting for the 10/30 s timer.
+  async function processNow() {
+    if (!on || !session) return;
+    nowMsg = '';
+    if (devOn) { flushAt = Date.now(); render(); await devPull(true); flushAt = 0; render(); return; }
+    if (nativeOn) {
+      try { await nativeL.flush(); flushAt = Date.now(); setTimeout(pull, 4000); }
+      catch (e) { nowMsg = en() ? 'Update the Kanakku app to use Process now.' : 'Process now-க்கு Kanakku app-ஐ புதுப்பியுங்கள்.'; }
+      render(); return;
+    }
+    if (rec && rec.state === 'recording' && Date.now() - pieceAt > 1500) {
+      clearTimeout(pieceTimer); const r = rec; r.kLoud = loud;
+      try { r.stop(); } catch (e) { /* ignore */ }
+      startPiece(); render();
+    }
   }
 
   async function turnOn() {
@@ -596,6 +618,7 @@
     if (b.id === 'shopLastBtn') { const all = load(); const s = all[all.length - 1]; if (s) { if (s.summary) showSummary(s); else { session = s; showWorking(); summarize(s); } } }
     else if (b.id === 'shopSpeak') { const s = soFar || shown || load().slice(-1)[0]; if (s) speakSummary(s); }
     else if (b.id === 'shopSoFar') summarizeSoFar();
+    else if (b.id === 'shopNow') processNow();
     else if (b.id === 'shopClose') { stopSpeaking(); $('#shopResult').innerHTML = ''; shown = null; soFar = null; }
     else if (b.id === 'rvYes') saveReview();
     else if (b.id === 'rvDone') markReviewed();

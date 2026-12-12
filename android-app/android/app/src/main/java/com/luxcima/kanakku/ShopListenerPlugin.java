@@ -64,6 +64,14 @@ public class ShopListenerPlugin extends Plugin {
         call.resolve();
     }
 
+    // "Process now": the piece recorded so far goes to Gemini at once; the next piece starts straight away.
+    @PluginMethod
+    public void flush(PluginCall call) {
+        Intent i = new Intent(getContext(), ShopListenService.class).setAction(ShopListenService.ACTION_FLUSH);
+        getContext().startService(i);
+        call.resolve();
+    }
+
     @PluginMethod
     public void status(PluginCall call) {
         SharedPreferences p = getContext().getSharedPreferences(ShopListenService.PREFS, android.content.Context.MODE_PRIVATE);
@@ -71,6 +79,7 @@ public class ShopListenerPlugin extends Plugin {
         r.put("running", ShopListenService.running);
         r.put("startedAt", ShopListenService.startedAt);
         r.put("finished", p.getBoolean("finished", false));
+        r.put("uploading", ShopListenService.inFlight.get());
         call.resolve(r);
     }
 
@@ -97,6 +106,7 @@ public class ShopListenerPlugin extends Plugin {
             JSObject r = new JSObject();
             try { r.put("pieces", new JSArray(new JSONArray(q).toString())); } catch (Exception e) { r.put("pieces", new JSArray()); }
             r.put("running", ShopListenService.running);
+            r.put("uploading", ShopListenService.inFlight.get());
             r.put("finished", p.getBoolean("finished", false));
             call.resolve(r);
         }

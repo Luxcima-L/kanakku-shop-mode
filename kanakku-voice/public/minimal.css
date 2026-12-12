@@ -479,3 +479,9 @@ html.sheet-open,html.sheet-open body{overflow:hidden}
 /* Mic devices: Remove (offline devices only, two taps) */
 .devrow .devrm{margin-left:auto;flex:none;align-self:center;color:var(--bad,#C62828)!important;font-size:14px}
 .devrow .devrm.armed{background:var(--bad,#C62828)!important;color:#fff!important;border-radius:8px;padding:6px 10px}
+/* Shop Mode: Process now + "Gemini is working" row */
+.nowbtn{margin-right:8px}
+.workrow{display:flex;align-items:center;gap:10px}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid var(--line,#ddd);border-top-color:var(--pri,#3B4CCA);animation:kspin .8s linear infinite;flex:none}
+@keyframes kspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
