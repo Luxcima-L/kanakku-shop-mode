@@ -485,3 +485,16 @@ html.sheet-open,html.sheet-open body{overflow:hidden}
 .spin{width:16px;height:16px;border-radius:50%;border:2px solid var(--line,#ddd);border-top-color:var(--pri,#3B4CCA);animation:kspin .8s linear infinite;flex:none}
 @keyframes kspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
+/* Loading states */
+.spin.sm{width:12px;height:12px;border-width:2px;display:inline-block;vertical-align:-2px}
+.btn .spin,.rppill .spin{width:14px;height:14px;border-width:2px;margin-right:6px;display:inline-block;vertical-align:-2px}
+.btn.loading{opacity:.85}
+.workcard .workline{display:flex;align-items:center;gap:10px;margin-top:8px}
+.workcard .worksteps{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;color:var(--mut)}
+.workcard .worksteps li{display:flex;align-items:center;gap:8px}
+.workcard .worksteps li.now{color:var(--ink)}
+.workcard .worksteps li.done{color:var(--ok,#1E8E3E)}
+.workcard .worksteps .spin{width:14px;height:14px}
+#mic.connecting{position:relative}
+#mic.connecting::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:3px solid transparent;border-top-color:var(--pri,#3B4CCA);border-right-color:var(--pri,#3B4CCA);animation:kspin .9s linear infinite;pointer-events:none}
+.shoprow .tchip{white-space:normal;overflow-wrap:anywhere;max-width:100%}

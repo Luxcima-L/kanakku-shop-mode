@@ -89,6 +89,7 @@
     a.dataset.l = 'ta'; a.textContent = ta; b.dataset.l = 'en'; b.textContent = e;   // both kept; the page shows the chosen language
     el.replaceChildren(a, b);
     panel().dataset.state = kind || '';
+    const mic = document.getElementById('mic'); if (mic) mic.classList.toggle('connecting', kind === 'work');   // the big mic spins while Gemini connects
   }
   /* ---------- every live conversation is kept on this phone (30 days) so History can show it by date ---------- */
   const TALK_KEY = 'kanakku-talks-v1';

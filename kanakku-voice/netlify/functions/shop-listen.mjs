@@ -13,6 +13,9 @@ Your job for this piece:
 1b. Split everything said into short lines and label each one ("talk"): business (sales, prices, stock, money), customer (customer chatting, not money), family, personal, phone_call, background (TV, radio, street), other.
 2. Find every money or business event that was said ("items"):
    - sale: what was sold, how many, price for one piece or total. During bargaining ("800? 700 kudunga… sari 750") keep ONLY the final agreed price.
+     Keep the three numbers apart: "qty" = how many were sold, "price_each" = selling price for ONE piece, "cost_each" = what ONE piece was bought for
+     (said as "bought at/for", "vaangunadhu", "vaangina vilai", "kharidi", "खरीदा", "cost", "adakka vilai"). "total" only when a total was said or is qty × price_each.
+     Example: "500 sarees sold, 300 each, bought for 250" → qty 500, price_each 300, total 150000, cost_each 250. Never put a price in "qty".
    - purchase: stock bought from a supplier, with quantity and cost.
    - expense: money spent (rent, electricity, tea, transport, salary…).
    - price: a price told for an item without a sale.

@@ -175,6 +175,16 @@
 
   /* ---------- the card ---------- */
   function setStatus(ta, e) { const el = $('#shopState'); if (el) el.innerHTML = `<span data-l="ta">${esc(ta)}</span><span data-l="en">${esc(e)}</span>`; }
+  // One live-feed chip: "Sale · saree · 500 × ₹300 = ₹1,50,000 · bought ₹250 each"
+  function chipText(i) {
+    const out = [kindL(i.kind)];
+    if (i.product) out.push(i.product);
+    if (i.qty && i.price_each != null) out.push(`${i.qty} × ${rs(i.price_each)}` + (i.qty > 1 ? ` = ${rs(i.total != null ? i.total : i.qty * i.price_each)}` : ''));
+    else if (i.qty) out.push(`${en() ? 'qty' : 'எண்'} ${i.qty}` + (i.total != null ? ` · ${rs(i.total)}` : ''));
+    else if (i.price_each != null || i.total != null) out.push(rs(i.total != null ? i.total : i.price_each));
+    if (i.cost_each > 0) out.push(en() ? `bought ${rs(i.cost_each)} each` : `வாங்கியது ${rs(i.cost_each)}`);
+    return out.join(' · ');
+  }
   function render() {
     const sw = $('#shopToggle'); if (!sw) return;
     sw.checked = on; $('#shopCard').classList.toggle('on', on);
@@ -205,7 +215,7 @@
     const busyRow = on && session && working() ? `<div class="shoprow workrow" data-keep role="status"><span class="spin" aria-hidden="true"></span><small>${esc(en() ? 'Gemini is listening to the last piece…' : 'Gemini கடைசி பகுதியைக் கேட்கிறது…')}</small></div>` : '';
     const nowRow = on && nowMsg ? `<div class="shoprow" data-keep><small class="neg">${esc(nowMsg)}</small></div>` : '';
     last.innerHTML = busyRow + nowRow + wait + recent.map((p) => `<div class="shoprow"><b>${esc(p.note ? noteTime(p) : p.time)}</b> ${p.note ? `<small>${esc(noteLabel(p))}</small>` : p.error ? `<span class="neg">${esc(p.error)}</span>` : p.items && p.items.length
-      ? p.items.slice(0, 4).map((i) => `<span class="tchip k-${esc(i.kind)}">${esc(i.kind)}${i.product ? ' · ' + esc(i.product) : ''}${i.qty ? ' ×' + esc(i.qty) : ''}${i.total || i.price_each ? ' · ' + rs(i.total || i.price_each) : ''}</span>`).join(' ')
+      ? p.items.slice(0, 4).map((i) => `<span class="tchip k-${esc(i.kind)}">${esc(chipText(i))}</span>`).join(' ')
       : (p.heard ? `<div class="spklist">${speakerLines(p.heard, 220)}</div>` : `<small>${esc(en() ? '(no speech)' : '(பேச்சு இல்லை)')}</small>`)}</div>`).join('');
     $('#shopLastBtn').hidden = on || !load().some((s) => s.summary || (s.pieces && s.pieces.length));
   }
@@ -373,14 +383,20 @@
 
   /* ---------- "so far" summary while Shop Mode keeps listening ---------- */
   let soFar = null, soFarBusy = false;
+  function soFarBtn(wait) {   // "Hear what was heard so far" while Gemini prepares it: the button shows it, nothing else is blocked
+    const b = $('#shopSoFar'); if (!b) return; b.disabled = wait; b.classList.toggle('loading', wait);
+    const sp = b.querySelector('.spin'), lab = b.querySelector('span:not(.spin)');
+    if (wait && !sp) b.insertAdjacentHTML('afterbegin', '<span class="spin" aria-hidden="true"></span>'); if (!wait && sp) sp.remove();
+    if (lab) lab.textContent = wait ? (en() ? 'Preparing what was heard so far…' : 'இதுவரை கேட்டதைத் தயாரிக்கிறது…') : (en() ? 'Hear what was heard so far' : 'இதுவரை கேட்டதைக் கேள்');
+  }
   async function summarizeSoFar() {
     if (soFarBusy || !session) return;
     const pieces = session.pieces.filter((p) => !p.skipped && !p.error && !p.note && (p.heard || (p.items && p.items.length))).map((p) => ({ time: p.time, heard: (p.heard || '').slice(0, 400), items: p.items || [], talk: (p.talk || []).slice(0, 12) }));
     const card = (inner) => { $('#shopResult').innerHTML = `<article class="card sofar"><span class="tag">${esc(en() ? 'SO FAR · STILL LISTENING' : 'இதுவரை · இன்னும் கேட்கிறது')}</span><p class="note" style="margin:0">${esc(hhmm(session.start))} – ${esc(hhmm(Date.now()))}</p>${inner}<div class="acts"><button class="btn" id="shopClose"><span data-l="ta">மூடு</span><span data-l="en">Close</span></button></div></article>`; };
     stopSpeaking(); shown = null;
     if (!pieces.length) { soFar = null; card(`<div class="box note">${esc(en() ? 'Nothing clear has been heard yet. Shop Mode is still listening.' : 'இன்னும் தெளிவாக எதுவும் கேட்கவில்லை. Shop Mode தொடர்ந்து கேட்கிறது.')}</div>`); return; }
-    soFarBusy = true;
-    card(`<div class="box note">${esc(en() ? 'Gemini is putting together what it heard so far… Shop Mode keeps listening.' : 'இதுவரை கேட்டதை Gemini சுருக்கமாக எழுதுகிறது… Shop Mode தொடர்ந்து கேட்கிறது.')}</div>`);
+    soFarBusy = true; soFarBtn(true);
+    // no card while waiting: the button shows it (non-blocking)
     try {
       const r = await fetch('/api/shop-summary', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pieces, products: products(), lang: mainLang(pieces) }) });
       const d = await r.json().catch(() => null);
@@ -394,14 +410,14 @@
         <p class="note" style="margin:0">${esc(en() ? 'This is a preview. When you turn Shop Mode off, you get the full list to check and save.' : 'இது முன்னோட்டம் மட்டும். Shop Mode-ஐ ஆஃப் செய்ததும் சரிபார்த்துச் சேமிக்க முழுப் பட்டியல் வரும்.')}</p>`);
       speakSummary(soFar);   // the owner asked to hear it: start reading at once
     } catch (e) { soFar = null; card(`<div class="warn" role="note"><div><b>${esc(en() ? 'No summary right now' : 'இப்போது சுருக்கம் கிடைக்கவில்லை')}</b><span>${esc(String(e.message || e).slice(0, 120))}</span></div></div>`); }
-    finally { soFarBusy = false; }
+    finally { soFarBusy = false; soFarBtn(false); }
   }
 
   const LNAME = { ta: 'Tamil', hi: 'Hindi', te: 'Telugu', kn: 'Kannada', ml: 'Malayalam', bn: 'Bengali', mr: 'Marathi', gu: 'Gujarati', pa: 'Punjabi', ur: 'Urdu', or: 'Odia' };
   const LNAME_TA = { ta: 'தமிழ்', hi: 'இந்தி', te: 'தெலுங்கு', kn: 'கன்னடம்', ml: 'மலையாளம்', bn: 'வங்காளம்', mr: 'மராத்தி', gu: 'குஜராத்தி', pa: 'பஞ்சாபி', ur: 'உருது' };
   /* ---------- the summary card ---------- */
   function showWorking() {
-    $('#shopResult').innerHTML = `<article class="card"><span class="tag">SHOP MODE</span><div class="box note"><span data-l="ta">Gemini கேட்டதை எல்லாம் சேர்த்து சுருக்கம் எழுதுகிறது…</span><span data-l="en">Gemini is putting together everything it heard…</span></div></article>`;
+    $('#shopResult').innerHTML = `<article class="card workcard" role="status" aria-live="polite"><span class="tag">SHOP MODE</span><div class="workline"><span class="spin" aria-hidden="true"></span><b><span data-l="ta">சுருக்கம் எழுதுகிறது…</span><span data-l="en">Writing the summary…</span></b></div><p class="note" style="margin:6px 0 0"><span data-l="ta">Gemini கேட்டதை எல்லாம் சேர்க்கிறது. சில வினாடிகள் ஆகும்.</span><span data-l="en">Gemini is putting together everything it heard. This takes a few seconds.</span></p></article>`;
   }
   function showSummary(s) {
     stopSpeaking(); soFar = null; if (!shown || shown.id !== s.id) { editing = -1; sumEn = false; }
@@ -457,7 +473,7 @@
       if (amt == null || !Number.isFinite(+amt)) continue;
       if (k === 'sale') {
         t.sales_amount += +amt;
-        const c = costOf(i.product || i.detail || 'Sale');
+        const c = i.cost_each > 0 ? +i.cost_each : costOf(i.product || i.detail || 'Sale');   // a buying price said out loud wins over the product list
         if (c > 0) t.profit_known += Math.round(+amt - c * (i.qty || 1)); else t.sales_without_cost += +amt;
       } else if (k === 'expense') t.expenses += Math.abs(+amt);
       else if (k === 'purchase') t.purchases += +amt;
@@ -519,7 +535,7 @@
     const entries = [], records = [];
     for (const n of picked) {
       const i = list[n]; if (!i) continue; const amt = amountOf(i);
-      if (i.kind === 'sale') entries.push({ ts: i.t, k: 'sale', p: i.product || i.detail || 'Sale', q: i.qty || 1, r: amt || 0, text: i.words, s: 'shop' });
+      if (i.kind === 'sale') entries.push({ ts: i.t, k: 'sale', p: i.product || i.detail || 'Sale', q: i.qty || 1, r: amt || 0, ...(i.cost_each > 0 ? { cost: +i.cost_each } : {}), text: i.words, s: 'shop' });
       else if (i.kind === 'expense') entries.push({ ts: i.t, k: 'expense', p: i.product || i.detail || 'Expense', amount: amt || 0, text: i.words, s: 'shop' });
       else records.push({ id: 'r' + i.t + '-' + n, ts: i.t, kind: i.kind, product: i.product || null, qty: i.qty || null, amount: amt, person: i.person || null, words: i.words || '', detail: i.detail || '', s: 'shop', sid: s.id });
     }
@@ -586,8 +602,9 @@
   /* ---------- read the summary aloud (only when the owner taps the speaker button) ---------- */
   let speaking = null;
   function stopSpeaking() { if (speaking) { speaking.stop = true; try { speaking.audio && speaking.audio.pause(); } catch (e) { /* ignore */ } } speaking = null; setSpeakBtn(false); }
-  function setSpeakBtn(playing) { const b = $('#shopSpeak'); if (!b) return; b.classList.toggle('on', playing);
-    b.querySelectorAll('[data-l]').forEach((x) => { x.textContent = playing ? (x.dataset.l === 'ta' ? 'நிறுத்து' : 'Stop') : (x.dataset.l === 'ta' ? 'சுருக்கத்தைக் கேள்' : 'Listen to the summary'); }); }
+  function setSpeakBtn(playing) { const b = $('#shopSpeak'); if (!b) return; const wait = playing === 'loading'; b.classList.toggle('on', !!playing); b.classList.toggle('loading', wait);
+    const sp = b.querySelector('.spin'); if (wait && !sp) b.insertAdjacentHTML('afterbegin', '<span class="spin" aria-hidden="true"></span>'); if (!wait && sp) sp.remove();
+    b.querySelectorAll('[data-l]').forEach((x) => { x.textContent = wait ? (x.dataset.l === 'ta' ? 'குரல் தயாராகிறது…' : 'Getting the voice…') : playing ? (x.dataset.l === 'ta' ? 'நிறுத்து' : 'Stop') : (x.dataset.l === 'ta' ? 'சுருக்கத்தைக் கேள்' : 'Listen to the summary'); }); }
   function pieces(text) {   // the voice service takes short text: split at sentence ends, about 350 letters each
     const out = []; let cur = '';
     for (const part of text.split(/(?<=[.!?।])\s+/)) { if ((cur + ' ' + part).length > 350 && cur) { out.push(cur); cur = part; } else cur = cur ? cur + ' ' + part : part; }
@@ -597,7 +614,7 @@
     if (speaking) { stopSpeaking(); return; }
     const x = s.summary || {}, lang = sumEn ? 'en' : (x.spoken_language || (en() ? 'en' : 'ta')), text = sumEn ? (x.summary_en || x.summary) : (x.summary || (en() ? (x.summary_en || x.summary_ta) : (x.summary_ta || x.summary_en)));
     if (!text) return;
-    const me = { stop: false, audio: null }; speaking = me; setSpeakBtn(true);
+    const me = { stop: false, audio: null }; speaking = me; setSpeakBtn('loading');
     try {
       for (const part of pieces(text)) {
         if (me.stop) break;
@@ -605,7 +622,7 @@
         const d = await r.json().catch(() => null);
         if (!r.ok || !d || !d.audio) throw new Error((d && d.error) || 'voice');
         if (me.stop) break;
-        await new Promise((res) => { const a = new Audio(`data:${d.mime || 'audio/mpeg'};base64,${d.audio}`); me.audio = a; a.onended = res; a.onerror = res; a.play().catch(res); });
+        await new Promise((res) => { const a = new Audio(`data:${d.mime || 'audio/mpeg'};base64,${d.audio}`); me.audio = a; a.onended = res; a.onerror = res; a.onplaying = () => setSpeakBtn(true); a.play().catch(res); });
       }
     } catch (e) { const app = globalThis.kApp; if (app) app.status(en() ? 'Could not play the voice. Please try again.' : 'குரலை இயக்க முடியவில்லை. மீண்டும் முயற்சி செய்யுங்கள்.', true); }
     if (speaking === me) { speaking = null; setSpeakBtn(false); }

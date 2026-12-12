@@ -182,7 +182,7 @@
     const C = 2 * Math.PI * 24;
     const w = wider(d);
     const segs = `<div class="segs rpsegs" role="group" aria-label="Period">${[['today', L('இன்று', 'Today', 'आज')], ['week', L('வாரம்', 'Week', 'हफ़्ता')], ['month', L('மாதம்', 'Month', 'महीना')]].map(([k, t]) => `<button type="button" class="seg${per === k ? ' on' : ''}" data-rper="${k}" aria-pressed="${per === k}">${esc(t)}</button>`).join('')}</div>`;
-    const head = `<div class="rphdr"><h2 class="ptitle">${esc(L('அறிக்கைகள்', 'Reports', 'रिपोर्ट'))}</h2><button type="button" class="rppill" data-rplisten>${svg(speaking ? 'stop' : 'play')}<span>${esc(speaking ? L('நிறுத்து', 'Stop', 'रोकें') : L('கேள்', 'Listen', 'सुनें'))}</span></button><button type="button" class="hib" data-rpxl aria-label="${esc(L('Excel பதிவிறக்கு', 'Download Excel', 'Excel डाउनलोड'))}">${svg('dl')}</button></div>`;
+    const head = `<div class="rphdr"><h2 class="ptitle">${esc(L('அறிக்கைகள்', 'Reports', 'रिपोर्ट'))}</h2><button type="button" class="rppill" data-rplisten>${speaking && speaking.loading ? '<span class="spin" aria-hidden="true"></span>' : svg(speaking ? 'stop' : 'play')}<span>${esc(speaking && speaking.loading ? L('குரல் தயாராகிறது…', 'Getting the voice…', 'आवाज़ तैयार हो रही है…') : speaking ? L('நிறுத்து', 'Stop', 'रोकें') : L('கேள்', 'Listen', 'सुनें'))}</span></button><button type="button" class="hib" data-rpxl aria-label="${esc(L('Excel பதிவிறக்கு', 'Download Excel', 'Excel डाउनलोड'))}">${svg('dl')}</button></div>`;
     const owedBlock = d.owed.length ? `<div class="rpsec"><span>${esc(L('உங்களுக்கு வர வேண்டியது', 'Owed to you', 'आपको मिलना है'))} · ${esc(rs(d.owedAmt))}</span>${d.owed.length > 4 || open === 'credit' ? `<button type="button" class="linkbtn" data-rp="credit">${esc(open === 'credit' ? L('மூடு', 'Hide', 'छुपाएँ') : L('எல்லாம்', 'All', 'सभी'))} ›</button>` : ''}</div>
       <div class="rpppl">${d.owed.slice(0, 4).map((o) => `<button type="button" data-rp="credit" data-keep><b>${esc(initials(o.name))}</b><span data-keep>${esc(o.name)}</span><em class="num">${esc(rs(o.amt))}</em></button>`).join('')}${d.owed.length > 4 ? `<button type="button" data-rp="credit"><b>+${d.owed.length - 4}</b><span>&nbsp;</span></button>` : ''}</div>
       ${open === 'credit' ? `<div class="rpbody" data-keep>${d.owed.map((o) => li(`${esc(o.name)} <span class="note">· ${esc(L('முதல்', 'since', 'से'))} ${esc(dshort(o.since))}</span>`, esc(rs(o.amt)), 'tur')).join('')}</div>` : ''}` : '';
@@ -205,7 +205,7 @@
       ${margin != null ? `<div class="rpring"><svg width="58" height="58" viewBox="0 0 58 58" aria-hidden="true"><circle cx="29" cy="29" r="24" class="rg0"/><circle cx="29" cy="29" r="24" class="rg1" stroke-dasharray="${(C * margin) / 100} ${C}" transform="rotate(-90 29 29)"/><text x="29" y="33" text-anchor="middle">${margin}%</text></svg>
         <div><b>${esc(L(`${margin}% லாபமாக மிஞ்சியது`, `${margin}% kept as profit`, `${margin}% मुनाफ़े में बचा`))}</b><small>${esc(L('விற்பனை', 'Sales', 'बिक्री'))} ${esc(rs(d.salesAmt))}${d.spentAmt ? ` · ${esc(L('செலவு', 'Spent', 'ख़र्च'))} ${esc(rs(d.spentAmt))}` : ''}</small></div></div>`
         : `<p class="rpnote">${esc(L(`${d.unknown} விற்பனைக்கு வாங்கிய விலை தெரியாது. விலைப் பட்டியலில் சேர்த்தால் லாபம் தெரியும்.`, `Profit shows once buying costs are known. Add them in the Price list.`, `लागत पता होने पर मुनाफ़ा दिखेगा। दाम सूची में जोड़ें।`))}</p>`}
-      <p class="rpstoryline" data-keep>${storyHtml(d, st)}${st.ready ? '' : ` <span class="note">${esc(L(`(${langName}-இல் எழுதுகிறது…)`, `(writing it in ${langName}…)`, `(${langName} में…)`))}</span>`}</p>
+      <p class="rpstoryline" data-keep>${storyHtml(d, st)}${st.ready ? '' : ` <span class="note"><span class="spin sm" aria-hidden="true"></span> ${esc(L(`(${langName}-இல் எழுதுகிறது…)`, `(writing it in ${langName}…)`, `(${langName} में…)`))}</span>`}</p>
       <div class="rpsec"><span>${esc(L('அதிகம் விற்றவை', 'Top selling', 'सबसे ज़्यादा बिका'))}</span></div>
       <div class="rpbars">${d.top.slice(0, 3).map((t, i) => `<span class="rpbn" data-keep>${i === 0 ? '★ ' : ''}${esc(t.name)}</span><i style="width:${Math.max(6, Math.round((t.r / d.top[0].r) * 100))}%"></i><em class="num">${esc(rs(t.r))}</em>`).join('')}</div>
       ${owedBlock}
@@ -239,7 +239,7 @@
   function chunks(text) { const out = []; let cur = ''; for (const p of text.split(/(?<=[.!?।])\s+/)) { if ((cur + ' ' + p).length > 350 && cur) { out.push(cur); cur = p; } else cur = cur ? cur + ' ' + p : p; } if (cur) out.push(cur); return out; }
   async function listen() {
     if (speaking) { speaking.stop = true; if (speaking.audio) speaking.audio.pause(); speaking = null; render(); return; }
-    const me = { stop: false, audio: null }; speaking = me; render();
+    const me = { stop: false, audio: null, loading: true }; speaking = me; render();
     try {
       const st = story(data());
       for (const part of chunks(st.text)) {
@@ -248,7 +248,7 @@
         const d = await r.json().catch(() => null);
         if (!r.ok || !d || !d.audio) throw new Error((d && d.error) || 'voice');
         if (me.stop) break;
-        await new Promise((res) => { const a = new Audio(`data:${d.mime || 'audio/mpeg'};base64,${d.audio}`); me.audio = a; a.onended = res; a.onerror = res; a.play().catch(res); });
+        await new Promise((res) => { const a = new Audio(`data:${d.mime || 'audio/mpeg'};base64,${d.audio}`); me.audio = a; a.onended = res; a.onerror = res; a.onplaying = () => { if (me.loading) { me.loading = false; render(); } }; a.play().catch(res); });
       }
     } catch (e) { if (globalThis.kApp) globalThis.kApp.status(L('குரலை இயக்க முடியவில்லை.', 'Could not play the voice. Please try again.', 'आवाज़ नहीं चल सकी।'), true); }
     if (speaking === me) { speaking = null; render(); }

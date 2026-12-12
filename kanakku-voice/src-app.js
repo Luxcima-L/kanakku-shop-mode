@@ -332,9 +332,14 @@ async function startRec(){stopVoice();
 function stopRec(){stopping=true;if(rec&&rec.state==='recording')rec.stop()}
 
 /* ---------- pipeline ---------- */
+// Tap to talk: a card that shows Gemini is working (step 1 writing, step 2 finding the sale). The answer card replaces it.
+function workCard(step){const en=(globalThis.KLANG||'ta')==='en';const st=(n,ta,e)=>`<li class="${n<step?'done':n===step?'now':''}">${n<step?'✓':n===step?'<span class="spin" aria-hidden="true"></span>':'•'} ${esc(en?e:ta)}</li>`;
+  $('#result').innerHTML=`<article class="card workcard" role="status" aria-live="polite"><b>${esc(en?'Gemini is working…':'Gemini வேலை செய்கிறது…')}</b><ol class="worksteps">${st(1,'நீங்க சொன்னதை எழுதுது','Writing what you said')}${st(2,'விற்பனையைக் கண்டுபிடிக்குது','Finding the sale')}</ol></article>`;
+  requestAnimationFrame(()=>{const c=$('#result .workcard');if(c)c.scrollIntoView({behavior:'smooth',block:'center'})})}
+function clearWork(){const w=$('#result .workcard');if(w)w.remove()}
 async function handleAudio(blobs){
   blobs=Array.isArray(blobs)?blobs:[blobs];
-  busy=true;$('#mic').disabled=true;status('கேட்டதை எழுதுறேன்… · Writing what you said…',false,'work');
+  busy=true;$('#mic').disabled=true;status('கேட்டதை எழுதுறேன்… · Writing what you said…',false,'work');workCard(1);
   const t0=performance.now();const texts=[];
   let pre=null;
   try{for(const blob of blobs){const fd=new FormData();fd.append('file',blob,blob.type.includes('mp4')?'a.m4a':'a.webm');fd.append('products',JSON.stringify(S.products.map(p=>p.name).slice(0,30)));
@@ -349,9 +354,10 @@ async function handleAudio(blobs){
     const pp=globalThis.kPending;if(pp&&Date.now()-pp.at<180000){const joined=pp.text+' '+said;globalThis.kPending=null;dbg.joined=joined;showDbg();await handleText(joined,null);return}
     await handleText(said,blobs.length===1?pre:null)}
   catch(e){status(`${e.message} · கொஞ்சம் திரும்ப சொல்லுங்க`,true);dbg.stt_error=e.message;dbg.stt_detail=e.data||null;dbg.stt_http=e.status||null;showDbg()}
-  finally{busy=false;$('#mic').disabled=false}
+  finally{busy=false;$('#mic').disabled=false;clearWork()}
 }
-async function handleText(text,pre=null){
+async function handleText(text,pre=null){try{return await handleText0(text,pre)}finally{clearWork()}}
+async function handleText0(text,pre=null){
   text=str(text,1500);if(!text){status('கொஞ்சம் திரும்ப சொல்லுங்க · Please say it again',true);return}
   lastQ=text;
   if(current&&current.type!=='need_price'&&!(current.type==='sale'&&!current.costKnown)&&YES.test(text.trim())){commit();return}
@@ -366,7 +372,7 @@ async function handleText(text,pre=null){
   $('#saidBox').hidden=false;$('#said').textContent=text;$('#fixBox').hidden=true;
   if(askAdvice(text)&&!/\d/.test(text)){status('');dbg.engine='advice (on device)';showDbg();showAdvice('today',detectLang(text));return}
   {const per=askPeriod(text);if(per){const f=askFocus(text);status('');dbg.engine='summary (on device)';dbg.ai={type:'summary',period:per,focus:f};showDbg();showSummary(per,f,detectLang(text));return}}
-  status('கணக்கு போடுறேன்… · Calculating…',false,'work');
+  status('கணக்கு போடுறேன்… · Calculating…',false,'work');workCard(2);
   const t0=performance.now();let x=null;
   try{x=pre||await post('/api/understand',{text,products:S.products.map(p=>({name:p.name}))});dbg.ai_ms=pre?0:Math.round(performance.now()-t0);dbg.ai=x;dbg.engine='AI '+((x&&x.by)||'')+(pre?' (with hearing)':'')}
   catch(e){dbg.ai_error=e.message;x=fromLocal(text);dbg.engine='local backup parser';dbg.ai=x}
