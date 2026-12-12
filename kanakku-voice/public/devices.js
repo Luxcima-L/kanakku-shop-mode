@@ -89,12 +89,47 @@
     const cap = window.Capacitor;
     if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.getPlatform && cap.getPlatform() === 'android') ble = (cap.Plugins && cap.Plugins.BluetoothLe) || (cap.registerPlugin ? cap.registerPlugin('BluetoothLe') : null);   // the remote page has no @capacitor/core, so use the bridge's plugin proxy
   } catch (e) { ble = null; }
+  // No Bluetooth plugin (the website, or an app built without it): Chrome on Android and on computers can still talk to
+  // the device over Web Bluetooth. Same calls as the plugin, so the setup screen below works unchanged.
+  const inApp = (() => { try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch (e) { return false; } })();
+  if ((!ble || inApp && !(window.Capacitor.Plugins && window.Capacitor.Plugins.BluetoothLe)) && navigator.bluetooth && window.isSecureContext) ble = webBluetooth();
+  else if (inApp && !(window.Capacitor.Plugins && window.Capacitor.Plugins.BluetoothLe)) ble = null;   // a proxy for a plugin this app was not built with
+  function webBluetooth() {
+    let dev = null, chars = {}, watched = false;
+    const ls = {};
+    const emit = (name, arg) => (ls[name] || []).forEach((f) => { try { f(arg); } catch (e) { /* ignore */ } });
+    const hexOf = (dv) => { let h = ''; for (let i = 0; i < dv.byteLength; i++) h += dv.getUint8(i).toString(16).padStart(2, '0'); return h; };
+    const bytesOf = (h) => { const b = String(h || ''); const a = new Uint8Array(b.length / 2); for (let i = 0; i < a.length; i++) a[i] = parseInt(b.substr(i * 2, 2), 16); return a; };
+    return {
+      web: true,
+      async initialize() { /* nothing to start: Chrome asks for Bluetooth itself */ },
+      async addListener(name, fn) { (ls[name] = ls[name] || []).push(fn); return { remove: async () => { ls[name] = (ls[name] || []).filter((x) => x !== fn); } }; },
+      async requestLEScan({ services }) {   // Chrome shows its own list; the owner picks the device there
+        dev = await navigator.bluetooth.requestDevice({ filters: [{ services }], optionalServices: services });
+        emit('onScanResult', { device: { deviceId: dev.id, name: dev.name }, localName: dev.name, rssi: '' });
+        return dev.id;
+      },
+      async stopLEScan() { /* Chrome's list closes by itself */ },
+      async connect({ deviceId }) {
+        if (!dev || dev.id !== deviceId) throw new Error(T('சாதனத்தை மீண்டும் தேர்ந்தெடுங்கள்.', 'Pick the device again.'));
+        if (!watched) { watched = true; dev.addEventListener('gattserverdisconnected', () => emit(`disconnected|${dev.id}`)); }
+        const server = await dev.gatt.connect();
+        const svc = await server.getPrimaryService(SVC);
+        chars = { status: await svc.getCharacteristic(STATUS), cmd: await svc.getCharacteristic(CMD) };
+        chars.status.addEventListener('characteristicvaluechanged', (e) => emit(`notification|${dev.id}|${SVC}|${STATUS}`, { value: hexOf(e.target.value) }));
+      },
+      async startNotifications() { await chars.status.startNotifications(); },
+      async read() { return { value: hexOf(await chars.status.readValue()) }; },
+      async write({ value }) { const b = bytesOf(value); if (chars.cmd.writeValueWithResponse) await chars.cmd.writeValueWithResponse(b); else await chars.cmd.writeValue(b); },
+      async disconnect() { try { if (dev && dev.gatt.connected) dev.gatt.disconnect(); } catch (e) { /* ignore */ } },
+    };
+  }
   const toHex = (s) => [...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, '0')).join('');
   const fromHex = (h) => { const b = String(h || '').replace(/[^0-9a-f]/gi, ''); const a = new Uint8Array(b.length / 2); for (let i = 0; i < a.length; i++) a[i] = parseInt(b.substr(i * 2, 2), 16); return new TextDecoder().decode(a); };
   let conn = null, st = null, scanL = null, notifL = null, discL = null, found = new Map(), wifiFound = [], msg = '';
 
   function setupHtml() {
-    if (!ble) return '';
+    if (!ble) return inApp ? `<p class="note" style="margin:0">${esc(T('இந்த app-இல் Bluetooth அமைப்பு இல்லை. போனில் Chrome-இல் kanakku-shop-mode.vercel.app திறந்து, Settings → மைக் சாதனங்கள் → சாதனத்தை அமை.', 'This app version has no Bluetooth setup. Open kanakku-shop-mode.vercel.app in Chrome on this phone, then Settings → Mic devices → Set up a device.'))}</p>` : '';
     if (!conn) {
       const list = [...found.values()];
       return `<p class="note" style="margin:0 0 8px">${esc(T('சாதனத்தை ஆஃப் செய்து ஆன் செய்யுங்கள், பிறகு 45 வினாடிக்குள் “தேடு” தட்டுங்கள்.', 'Turn the device off and on, then tap Scan within 45 seconds.'))}</p>
@@ -136,11 +171,16 @@
     const keep = [...box.querySelectorAll('input')].map((i) => [i.form && i.form.id, i.name, i.value, i === document.activeElement]);
     box.innerHTML = setupHtml() + (msg ? `<p class="devmsg">${esc(msg)}</p>` : '');
     for (const [f, n, v, focus] of keep) { const i = box.querySelector(`form#${f} input[name="${n}"]`); if (i) { if (n !== 'name' || v) i.value = v; if (focus) i.focus(); } }
-    const btn = $('#devSetupBtn'); if (btn) btn.hidden = !ble;
+    const btn = $('#devSetupBtn'); if (btn) btn.hidden = !ble && !inApp;
   }
   const say = (m) => { msg = m; renderSetup(); };
 
   async function scan() {
+    if (ble.web) {
+      try { say(T('Chrome பட்டியலில் சாதனத்தைத் தேர்ந்தெடுங்கள்…', "Pick the device in Chrome's list…")); const id = await ble.requestLEScan({ services: [SVC] }); await connect(id); }
+      catch (e) { say(e && e.name === 'NotFoundError' ? T('சாதனம் தேர்ந்தெடுக்கப்படவில்லை. அதை ஆஃப்/ஆன் செய்து மீண்டும் முயலுங்கள்.', 'No device picked. Turn it off and on, then try again.') : String((e && e.message) || e)); }
+      return;
+    }
     try {
       await ble.initialize({ androidNeverForLocation: true });
       found = new Map(); say(T('தேடுகிறது…', 'Scanning…'));
