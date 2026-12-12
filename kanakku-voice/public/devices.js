@@ -37,8 +37,26 @@
     box.innerHTML = devices.map((d) => `<div class="devrow">
       <span class="devdot ${d.online ? 'on' : ''}" aria-hidden="true"></span>
       <div><b>${esc(d.name)}</b> <small>${esc(d.id)}</small><br>
-      <small>${esc(d.online ? T('ஆன்லைன்', 'online') : `${T('ஆஃப்லைன்', 'offline')} · ${T('கடைசியாக', 'last seen')} ${ago(d.last_seen)}`)} · ${esc(bat(d.battery_pct))}${d.online ? ' · ' + esc(sig(d.rssi)) : ''}</small></div></div>`).join('');
+      <small>${esc(d.online ? T('ஆன்லைன்', 'online') : `${T('ஆஃப்லைன்', 'offline')} · ${T('கடைசியாக', 'last seen')} ${ago(d.last_seen)}`)} · ${esc(bat(d.battery_pct))}${d.online && sig(d.rssi) ? ' · ' + esc(sig(d.rssi)) : ''}</small></div>
+      ${d.online ? '' : `<button class="linkbtn devrm${armed === d.id ? ' armed' : ''}" type="button" data-devrm="${esc(d.id)}">${esc(armed === d.id ? T('உறுதியா? நீக்கு', 'Tap again to remove') : T('நீக்கு', 'Remove'))}</button>`}</div>`).join('') + (rmMsg ? `<p class="note devmsg">${esc(rmMsg)}</p>` : '');
   }
+
+  // Remove: offline devices only, two taps (the first tap arms it for 4 s). An online device would come back at its next check-in.
+  let armed = '', armTimer = null, rmMsg = '';
+  async function removeDevice(id) {
+    if (armed !== id) { armed = id; rmMsg = ''; clearTimeout(armTimer); armTimer = setTimeout(() => { armed = ''; renderList(); }, 4000); renderList(); return; }
+    armed = ''; clearTimeout(armTimer);
+    try {
+      const r = await fetch('/api/device/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: id }), credentials: 'same-origin' });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) { rmMsg = (d && d.error) || T('நீக்க முடியவில்லை.', 'Could not remove it.'); renderList(); return; }
+      devices = devices.filter((x) => x.id !== id);
+      const src = getSrc(); if (src.kind === 'device' && src.id === id) setSrc({ kind: 'phone' });   // it was picked in Shop Mode: back to the phone mic
+      rmMsg = '';
+    } catch (e) { rmMsg = T('இணைய இணைப்பு இல்லை.', 'No internet connection.'); }
+    renderList(); renderSource();
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-devrm]'); if (b) removeDevice(b.dataset.devrm); });
 
   /* ---------- Shop Mode source ---------- */
   const getSrc = () => { try { return JSON.parse(localStorage.getItem(SRC_KEY)) || { kind: 'phone' }; } catch (e) { return { kind: 'phone' }; } };

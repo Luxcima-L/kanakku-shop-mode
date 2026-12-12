@@ -4,6 +4,8 @@
 //                            Always saves the device's status (name, battery, signal). The audio is kept only while
 //                            a phone has Shop Mode on for that device, and only until the phone picks it up (max 10 min).
 //   POST /api/device/list    from the APP: every device with online / battery / signal.
+//   POST /api/device/remove  from the APP: {device}. Removes an OFFLINE device from the list (an online one would
+//                            come back at its next check-in, so it is refused).
 //   POST /api/device/shop    from the APP: {mode:"start"|"next"|"stop", device}. "next" joins the waiting pieces into
 //                            ~30 s, runs them through the same Gemini listener as phone Shop Mode, deletes the audio,
 //                            and returns pieces shaped like /api/shop-listen's answer.
@@ -65,6 +67,15 @@ const store = {
     const raw = (await kv("LPOP", `dev:q:${id}`, Math.min(n, len))) || [];
     const got = (Array.isArray(raw) ? raw : [raw]).map((r) => { try { return JSON.parse(r); } catch { return null; } }).filter(Boolean);
     return { got, left: Math.max(0, len - got.length) };
+  },
+  async remove(id) {
+    if (!kvOn()) { mem.info.delete(id); mem.shop.delete(id); mem.q.delete(id); return; }
+    await kv("DEL", `dev:info:${id}`, `dev:shop:${id}`, `dev:q:${id}`);
+    await kv("SREM", "dev:ids", id);
+  },
+  async info(id) {
+    if (!kvOn()) return mem.info.get(id) || null;
+    try { return JSON.parse(await kv("GET", `dev:info:${id}`)); } catch { return null; }
   },
   async waiting(id) {
     if (!kvOn()) return (mem.q.get(id) || []).length;
@@ -149,6 +160,17 @@ async function app(req, action) {
     // On a protected Vercel preview, devices need the "Protection Bypass for Automation" secret in their URL.
     const bypass = envStr("VERCEL_AUTOMATION_BYPASS_SECRET", "");
     return ok({ devices: list, devkey: envStr("DEVICE_KEY", ""), uploadPath: "/api/device/audio" + (bypass ? `?x-vercel-protection-bypass=${encodeURIComponent(bypass)}` : "") });
+  }
+  if (action === "remove") {
+    const rid = cleanId(body?.device);
+    if (!rid) return fail(400, "Choose a device.");
+    try {
+      const d = await store.info(rid);
+      if (d && now() - d.last_seen < ONLINE_MS) return fail(409, "This device is online. Switch it off first, then remove it.");
+      if (await store.shopOn(rid)) return fail(409, "Shop Mode is using this device. Turn Shop Mode off first.");
+      await store.remove(rid);
+      return ok({ ok: true });
+    } catch { return fail(503, "Storage unavailable"); }
   }
   if (action !== "shop") return fail(404, "Not found");
   const id = cleanId(body?.device);

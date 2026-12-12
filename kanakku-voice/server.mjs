@@ -51,6 +51,7 @@ const ROUTES = {
   "/api/device/audio": { handler: device, limit: 30 },
   "/api/device/list": { handler: device, limit: 60 },
   "/api/device/shop": { handler: device, limit: 60 },
+  "/api/device/remove": { handler: device, limit: 30 },
 };
 
 const MIME = {
